@@ -1,6 +1,6 @@
 # CHEMIMON: giao diện "mỗi phần một căn phòng" (thiết kế)
 
-Ngày: 2026-11-26 · Trạng thái: CHỜ ANH DUYỆT (anh đã chọn hướng B; đã qua builder check, 5 câu hỏi đã tự quyết)
+Ngày: 2026-11-26 · Trạng thái: ĐANG LÀM, phong cách số 4 cho Chợ; (anh đã chọn hướng B; đã qua builder check, 5 câu hỏi đã tự quyết)
 
 ## 1. Ý định
 
@@ -41,6 +41,19 @@ Mục tiêu: bấm vào một công trình thì người chơi "bước vào" m�
 - Tên nút, nhãn trợ năng (role, aria-label) và câu chữ hiện có giữ nguyên, để test trình duyệt hiện tại vẫn tìm thấy. Chỗ nào bố cục buộc phải đổi thì sửa test tương ứng.
 - Tôn trọng "giảm chuyển động" của hệ điều hành: khi bật, không có hiệu ứng trượt hay nảy.
 - Nhánh âm thanh (`sound`) sẽ gắn tiếng vào các bảng này. Thứ tự: giao diện phòng ghép vào `main` trước, âm thanh gắn sau, để không sửa chồng lên nhau.
+
+## 3b. Đổi phong cách (anh quyết định 2026-11-26)
+
+Anh xem phòng Chợ pastel và đảo hiện tại: "con nít và girl quá, cải tổ lại". Anh xem trang mẫu 4 phong cách và chọn: **"sửa giao diện chợ 4"** = phong cách số 4 "Khoa học viễn tưởng", trước mắt áp dụng cho giao diện Chợ. Đảo và các phòng khác quyết sau.
+
+Phong cách số 4 thay cho mục 4 bên dưới ở các điểm sau:
+- **Màu:** nền đá phiến tối `#1B2330`, biển sâu `#0E1622`, xanh lơ neon `#22E3F5` (viền, nút chính, vòng tiến độ), xanh chanh `#B6F23A` (Xu, nút mua, con số tốt), hồng tím `#F52E9C` chỉ dùng rất ít cho báo lỗi. Chữ sáng trên nền tối, tương phản ≥ 4,5:1.
+- **Chữ:** Chakra Petch (có dấu tiếng Việt), tự lưu trong game.
+- **Tấm và thẻ:** kính tối, góc cắt xiên, viền mảnh phát sáng nhẹ, góc ngắm ở 4 góc thẻ. Không còn giấy kem, gỗ, mái bạt, đèn lồng.
+- **Nút:** nút chính xanh lơ, nút mua xanh chanh, góc cắt xiên; nút bị khóa có sọc chéo mờ và ghi lý do.
+- **Xu:** hình lục giác xanh chanh + số.
+- **Cảnh nền Chợ:** khu chợ ban đêm: trời sao, đường chân trời thành phố, sàn có lưới phát sáng. 4 gian là 4 khoang trưng bày có khung phát sáng; chủ gian là quái (giữ nguyên quái) đứng trên bệ sáng.
+- Giữ nguyên: full screen, không thêm lần bấm, câu chữ cũ, tên trợ năng, giảm chuyển động, ngân sách dung lượng.
 
 ## 4. Bộ quy ước chung (đề xuất của tôi)
 
