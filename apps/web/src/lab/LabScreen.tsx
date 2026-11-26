@@ -21,6 +21,7 @@ import { MarketPanel } from '../market/MarketPanel';
 import { CoinCounter } from './CoinCounter';
 import { LabsPanel } from '../labs/LabsPanel';
 import { QuestPanel } from '../quests/QuestPanel';
+import { SoundButton } from '../sound/SoundButton';
 
 export function LabScreen() {
   const me = useMe().data;
@@ -72,6 +73,7 @@ export function LabScreen() {
         <button onClick={() => open('labs')}>Thí nghiệm</button>
         <button onClick={() => open('codex')}>Codex</button>
         <button onClick={() => open('table')}>Bảng tuần hoàn</button>
+        <SoundButton />
         <button onClick={() => logout.mutate(undefined)}>Đăng xuất</button>
       </header>
       <div className="absolute right-4 top-14 flex flex-col items-end gap-2">
