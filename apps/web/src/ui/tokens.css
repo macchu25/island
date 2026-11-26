@@ -1,0 +1,164 @@
+/* Room design tokens: the island palette as CSS variables, with Tailwind aliases (bg-paper, text-ink, font-display, ...). */
+
+:root {
+  /* Island palette */
+  --paper: #fff6e3;
+  --paper-deep: #f8e8c8;
+  --sand: #efcb94;
+  --grass: #9edb7b;
+  --water: #5cc8f5;
+  --pink: #ffa6cf;
+  --violet: #b79cff;
+  --coin: #ffc93c;
+  --ink: #4a3728;
+  /* 6.2:1 on paper: secondary text */
+  --ink-soft: #6e5642;
+  --coral: #f2705a;
+  --brick: #e07e55;
+  --codex: #c98d5e;
+
+  /* Wood of the island signs (labelTextures signTexture) */
+  --wood: #7a4e2d;
+  --wood-dark: #5a3820;
+  --wood-light: #f6e7c8;
+
+  /* Lines and the "base" under chunky controls */
+  --line: #e4c896;
+  --line-strong: #c9a46c;
+  --grass-base: #5ea544;
+  --coin-base: #d8931c;
+
+  /* The room accent; RoomShell sets it per room. */
+  --room-accent: var(--sand);
+  --room-tint: color-mix(in srgb, var(--room-accent) 30%, var(--paper));
+  --room-edge: color-mix(in srgb, var(--room-accent) 70%, var(--ink) 30%);
+
+  --card-shadow: 0 3px 0 rgb(74 55 40 / 0.1), 0 8px 18px -6px rgb(74 55 40 / 0.22);
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-sand: var(--sand);
+  --color-grass: var(--grass);
+  --color-water: var(--water);
+  --color-pink: var(--pink);
+  --color-violet: var(--violet);
+  --color-coin: var(--coin);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-coral: var(--coral);
+  --color-brick: var(--brick);
+  --color-codex: var(--codex);
+  --color-wood: var(--wood);
+  --color-wood-dark: var(--wood-dark);
+  --color-wood-light: var(--wood-light);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-room-accent: var(--room-accent);
+  --color-room-tint: var(--room-tint);
+  --color-room-edge: var(--room-edge);
+
+  --font-display: 'Baloo 2', ui-rounded, 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Nunito', ui-rounded, 'Segoe UI', system-ui, sans-serif;
+
+  --radius-card: 20px;
+  --shadow-card: var(--card-shadow);
+
+  --animate-room-in: room-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1.08) both;
+  --animate-margin-in: margin-in 200ms ease-out both;
+
+  @keyframes room-in {
+    from {
+      transform: translateY(28px);
+      opacity: 0;
+    }
+  }
+  @keyframes margin-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* A custom property that mixes other variables resolves where it is declared, so the tints are declared again on the room
+   (RoomShell sets --room-accent there); otherwise every room would keep the :root sand tint. */
+.room-scope {
+  --room-tint: color-mix(in srgb, var(--room-accent) 30%, var(--paper));
+  --room-edge: color-mix(in srgb, var(--room-accent) 70%, var(--ink) 30%);
+}
+
+/* Room frame. Phone: the paper body with a faint dot pattern; the scene shows only in the band.
+   From 640 px: the backdrop scene behind the whole room, when its URL is given. The paper colour is always underneath,
+   so a missing or slow image leaves a usable room and no layout jump. */
+.room-frame {
+  background-color: var(--paper-deep);
+  background-image:
+    radial-gradient(circle at 1px 1px, rgb(201 164 108 / 0.28) 1.2px, transparent 1.6px),
+    linear-gradient(180deg, var(--room-tint) 0, transparent 220px);
+  background-size: 22px 22px, 100% 100%;
+}
+@media (min-width: 640px) {
+  .room-frame[data-backdrop] {
+    background-image: var(--room-backdrop);
+    background-size: cover;
+    background-position: center;
+  }
+}
+
+.room-band {
+  position: relative;
+  background-color: var(--room-tint);
+  background-image:
+    var(--room-band, none),
+    linear-gradient(180deg, color-mix(in srgb, var(--room-accent) 55%, var(--paper)) 0, var(--room-tint) 100%);
+  background-size: cover, 100% 100%;
+  background-position: center bottom, center;
+}
+
+/* Scalloped lower edge: the paper body bites round notches into the band, so the band reads as an awning, not a cut. */
+.room-band::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 13px;
+  background: radial-gradient(circle at 13px 0, transparent 12px, var(--paper-deep) 12.5px) repeat-x;
+  background-size: 26px 13px;
+}
+
+/* Wooden name board, same wood and cream rim as the signs on the island. */
+.room-sign {
+  background-color: var(--wood);
+  background-image: repeating-linear-gradient(
+    176deg,
+    rgb(255 255 255 / 0) 0 7px,
+    rgb(255 255 255 / 0.06) 7px 9px,
+    rgb(0 0 0 / 0.05) 9px 11px
+  );
+  box-shadow:
+    inset 0 0 0 3px var(--wood-light),
+    inset 0 0 0 5px var(--wood),
+    0 4px 0 var(--wood-dark),
+    0 8px 14px -4px rgb(74 55 40 / 0.45);
+  text-shadow: 0 2px 0 var(--wood-dark);
+  position: relative;
+}
+/* Two nails, one at each end of the board. */
+.room-sign::before,
+.room-sign::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 35%, #fff3d8 0 1.5px, #d9b98a 2px);
+  box-shadow: 0 1px 0 var(--wood-dark);
+}
+.room-sign::before {
+  left: 11px;
+}
+.room-sign::after {
+  right: 11px;
+}
