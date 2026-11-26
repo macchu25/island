@@ -44,7 +44,7 @@ Mục tiêu: bấm vào một công trình thì người chơi "bước vào" m�
 
 ## 4. Bộ quy ước chung (đề xuất của tôi)
 
-- **Khung phòng (quyết định của tôi sau builder check):** trên máy tính, phòng chiếm gần hết màn hình và chừa một viền đảo mờ xung quanh; bấm vào viền đó thì đóng, như hiện nay. Trên điện thoại, phòng phủ kín màn hình; đóng bằng nút đóng hoặc Escape. Trên cùng là biển tên phòng (kiểu biển gỗ như biển trên đảo) và nút đóng tròn. Mở phòng: cảnh trượt lên 200 ms.
+- **Khung phòng (anh quyết định 2026-11-26: "full screen"):** phòng phủ kín màn hình trên mọi thiết bị, không chừa viền đảo. Đóng bằng nút đóng tròn hoặc Escape. Trên cùng là biển tên phòng (kiểu biển gỗ như biển trên đảo). Mở phòng: cảnh trượt lên 200 ms. Trên màn hình rộng, nội dung tận dụng chiều ngang (ví dụ Chợ xếp 4 quầy một hàng) để hạn chế cuộn.
 - **Cảnh trên điện thoại (quyết định của tôi sau builder check):** ảnh nền ngang không hiện đủ trên màn hình dọc. Mỗi phòng có thêm một **dải cảnh** (phần trên của cảnh: mái bạt, mép hải đồ, ...) cao khoảng 160 px, luôn hiện ở đầu phòng trên điện thoại. Phần thân bên dưới là nền giấy kem có hoa văn mờ. Vậy trên điện thoại vẫn nhận ra phòng mà không cần đọc tiêu đề.
 - **Màu:** lấy từ bảng màu của đảo. Nền giấy kem `#FFF6E3`, cát `#EFCB94`, cỏ `#9EDB7B`, nước `#5CC8F5`, hồng `#FFA6CF`, tím `#B79CFF`, vàng Xu `#FFC93C`, chữ nâu đậm `#4A3728`. Mỗi phòng có 1 màu nhấn riêng.
 - **Chữ:** tiêu đề dùng phông tròn đậm (Baloo 2), nội dung dùng Nunito. Cả 2 có dấu tiếng Việt.
