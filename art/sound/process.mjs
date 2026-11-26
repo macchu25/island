@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+// Builds every candidate in sounds.yaml from the cached sources:
+//   ~/.cache/chemimon-sound/candidates/<id>/<1|2|3>.mp3 and candidates/report.json.
+// Effects: mono, silence cut at both ends, one linear gain (max momentary loudness
+// -> target, true peak <= ceiling), MP3 128 kbps. Loops: stereo, seam crossfade,
+// two-pass linear loudnorm to integrated target, MP3 160 kbps. 44.1 kHz everywhere.
+// Usage: node art/sound/process.mjs [id ...]   (no ids = all 25)
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadSpec, partsOf, resolvePart, CANDIDATES_DIR } from './lib/spec.mjs';
+import { processSfx, processLoop, measure, seamCheck } from './lib/audio.mjs';
+
+const only = new Set(process.argv.slice(2));
+const spec = loadSpec();
+const reportPath = join(CANDIDATES_DIR, 'report.json');
+const previous = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')).rows ?? [] : [];
+const rows = previous.filter((r) => only.size && !only.has(r.id));
+
+function inputsOf(c) {
+  return partsOf(c).map((p, i) => ({
+    path: resolvePart(p),
+    start: p.start,
+    end: p.end,
+    duration: i === 0 ? undefined : p.duration,
+    gain: p.gain,
+    delay: p.delay,
+    loop: p.loop,
+  }));
+}
+
+function check(kind, t, m) {
+  const notes = [];
+  if (kind === 'sfx') {
+    if (m.truePeakDb === null || m.truePeakDb > t.truePeak) notes.push(`true peak ${m.truePeakDb} dBTP > ${t.truePeak}`);
+    if (m.leadingSilenceMs === null || m.leadingSilenceMs >= t.maxLeadingSilenceMs) notes.push(`leading silence ${m.leadingSilenceMs} ms`);
+    if (m.lufsMmax === null || Math.abs(m.lufsMmax - t.lufs) > t.tolerance) notes.push(`loudness ${m.lufsMmax} LUFS (M max) outside ${t.lufs} ± ${t.tolerance}`);
+  } else {
+    if (m.lufsI === null || Math.abs(m.lufsI - t.lufs) > t.tolerance) notes.push(`loudness ${m.lufsI} LUFS (I) outside ${t.lufs} ± ${t.tolerance}`);
+    if (m.truePeakDb !== null && m.truePeakDb > -1) notes.push(`true peak ${m.truePeakDb} dBTP > -1`);
+    if (t.maxDurationSec && m.durationSec > t.maxDurationSec + 0.5) notes.push(`length ${m.durationSec} s > ${t.maxDurationSec}`);
+  }
+  if (m.sampleRate !== 44100) notes.push(`sample rate ${m.sampleRate}`);
+  return notes;
+}
+
+for (const s of spec.sounds) {
+  if (only.size && !only.has(s.id)) continue;
+  for (const [i, c] of s.candidates.entries()) {
+    const n = i + 1;
+    const out = join(CANDIDATES_DIR, s.id, `${n}.mp3`);
+    mkdirSync(join(CANDIDATES_DIR, s.id), { recursive: true });
+    const t = s.target;
+    let info;
+    try {
+      const cand = { inputs: inputsOf(c), fadeInMs: c.fadeInMs, fadeOutMs: c.fadeOutMs, duration: c.duration };
+      info = s.kind === 'sfx' ? await processSfx(cand, t, out) : await processLoop(cand, t, out);
+    } catch (err) {
+      rows.push({ id: s.id, n, error: String(err.message).split('\n')[0], inTolerance: false });
+      console.error(`${s.id}/${n}: FAILED ${err.message.split('\n')[0]}`);
+      continue;
+    }
+    const m = await measure(out);
+    const notes = check(s.kind, t, m);
+    if (s.kind === 'sfx' && info.peakLimited) notes.push('peak-limited: gain stopped at the true peak ceiling');
+    let seam;
+    if (s.kind !== 'sfx') {
+      if (info.normalization !== 'linear') notes.push(`normalisation ${info.normalization}: gain stopped at the true peak ceiling`);
+      if (m.frames !== info.frames) notes.push(`decoded length ${m.frames} samples, built ${info.frames}: seam gap`);
+      seam = await seamCheck(out);
+      if (seam.wrapStep > 1.5 * seam.localStep) notes.push(`seam jump ${seam.wrapStep} > 1.5 x local step ${seam.localStep}`);
+    }
+    const outOfTolerance = notes.filter((x) => !x.startsWith('peak-limited'));
+    const row = {
+      id: s.id,
+      n,
+      kind: s.kind,
+      source: c.source,
+      pack: c.pack,
+      page: c.page,
+      file: c.file ?? (c.url ? decodeURIComponent(c.url.split('/').pop()) : undefined),
+      license: [...new Set(partsOf(c).map((p) => p.license))].join(' + '),
+      author: [...new Set(partsOf(c).map((p) => p.author))].join(' + '),
+      layers: partsOf(c).length,
+      reason: c.reason,
+      target: { lufs: t.lufs, metric: s.kind === 'sfx' ? 'M max' : 'I', tolerance: t.tolerance },
+      ...m,
+      gainDb: info.gainDb,
+      seam,
+      inTolerance: outOfTolerance.length === 0,
+      notes,
+    };
+    rows.push(row);
+    const loud = s.kind === 'sfx' ? `M ${m.lufsMmax}` : `I ${m.lufsI}`;
+    console.log(`${s.id}/${n}: ${m.durationSec}s ${loud} TP ${m.truePeakDb} lead ${m.leadingSilenceMs}ms ${(m.bytes / 1024).toFixed(0)}KB ${notes.join('; ')}`);
+  }
+}
+
+const order = new Map(spec.sounds.map((s, i) => [s.id, i]));
+rows.sort((a, b) => order.get(a.id) - order.get(b.id) || a.n - b.n);
+const summary = {
+  generatedAt: new Date().toISOString(),
+  rows: rows.length,
+  inTolerance: rows.filter((r) => r.inTolerance).length,
+  failed: rows.filter((r) => r.error).length,
+};
+writeFileSync(reportPath, JSON.stringify({ ...summary, rows }, null, 2));
+console.log(`report: ${reportPath} (${summary.rows} rows, ${summary.inTolerance} in tolerance, ${summary.failed} failed)`);
+if (summary.failed) process.exit(1);
