@@ -49,6 +49,9 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  // A drag or text selection that starts in the room and ends on the margin also fires click on the margin:
+  // close only when the press began on the margin too.
+  const pressedOnMargin = useRef(false);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current(); };
@@ -82,7 +85,12 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
   return (
     <div data-testid={testId}
       className="absolute inset-0 z-20 bg-[rgb(58_40_26/0.5)] motion-safe:animate-margin-in sm:p-6 lg:px-[6%] lg:py-8"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      onMouseDown={(e) => { pressedOnMargin.current = e.target === e.currentTarget; }}
+      onClick={(e) => {
+        const fromMargin = pressedOnMargin.current;
+        pressedOnMargin.current = false;
+        if (fromMargin && e.target === e.currentTarget) onClose();
+      }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={name} tabIndex={-1} onKeyDown={trapTab}
         data-backdrop={backdrop ? '' : undefined} style={style}
         className="room-scope room-frame relative mx-auto flex h-full w-full max-w-[1600px] flex-col overflow-hidden font-body text-ink outline-none motion-safe:animate-room-in sm:rounded-[28px] sm:border-4 sm:border-wood sm:shadow-[0_6px_0_var(--wood-dark),0_24px_60px_-12px_rgb(30_20_10/0.6)]">

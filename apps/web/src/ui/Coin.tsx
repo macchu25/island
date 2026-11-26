@@ -20,7 +20,7 @@ const SIZES = {
 export function Coin({ amount, size = 'md', className = '' }: { amount: number; size?: 'sm' | 'md'; className?: string }) {
   const s = SIZES[size];
   return (
-    <span role="img" aria-label={`${amount} Xu`} className={`inline-flex items-center gap-1 font-body font-extrabold tabular-nums text-ink ${s.text} ${className}`}>
+    <span role="img" aria-label={`${amount} Xu`} className={`inline-flex items-center gap-1 font-body font-bold tabular-nums text-ink ${s.text} ${className}`}>
       <CoinIcon size={s.icon} />
       <span aria-hidden="true">{amount}</span>
     </span>

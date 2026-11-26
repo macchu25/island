@@ -39,6 +39,7 @@ it('closes on a click on the margin, not on a click inside the room', () => {
   fireEvent.click(screen.getByText('Nội dung phòng'));
   fireEvent.click(screen.getByRole('dialog', { name: 'Chợ' }));
   expect(onClose).not.toHaveBeenCalled();
+  fireEvent.mouseDown(screen.getByTestId('market-backdrop'));
   fireEvent.click(screen.getByTestId('market-backdrop'));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
@@ -104,4 +105,34 @@ it('shows an error strip as role="alert" only when there is an error', () => {
 it('renders the footer action bar', () => {
   room({ footer: <button type="button">Gửi quái</button> });
   expect(screen.getByRole('button', { name: 'Gửi quái' })).toBeInTheDocument();
+});
+
+it('stays open when a press starts inside the room and the click lands on the margin (text selection, drag)', () => {
+  const onClose = room({ testId: 'market-backdrop' });
+  const margin = screen.getByTestId('market-backdrop');
+  fireEvent.mouseDown(screen.getByText('Nội dung phòng'));
+  fireEvent.click(margin);
+  expect(onClose).not.toHaveBeenCalled();
+  fireEvent.mouseDown(margin);
+  fireEvent.click(margin);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it('wraps Tab from the last control to the first, and Shift+Tab from the first to the last', () => {
+  room();
+  const close = screen.getByRole('button', { name: 'Đóng' });
+  const last = screen.getByRole('button', { name: 'Bán' });
+  last.focus();
+  fireEvent.keyDown(last, { key: 'Tab' });
+  expect(close).toHaveFocus();
+  fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+  expect(last).toHaveFocus();
+});
+
+it('stops listening for Escape once the room is gone', () => {
+  const onClose = vi.fn();
+  const { unmount } = render(<RoomShell name="Chợ" accent="market" onClose={onClose}><p>x</p></RoomShell>);
+  unmount();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(onClose).not.toHaveBeenCalled();
 });

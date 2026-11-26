@@ -26,6 +26,8 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   reason?: string;
   /** Fill the width of its container (the reason line follows). */
   block?: boolean;
+  /** Sizes and places the button (width, flex, margin): it goes on the wrapper, and the button fills the wrapper. */
+  className?: string;
   children?: ReactNode;
 };
 
@@ -36,18 +38,18 @@ export function Button({ variant, price, reason, block = false, className = '', 
   const describedBy = [rest['aria-describedby'], showReason ? reasonId : undefined].filter(Boolean).join(' ') || undefined;
   const ariaLabel = rest['aria-label'] ?? (price !== undefined && typeof children === 'string' ? `${children} (${price} Xu)` : undefined);
   return (
-    <span className={`${block ? 'flex w-full items-stretch' : 'inline-flex max-w-full items-center'} flex-col gap-1`}>
-      <button {...rest} type={type} aria-label={ariaLabel} aria-describedby={describedBy} className={`${BASE} ${VARIANTS[variant]} ${className}`}>
+    <span className={`${block ? 'flex w-full' : 'inline-flex max-w-full'} flex-col items-stretch gap-1 ${className}`}>
+      <button {...rest} type={type} aria-label={ariaLabel} aria-describedby={describedBy} className={`${BASE} ${VARIANTS[variant]} w-full`}>
         {children}
         {price !== undefined && (
-          <span aria-hidden="true" className="inline-flex items-center gap-1 rounded-full bg-white/55 py-0.5 pl-1 pr-2 font-body text-base font-extrabold tabular-nums">
+          <span aria-hidden="true" className="inline-flex items-center gap-1 rounded-full bg-white/55 py-0.5 pl-1 pr-2 font-body text-base font-bold tabular-nums">
             <CoinIcon size={20} />
             {price}
           </span>
         )}
       </button>
       {showReason && (
-        <span id={reasonId} className="break-words px-1 text-center font-body text-sm font-bold text-ink-soft">{reason}</span>
+        <span id={reasonId} className="w-0 min-w-full break-words px-1 text-center font-body text-sm font-bold text-ink-soft">{reason}</span>
       )}
     </span>
   );

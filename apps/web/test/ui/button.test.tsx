@@ -38,3 +38,9 @@ it('does not show the reason while enabled', () => {
   render(<Button variant="primary" reason="Hết hàng">Bán</Button>);
   expect(screen.queryByText('Hết hàng')).not.toBeInTheDocument();
 });
+
+it('puts className on the element that sizes the button, so a width class works', () => {
+  const { container } = render(<Button variant="primary" className="w-40">Giao</Button>);
+  expect(container.firstElementChild).toHaveClass('w-40');
+  expect(screen.getByRole('button', { name: 'Giao' })).toHaveClass('w-full');
+});
