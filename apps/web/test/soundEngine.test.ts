@@ -68,6 +68,7 @@ describe('sound engine', () => {
     gesture();
     play('ui-click'); play('coins-gain'); play('quest-complete');
     await settle();
+    // same tick: the lower ones are superseded before their buffers load, so they never start
     expect(sources).toHaveLength(1);
     expect(fetch).toHaveBeenCalledWith('/assets/sound/quest-complete.mp3');
   });
@@ -76,8 +77,8 @@ describe('sound engine', () => {
     gesture();
     play('coins-spend'); play('coins-gain');
     await settle();
-    expect(fetch).toHaveBeenCalledWith('/assets/sound/coins-spend.mp3');
-    expect(fetch).not.toHaveBeenCalledWith('/assets/sound/coins-gain.mp3');
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.stop).not.toHaveBeenCalled();
   });
 
   it('ducks music to 30% and restores over 400 ms', async () => {
@@ -98,6 +99,7 @@ describe('sound engine', () => {
     spy.mockReturnValue('visible'); document.dispatchEvent(new Event('visibilitychange'));
     expect(ctx.resume).toHaveBeenCalled();
     expect(sources).toHaveLength(n);
+    expect(sources.map((x) => x.loop)).toEqual([true, true]);
   });
 
   it('missing file is silent and does not throw', async () => {
@@ -118,5 +120,64 @@ describe('sound engine', () => {
   it('persists settings under chemimon.sound.v1', () => {
     useSoundSettings.getState().setVolume('music', 0);
     expect(JSON.parse(localStorage.getItem('chemimon.sound.v1')!).music).toBe(0);
+  });
+  it('first sound starts at t=0', async () => {
+    gesture(); await settle(0);
+    play('error');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sources).toHaveLength(1);
+  });
+
+  it('later higher priority stops the earlier source; lower is dropped', async () => {
+    gesture(); await settle(0);
+    play('ui-click'); await settle(100);
+    play('quest-complete'); await settle(10);
+    expect(sources).toHaveLength(2);
+    expect(sources[0]!.stop).toHaveBeenCalled();
+    __resetSoundForTests();
+  });
+
+  it('quest-complete then ui-click is dropped', async () => {
+    gesture(); await settle(0);
+    play('quest-complete'); await settle(100);
+    play('ui-click'); await settle(10);
+    expect(sources).toHaveLength(1);
+    expect(sources[0]!.stop).not.toHaveBeenCalled();
+  });
+
+  it('overlapping jingles keep music ducked until both end', async () => {
+    gesture(); await settle(0);
+    play('quest-complete'); await settle(10);
+    play('discovery-new'); await settle(10);
+    // first was superseded and released; the second still holds the duck
+    expect(musicGain().gain.value).toBeCloseTo(0.15);
+    const ramps = musicGain().gain.linearRampToValueAtTime.mock.calls.length;
+    sources[1]!.onended!();
+    expect(musicGain().gain.linearRampToValueAtTime.mock.calls.length).toBe(ramps + 1);
+  });
+
+  it('creates no AudioContext before the first gesture', () => {
+    const factory = vi.fn(() => ctx as unknown as AudioContext);
+    __resetSoundForTests();
+    initSound({ ctxFactory: factory });
+    expect(factory).not.toHaveBeenCalled();
+    gesture();
+    expect(factory).toHaveBeenCalledTimes(1);
+  });
+
+  it('unlock removes its listeners', () => {
+    const spy = vi.spyOn(window, 'removeEventListener');
+    gesture();
+    expect(spy).toHaveBeenCalledWith('pointerdown', expect.any(Function), true);
+    expect(spy).toHaveBeenCalledWith('keydown', expect.any(Function), true);
+  });
+
+  it('retries a failed load once on the next play', async () => {
+    missing.add('error');
+    gesture(); await settle(0);
+    play('error'); await settle(200);
+    missing.clear();
+    play('error'); await settle(200);
+    expect(sources).toHaveLength(1);
   });
 });

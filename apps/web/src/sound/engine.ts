@@ -1,4 +1,4 @@
-import { DUCK_IDS, LOOP_IDS, SOUND_BUS, SOUND_PRIORITY, type SoundId } from './ids';
+import { DUCK_IDS, LOOP_IDS, SOUND_IDS, SOUND_BUS, SOUND_PRIORITY, type SoundId } from './ids';
 import { useSoundSettings } from './useSoundSettings';
 
 export const GROUP_WINDOW_MS = 150;
@@ -21,7 +21,6 @@ const buffers = new Map<SoundId, Promise<AudioBuffer | null>>();
 const warned = new Set<SoundId>();
 const lastAccepted = new Map<SoundId, number>();
 const played: SoundId[] = [];
-let pending: SoundId[] = [];
 let windowTimer: ReturnType<typeof setTimeout> | undefined;
 let activeDucks = 0;
 let unsubscribe: (() => void) | undefined;
@@ -53,6 +52,10 @@ export function setMuted(m: boolean) {
   applyAll();
 }
 
+const failures = new Map<SoundId, number>();
+const DEBUG = import.meta.env.VITE_SOUND_DEBUG === '1';
+const FADE_S = 0.03;
+
 function loadBuffer(id: SoundId): Promise<AudioBuffer | null> {
   let p = buffers.get(id);
   if (!p) {
@@ -66,6 +69,11 @@ function loadBuffer(id: SoundId): Promise<AudioBuffer | null> {
           warned.add(id);
           console.debug(`[sound] ${id} unavailable`, e);
         }
+        // Forget the failure once so the next play retries; a second failure stays cached.
+        // Failure 1 is usually the preload; failure 2 is the play-time retry; after that it stays cached.
+        const n = (failures.get(id) ?? 0) + 1;
+        failures.set(id, n);
+        if (n <= 2) buffers.delete(id);
         return null;
       }
     })();
@@ -74,25 +82,33 @@ function loadBuffer(id: SoundId): Promise<AudioBuffer | null> {
   return p;
 }
 
+interface Playing { stop(): void }
+
 function startSource(id: SoundId, buf: AudioBuffer, loop: boolean) {
   if (!ctx) return null;
   const src = ctx.createBufferSource();
   src.buffer = buf;
   src.loop = loop;
-  src.connect(gains[SOUND_BUS[id]]!);
+  const fade = ctx.createGain();
+  src.connect(fade);
+  fade.connect(gains[SOUND_BUS[id]]!);
   src.start(0);
-  played.push(id);
-  return src;
+  if (DEBUG) {
+    played.push(id);
+    if (played.length > 50) played.shift();
+  }
+  return { src, fade };
 }
 
-function duck(src: AudioBufferSourceNode) {
+/** Ducks music while a jingle plays; returns the release function (safe to call twice). */
+function duck(): () => void {
   const g = gains.music;
-  if (!g || !ctx) return;
+  if (!g || !ctx) return () => {};
   activeDucks++;
   g.gain.cancelScheduledValues(ctx.currentTime);
   g.gain.value = level('music') * DUCK_LEVEL;
   let done = false;
-  src.onended = () => {
+  return () => {
     if (done) return;
     done = true;
     activeDucks = Math.max(0, activeDucks - 1);
@@ -104,17 +120,35 @@ function duck(src: AudioBufferSourceNode) {
   };
 }
 
-async function flush() {
+// Leading-edge grouping: the first request in a window plays at once; a later one
+// plays only if strictly higher priority, and then stops the earlier one with a short fade.
+let windowOpen = false;
+let bestPriority = -1;
+let current: (Playing & { cancelled: boolean }) | null = null;
+
+function closeWindow() {
   windowTimer = undefined;
-  const batch = pending;
-  pending = [];
-  if (!batch.length || !ctx) return;
-  let best = batch[0]!;
-  for (const id of batch) if (SOUND_PRIORITY[id] > SOUND_PRIORITY[best]) best = id;
-  const buf = await loadBuffer(best);
-  if (!buf) return;
-  const src = startSource(best, buf, false);
-  if (src && DUCK_IDS.has(best)) duck(src);
+  windowOpen = false;
+  bestPriority = -1;
+  current = null;
+}
+
+async function launch(id: SoundId, token: Playing & { cancelled: boolean }) {
+  const buf = await loadBuffer(id);
+  if (!buf || token.cancelled || !ctx) return;
+  const started = startSource(id, buf, false);
+  if (!started) return;
+  const { src, fade } = started;
+  const release = DUCK_IDS.has(id) ? duck() : () => {};
+  src.onended = release;
+  token.stop = () => {
+    const t = ctx!.currentTime;
+    fade.gain.cancelScheduledValues(t);
+    fade.gain.setValueAtTime(fade.gain.value, t);
+    fade.gain.linearRampToValueAtTime(0, t + FADE_S);
+    src.stop(t + FADE_S);
+    release();
+  };
 }
 
 export function play(id: SoundId): void {
@@ -123,8 +157,21 @@ export function play(id: SoundId): void {
   const last = lastAccepted.get(id);
   if (last !== undefined && now - last < DEDUPE_MS) return;
   lastAccepted.set(id, now);
-  pending.push(id);
-  windowTimer ??= setTimeout(() => void flush(), GROUP_WINDOW_MS);
+  void loadBuffer(id);
+  if (!windowOpen) {
+    windowOpen = true;
+    windowTimer = setTimeout(closeWindow, GROUP_WINDOW_MS);
+  }
+  const pri = SOUND_PRIORITY[id];
+  if (pri <= bestPriority) return;
+  bestPriority = pri;
+  if (current) {
+    current.cancelled = true;
+    current.stop();
+  }
+  const token = { cancelled: false, stop() {} };
+  current = token;
+  void launch(id, token);
 }
 
 async function startLoop(id: SoundId) {
@@ -156,6 +203,7 @@ function unlock() {
   unlocked = true;
   applyAll();
   void c.resume?.();
+  for (const id of SOUND_IDS) if (SOUND_BUS[id] === 'sfx') void loadBuffer(id);
   unsubscribe = useSoundSettings.subscribe(applyAll);
   window.removeEventListener('pointerdown', unlock, true);
   window.removeEventListener('keydown', unlock, true);
@@ -176,7 +224,7 @@ export function initSound(opts: InitOpts = {}): void {
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('keydown', unlock, true);
   document.addEventListener('visibilitychange', onVisibility);
-  if (import.meta.env.VITE_SOUND_DEBUG === '1') {
+  if (DEBUG) {
     Object.defineProperty(window, '__chemimonSound', {
       configurable: true,
       get: () => ({ unlocked, loopsStarted, played: [...played] }),
@@ -202,6 +250,7 @@ export function __resetSoundForTests(): void {
   warned.clear();
   lastAccepted.clear();
   played.length = 0;
-  pending = [];
+  closeWindow();
+  failures.clear();
   activeDucks = 0;
 }
