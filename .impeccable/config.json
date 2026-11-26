@@ -2,16 +2,6 @@
   "detector": {
     "ignoreRules": [],
     "ignoreFiles": [],
-    "ignoreValues": [
-      {
-        "rule": "side-tab",
-        "value": "*",
-        "files": [
-          "apps/web/src/market/market.css"
-        ],
-        "createdAt": "2026-11-26T05:49:42.474Z",
-        "reason": "agent triage: L45 is the pink header strip of the paper order slip (skeuomorphic receipt, mirrors the Blender slip.webp prop: cream slip, pink header, zigzag foot), not a card accent border; not user confirmed"
-      }
-    ]
+    "ignoreValues": []
   }
 }

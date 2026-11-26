@@ -1,53 +1,40 @@
 import type { CSSProperties } from 'react';
 
-/** Room pictures of the market (art/blender/rooms/market.py). Paths are written out in full so the assets test can check them. */
+/**
+ * Room pictures of the market. The scene is drawn in code (art/svg/market-scene.mjs); the keepers are Blender renders
+ * (art/blender/rooms/market.py). Paths are written out in full so the assets test can check them.
+ */
 export const MARKET_ART = {
-  backdrop: '/assets/rooms/market/backdrop.webp',
-  band: '/assets/rooms/market/band.webp',
-  crate: '/assets/rooms/market/crate.webp',
-  slip: '/assets/rooms/market/slip.webp',
-  curtain: '/assets/rooms/market/curtain.webp',
-  coin: '/assets/rooms/market/coin.webp',
-  hourglass: '/assets/rooms/market/hourglass.webp',
+  backdrop: '/assets/rooms/market/backdrop.svg',
+  band: '/assets/rooms/market/band.svg',
 } as const;
 
+/** How long an order stays open and how long a stall waits for the next one (packages/content/data/buyers.yaml).
+ * Display only: they set how full the time rings are; the server decides when an order really ends. */
+export const ORDER_LIFETIME_MS = 14_400_000;
+export const ORDER_COOLDOWN_MS = 1_800_000;
+
 export interface StallArt {
-  awning: string;
   keeper: string | null;
-  /** The awning colour; the booth wall is a light tint of it. */
-  colour: string;
-  /** Evens out how much of its 384 px frame each keeper fills (they were framed one by one). */
+  /**
+   * Places the keeper in its square frame so its feet meet the pedestal (the 384 px renders were framed one by one).
+   * Size and offset only, no transform: the keeper carries a glow filter (paint rule R4).
+   */
   keeperFit: CSSProperties;
 }
 
+const fit = (size: number, top: number): CSSProperties => ({
+  width: `${size}%`, height: `${size}%`, left: `${(100 - size) / 2}%`, top: `${top}%`,
+});
+
 const STALLS: Record<string, StallArt> = {
-  food: {
-    awning: '/assets/rooms/market/awning-food.webp',
-    keeper: '/assets/rooms/market/keeper-food.webp',
-    colour: '#ffa6cf',
-    keeperFit: { transform: 'translateY(4%) scale(1)' },
-  },
-  factory: {
-    awning: '/assets/rooms/market/awning-factory.webp',
-    keeper: '/assets/rooms/market/keeper-factory.webp',
-    colour: '#ffc59a',
-    keeperFit: { transform: 'translateY(6%) scale(0.98)' },
-  },
-  city: {
-    awning: '/assets/rooms/market/awning-city.webp',
-    keeper: '/assets/rooms/market/keeper-city.webp',
-    colour: '#86e6cc',
-    keeperFit: { transform: 'translateY(8%) scale(1.12)' },
-  },
-  tech: {
-    awning: '/assets/rooms/market/awning-tech.webp',
-    keeper: '/assets/rooms/market/keeper-tech.webp',
-    colour: '#c7b3ff',
-    keeperFit: { transform: 'translateY(24%) scale(1.14)' },
-  },
+  food: { keeper: '/assets/rooms/market/keeper-food.webp', keeperFit: fit(104, 1) },
+  factory: { keeper: '/assets/rooms/market/keeper-factory.webp', keeperFit: fit(96, 4) },
+  city: { keeper: '/assets/rooms/market/keeper-city.webp', keeperFit: fit(112, -4) },
+  tech: { keeper: '/assets/rooms/market/keeper-tech.webp', keeperFit: fit(116, 17) },
 };
 
-/** A stall id the art does not know gets the food awning and no keeper. */
+/** A stall id the art does not know gets no keeper. */
 export function stallArt(id: string): StallArt {
-  return STALLS[id] ?? { ...STALLS.food!, keeper: null };
+  return STALLS[id] ?? { keeper: null, keeperFit: {} };
 }

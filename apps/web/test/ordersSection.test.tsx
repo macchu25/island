@@ -172,7 +172,7 @@ function clippedBy(el: HTMLElement, stop: HTMLElement): string | null {
   return null;
 }
 
-it('each stall is a booth: its keeper picture is decorative, cooling draws the curtain, empty keeps its sign', async () => {
+it('each stall is a display bay: its keeper picture is decorative, cooling powers the bay down, empty keeps its note', async () => {
   setup();
   await screen.findByLabelText('Phố ẩm thực');
   for (const [name, id] of [['Phố ẩm thực', 'food'], ['Dịch vụ thành phố', 'city'], ['Kim hoàn và công nghệ', 'tech']] as const) {
@@ -182,11 +182,12 @@ it('each stall is a booth: its keeper picture is decorative, cooling draws the c
   }
   const cooling = screen.getByLabelText('Khu nhà máy');
   expect(cooling).toHaveTextContent('Đơn mới sau 25 phút');
-  expect(cooling.querySelector('img[src="/assets/rooms/market/curtain.webp"]')?.getAttribute('alt')).toBe('');
+  expect(cooling.querySelector('[data-bay="cooling"]')).not.toBeNull();
+  expect(cooling.querySelector('img[src^="/assets/rooms/market/keeper-"]')).toBeNull();
   expect(within(cooling).queryByRole('button')).toBeNull();
   const empty = screen.getByLabelText('Dịch vụ thành phố');
   expect(empty).toHaveTextContent('Chưa có đơn. Khám phá thêm chất nhé.');
-  expect(empty.querySelector('img[src="/assets/rooms/market/curtain.webp"]')).toBeNull();
+  expect(empty.querySelector('[data-bay="cooling"]')).toBeNull();
   // No picture in a booth reaches the accessibility tree: names and copy carry the meaning.
   for (const stall of screen.getAllByTestId('stall')) {
     for (const img of stall.querySelectorAll('img')) expect(img.getAttribute('alt')).toBe('');

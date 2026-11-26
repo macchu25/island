@@ -92,9 +92,13 @@ export function MarketPanel() {
         {tab === 'sell' && <MarketStatus note={status} />}
         {tab === 'sell' && <section aria-label="Thu mua" className="market-shelves">
           {owned.length === 0 && ownedProducts.length === 0 && (
-            <div className="col-span-full flex w-full flex-col items-center gap-2 rounded-card bg-paper/95 px-4 py-6 text-center">
-              <img src={MARKET_ART.crate} alt="" width={384} height={288} className="w-32 opacity-80" draggable={false} />
-              <p className="font-bold text-ink-soft">Bạn chưa có gì để bán.</p>
+            <div className="market-pod-empty hud-panel hud-panel--muted col-span-full flex w-full flex-col items-center gap-3 px-4 py-7 text-center">
+              <svg aria-hidden="true" width="72" height="72" viewBox="0 0 72 72">
+                <path d="M14 60V28a22 22 0 0 1 44 0v32z" fill="rgb(34 227 245 / 0.06)" stroke="rgb(34 227 245 / 0.4)" strokeWidth="1.5" />
+                <ellipse cx="36" cy="58" rx="16" ry="4" fill="none" stroke="#22e3f5" strokeOpacity="0.6" strokeWidth="1.5" />
+                <path d="M8 64h56" stroke="rgb(34 227 245 / 0.35)" strokeWidth="1.5" />
+              </svg>
+              <p className="font-semibold text-fg-soft">Bạn chưa có gì để bán.</p>
             </div>
           )}
           {owned.map((o) => {

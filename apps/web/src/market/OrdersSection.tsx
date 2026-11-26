@@ -4,6 +4,7 @@ import { useCatalog, useDeliverOrder, useMarketOrders, useMe, useWorkshop } from
 import { formatFormula } from '../monsters/formatFormula';
 import { MonsterThumb } from '../monsters/MonsterThumb';
 import { ProductThumb } from '../products/ProductThumb';
+import { ORDER_COOLDOWN_MS, ORDER_LIFETIME_MS } from './marketArt';
 import { MarketStatus, type MarketNote } from './MarketStatus';
 import { orderError } from './orderErrors';
 import { StallCard, type StallOrder } from './StallCard';
@@ -14,7 +15,7 @@ const TICK_MS = 30_000;
 const SLACK_MS = 250;
 const RETRY_MS = 5_000;
 
-/** Orders tab of the market: one booth per stall (open order, cooling, or empty). */
+/** Orders tab of the market: one display bay per stall (open order, cooling, or empty). */
 export function OrdersSection() {
   const orders = useMarketOrders();
   const me = useMe().data;
@@ -73,14 +74,15 @@ export function OrdersSection() {
   const slip = (o: MarketOrderView): StallOrder => {
     const left = new Date(o.expiresAt).getTime() - now;
     const timeLeft = left > 0 ? `Còn ${span(left)}` : 'Đã hết hạn';
+    const timeFrac = Math.max(0, left) / ORDER_LIFETIME_MS;
     if (o.productId !== undefined) {
       const product = products.find((p) => p.id === o.productId);
       const name = product?.name ?? o.productId;
       const have = productCounts.get(o.productId) ?? 0;
       return {
-        buyer: o.buyer, line: o.line, reward: o.reward, timeLeft,
-        thumb: <ProductThumb assetKey={product?.assetKey ?? o.productId} name={name} size={60} />,
-        need: `Cần ${o.count} ${name}`, have: `(bạn có ${have})`,
+        buyer: o.buyer, line: o.line, reward: o.reward, timeLeft, timeFrac,
+        thumb: <ProductThumb assetKey={product?.assetKey ?? o.productId} name={name} size={44} />,
+        need: `Cần ${o.count} ${name}`, have: `(bạn có ${have})`, enough: have >= o.count,
         canGive: !(have < o.count || left <= 0 || deliver.isPending),
         onGive: () => give(o),
       };
@@ -89,9 +91,9 @@ export function OrdersSection() {
     const { formula, monster } = info(chemicalId);
     const have = counts.get(chemicalId) ?? 0;
     return {
-      buyer: o.buyer, line: o.line, reward: o.reward, timeLeft,
-      thumb: <MonsterThumb assetKey={monster?.assetKey ?? chemicalId} color={monster?.color ?? '#888888'} formula={formula} size={78} />,
-      need: `Cần ${o.count} ${formatFormula(formula)}`, have: `(bạn có ${have})`,
+      buyer: o.buyer, line: o.line, reward: o.reward, timeLeft, timeFrac,
+      thumb: <MonsterThumb assetKey={monster?.assetKey ?? chemicalId} color={monster?.color ?? '#888888'} formula={formula} size={64} />,
+      need: `Cần ${o.count} ${formatFormula(formula)}`, have: `(bạn có ${have})`, enough: have >= o.count,
       canGive: !(have < o.count || left <= 0 || deliver.isPending),
       onGive: () => give(o),
     };
@@ -102,14 +104,15 @@ export function OrdersSection() {
     const order = s.order && (s.order.productId !== undefined || s.order.chemicalId !== undefined) ? slip(s.order) : null;
     return (
       <StallCard key={s.id} id={s.id} name={s.name} order={order}
-        cooling={!order && ready !== null ? `Đơn mới sau ${span(ready - now)}` : null} />
+        cooling={!order && ready !== null ? `Đơn mới sau ${span(ready - now)}` : null}
+        coolingFrac={ready !== null ? 1 - Math.max(0, ready - now) / ORDER_COOLDOWN_MS : undefined} />
     );
   };
 
   return (
     <section aria-label="Đơn hàng">
       <MarketStatus note={status} />
-      <div className="grid grid-cols-1 gap-x-5 gap-y-7 pt-1 md:grid-cols-2 min-[75rem]:grid-cols-4 min-[75rem]:gap-x-4">{stalls.map(card)}</div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5 min-[75rem]:grid-cols-4 min-[75rem]:gap-4">{stalls.map(card)}</div>
     </section>
   );
 }

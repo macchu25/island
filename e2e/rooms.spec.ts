@@ -52,7 +52,7 @@ async function openMarket(page: Page) {
 async function settle(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
-    const urls = ['/assets/rooms/market/backdrop.webp', '/assets/rooms/market/band.webp'];
+    const urls = ['/assets/rooms/market/backdrop.svg', '/assets/rooms/market/band.svg'];
     await Promise.all(urls.map((u) => new Promise((r) => { const i = new Image(); i.onload = r; i.onerror = r; i.src = u; })));
     const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('[role="dialog"] img'));
     await Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r; }))));
@@ -192,6 +192,49 @@ test('Chợ room: both tabs at 1280x720, 1920x1080 and 390x844, real and mocked 
     await page.setViewportSize({ width: size.width, height: size.height + Math.max(0, hidden) });
     await settle(page);
     await page.screenshot({ path: `${OUT}market-orders-${size.name}-b-tall.png` });
+  }
+
+  // Interaction states, close up at 1280x720 (set B): keyboard focus, hover and pressed on "Giao", a focused tab and
+  // close button, a focused stepper and a hovered "Bán". Pressed: the mouse leaves before it is released, so no click.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  {
+    const mk = await openMarket(page);
+    await mk.getByRole('tab', { name: 'Đơn hàng' }).click();
+    await settle(page);
+    const bay = mk.getByRole('group', { name: 'Kim hoàn và công nghệ' });
+    const give = bay.getByRole('button', { name: 'Giao' });
+    await give.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(give).toBeFocused();
+    await bay.screenshot({ path: `${OUT}market-state-give-focus.png` });
+    await give.hover();
+    await page.waitForTimeout(250);
+    await bay.screenshot({ path: `${OUT}market-state-give-hover.png` });
+    await page.mouse.down();
+    await bay.screenshot({ path: `${OUT}market-state-give-pressed.png` });
+    await page.mouse.move(2, 700);
+    await page.mouse.up();
+    const head = mk.getByRole('tablist');
+    await mk.getByRole('tab', { name: 'Thu mua' }).focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await page.screenshot({ path: `${OUT}market-state-tab-focus.png`, clip: { x: 0, y: 0, width: 1280, height: 110 } });
+    await mk.getByRole('button', { name: 'Đóng' }).focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await page.screenshot({ path: `${OUT}market-state-close-focus.png`, clip: { x: 0, y: 0, width: 1280, height: 110 } });
+    await expect(head).toBeVisible();
+    await mk.getByRole('tab', { name: 'Thu mua' }).click();
+    await settle(page);
+    const pod = mk.getByTestId('sell-h2').locator('xpath=ancestor::*[@data-testid="crate"]');
+    await mk.getByLabel('Tăng h2').focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await mk.getByTestId('sell-h2').hover();
+    await page.waitForTimeout(250);
+    await pod.screenshot({ path: `${OUT}market-state-pod-focus-hover.png` });
+    await page.mouse.move(2, 700);
   }
 
   // The result line stays pinned at the top of the body: a real sale (success) at phone size, a refused delivery of a
