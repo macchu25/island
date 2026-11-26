@@ -157,7 +157,51 @@ it('a product order shows the product picture, name and delivers', async () => {
   render(<QueryClientProvider client={qc}><OrdersSection /></QueryClientProvider>);
   await waitFor(() => expect(screen.getByLabelText('Phố ẩm thực')).toHaveTextContent('Cần 3 Lon nhôm (bạn có 3)'));
   const food = screen.getByLabelText('Phố ẩm thực');
-  expect(food.querySelector('img')?.getAttribute('src')).toBe('/assets/products/thumbs/can.png');
+  expect(food.querySelector('img[src^="/assets/products/"]')?.getAttribute('src')).toBe('/assets/products/thumbs/can.png');
   fireEvent.click(within(food).getByRole('button', { name: 'Giao' }));
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Đã giao 3 Lon nhôm cho Cửa hàng tạp hóa: +30 Xu'));
+});
+
+/** Classes that cut text short instead of wrapping it. */
+const CLIPPING = /\b(truncate|text-ellipsis|text-clip|line-clamp-\d+|whitespace-nowrap)\b/;
+function clippedBy(el: HTMLElement, stop: HTMLElement): string | null {
+  for (let n: HTMLElement | null = el; n && n !== stop.parentElement; n = n.parentElement) {
+    const m = (n.getAttribute('class') ?? '').match(CLIPPING);
+    if (m) return m[0];
+  }
+  return null;
+}
+
+it('each stall is a booth: its keeper picture is decorative, cooling draws the curtain, empty keeps its sign', async () => {
+  setup();
+  await screen.findByLabelText('Phố ẩm thực');
+  for (const [name, id] of [['Phố ẩm thực', 'food'], ['Dịch vụ thành phố', 'city'], ['Kim hoàn và công nghệ', 'tech']] as const) {
+    const keeper = screen.getByLabelText(name).querySelector<HTMLImageElement>(`img[src="/assets/rooms/market/keeper-${id}.webp"]`);
+    expect(keeper, name).not.toBeNull();
+    expect(keeper!.getAttribute('alt')).toBe('');
+  }
+  const cooling = screen.getByLabelText('Khu nhà máy');
+  expect(cooling).toHaveTextContent('Đơn mới sau 25 phút');
+  expect(cooling.querySelector('img[src="/assets/rooms/market/curtain.webp"]')?.getAttribute('alt')).toBe('');
+  expect(within(cooling).queryByRole('button')).toBeNull();
+  const empty = screen.getByLabelText('Dịch vụ thành phố');
+  expect(empty).toHaveTextContent('Chưa có đơn. Khám phá thêm chất nhé.');
+  expect(empty.querySelector('img[src="/assets/rooms/market/curtain.webp"]')).toBeNull();
+  // No picture in a booth reaches the accessibility tree: names and copy carry the meaning.
+  for (const stall of screen.getAllByTestId('stall')) {
+    for (const img of stall.querySelectorAll('img')) expect(img.getAttribute('alt')).toBe('');
+  }
+});
+
+it('the longest real buyer name and line wrap instead of being cut', async () => {
+  const buyer = 'Hợp tác xã nông nghiệp';
+  const line = 'bơm vào bóng đèn sợi đốt để dây tóc lâu đứt';
+  setup(stalls([{ order: order({ buyer, line }) }]));
+  const food = await screen.findByLabelText('Phố ẩm thực');
+  const buyerEl = within(food).getByText(buyer);
+  const lineEl = within(food).getByText(`“${line}”`);
+  expect(clippedBy(buyerEl, food)).toBeNull();
+  expect(clippedBy(lineEl, food)).toBeNull();
+  expect(food).toHaveTextContent('Cần 3 NaHCO₃ (bạn có 1)');
+  expect(clippedBy(within(food).getByText('Cần 3 NaHCO₃', { exact: false }), food)).toBeNull();
 });

@@ -1,0 +1,180 @@
+/* Chợ room: booths (Đơn hàng) and crates on shelves (Thu mua). Colours come from tokens.css; each booth sets --stall
+   (its awning colour) and --awning (its awning strip). Text always sits on paper, a slip, or wood, never on the scene. */
+
+/* ---------- Đơn hàng: booths ---------- */
+
+.market-booth {
+  --booth-wall: color-mix(in srgb, var(--stall) 24%, var(--paper));
+  --booth-edge: color-mix(in srgb, var(--stall) 55%, var(--ink));
+  overflow: hidden;
+  background-color: var(--booth-wall);
+  /* Board wall behind the counter. */
+  background-image: repeating-linear-gradient(90deg, transparent 0 46px, rgb(74 55 40 / 0.07) 46px 48px);
+}
+
+/* The stall's own striped awning, under a wooden beam. Its cream stripes are near white, so a drop shadow outlines the
+   scallops against the wall. */
+.market-awning {
+  height: 74px;
+  flex-shrink: 0;
+  border-top: 8px solid var(--wood);
+  background: var(--awning) repeat-x left bottom / auto 100%;
+  filter: drop-shadow(0 3px 0 rgb(74 55 40 / 0.16));
+}
+
+/* Wooden counter across the booth; the keeper stands behind it, the slip is pinned over it. */
+.market-counter {
+  height: 26px;
+  flex-shrink: 0;
+  border-top: 3px solid #f2cd9c;
+  background: linear-gradient(180deg, #dca06c 0 7px, #c98d5e 7px, #b07648 100%);
+  box-shadow: 0 -4px 8px -3px rgb(74 55 40 / 0.3);
+}
+
+/* The order slip: cream paper, pink header strip, a push-pin, a torn zigzag foot. The wrapper's drop shadow follows the
+   zigzag. */
+.market-slip-wrap {
+  --slip: #fffdf2;
+  filter: drop-shadow(0 4px 5px rgb(74 55 40 / 0.24));
+  transform: rotate(-0.8deg);
+}
+.market-slip {
+  background: var(--slip);
+  margin-bottom: 10px;
+}
+.market-slip::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 10px;
+  border-radius: 12px 12px 0 0;
+  background: #ffc4de;
+}
+.market-slip::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 10px;
+  /* One wedge per 14 px: apex at the bottom, base on the slip. */
+  background: conic-gradient(from -35deg at 50% 100%, var(--slip) 70deg, transparent 0) 0 0 / 14px 100% repeat-x;
+}
+.market-pin {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #fff 0 2px, #ff86bb 3.5px, #e0518f 100%);
+  box-shadow: 0 3px 3px rgb(74 55 40 / 0.3);
+}
+
+/* Drawn curtain of a booth that waits for its next order: fills the booth from the rod down, behind the counter. */
+.market-curtain {
+  object-fit: cover;
+  object-position: center 12%;
+}
+/* Small wooden plaque hanging from the curtain rod on two strings. */
+.market-hanger {
+  background-color: var(--wood);
+  box-shadow:
+    inset 0 0 0 2px var(--wood-light),
+    inset 0 0 0 4px var(--wood),
+    0 3px 0 var(--wood-dark),
+    0 8px 14px -4px rgb(74 55 40 / 0.45);
+  text-shadow: 0 2px 0 var(--wood-dark);
+}
+.market-hanger::before,
+.market-hanger::after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  width: 2px;
+  height: 52px;
+  background: #8a6a4a;
+}
+.market-hanger::before {
+  left: 22%;
+}
+.market-hanger::after {
+  right: 22%;
+}
+
+/* ---------- Thu mua: crates on shelves ---------- */
+
+.market-shelves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  .market-shelves {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+.market-crate {
+  padding: 12px 10px 12px;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-card, 20px);
+  background: var(--paper);
+  box-shadow: var(--card-shadow);
+  color: var(--ink);
+}
+
+/* The shelf board the crate stands on. */
+.market-shelf {
+  height: 12px;
+  margin: -10px -10px 0;
+  border-top: 3px solid #f2cd9c;
+  background: linear-gradient(180deg, #dca06c 0 4px, #c98d5e 4px, #b07648 100%);
+  box-shadow: 0 4px 6px -3px rgb(74 55 40 / 0.35);
+}
+
+/* Paper price tag tied on the crate front. */
+.market-tag {
+  background: #fffdf2;
+  border: 2px solid var(--line-strong);
+  box-shadow: 0 2px 0 rgb(74 55 40 / 0.15);
+}
+
+/* Quantity buttons: 48 px square, paper face on a 3 px base. */
+.market-step {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border: 2px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 3px 0 var(--line-strong);
+  outline: none;
+}
+.market-step:enabled:hover {
+  background: #fff;
+}
+.market-step:focus-visible {
+  box-shadow: 0 3px 0 var(--line-strong), 0 0 0 4px var(--water);
+}
+.market-step:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .market-step:enabled:active {
+    transform: translateY(3px);
+    box-shadow: none;
+  }
+}
+
+/* Front wall of the crate (from its front rim down), drawn over the good. */
+.market-crate-front {
+  clip-path: inset(33% 0 0 0);
+}

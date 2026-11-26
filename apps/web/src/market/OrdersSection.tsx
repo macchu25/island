@@ -4,7 +4,9 @@ import { useCatalog, useDeliverOrder, useMarketOrders, useMe, useWorkshop } from
 import { formatFormula } from '../monsters/formatFormula';
 import { MonsterThumb } from '../monsters/MonsterThumb';
 import { ProductThumb } from '../products/ProductThumb';
+import { MarketStatus, type MarketNote } from './MarketStatus';
 import { orderError } from './orderErrors';
+import { StallCard, type StallOrder } from './StallCard';
 import { span } from './span';
 
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
@@ -12,7 +14,7 @@ const TICK_MS = 30_000;
 const SLACK_MS = 250;
 const RETRY_MS = 5_000;
 
-/** Orders tab of the market: one card per stall (open order, cooling, or empty). */
+/** Orders tab of the market: one booth per stall (open order, cooling, or empty). */
 export function OrdersSection() {
   const orders = useMarketOrders();
   const me = useMe().data;
@@ -22,7 +24,7 @@ export function OrdersSection() {
   const busy = useRef(false);
   const [, setTick] = useState(0);
   const now = Date.now(); // fresh on every render, so new data never meets a stale clock
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<MarketNote | null>(null);
   const stalls = orders.data?.stalls ?? [];
   const refetch = orders.refetch;
 
@@ -62,73 +64,52 @@ export function OrdersSection() {
       ? (products.find((p) => p.id === o.productId)?.name ?? o.productId)
       : formatFormula(info(o.chemicalId ?? '').formula);
     deliver.mutate(o.id, {
-      onSuccess: () => setStatus(`Đã giao ${o.count} ${f} cho ${o.buyer}: +${o.reward} Xu`),
-      onError: (e) => setStatus(orderError(e)),
+      onSuccess: () => setStatus({ text: `Đã giao ${o.count} ${f} cho ${o.buyer}: +${o.reward} Xu`, ok: true }),
+      onError: (e) => setStatus({ text: orderError(e), ok: false }),
       onSettled: () => { busy.current = false; },
     });
   };
 
+  const slip = (o: MarketOrderView): StallOrder => {
+    const left = new Date(o.expiresAt).getTime() - now;
+    const timeLeft = left > 0 ? `Còn ${span(left)}` : 'Đã hết hạn';
+    if (o.productId !== undefined) {
+      const product = products.find((p) => p.id === o.productId);
+      const name = product?.name ?? o.productId;
+      const have = productCounts.get(o.productId) ?? 0;
+      return {
+        buyer: o.buyer, line: o.line, reward: o.reward, timeLeft,
+        thumb: <ProductThumb assetKey={product?.assetKey ?? o.productId} name={name} size={60} />,
+        need: `Cần ${o.count} ${name}`, have: `(bạn có ${have})`,
+        canGive: !(have < o.count || left <= 0 || deliver.isPending),
+        onGive: () => give(o),
+      };
+    }
+    const chemicalId = o.chemicalId ?? '';
+    const { formula, monster } = info(chemicalId);
+    const have = counts.get(chemicalId) ?? 0;
+    return {
+      buyer: o.buyer, line: o.line, reward: o.reward, timeLeft,
+      thumb: <MonsterThumb assetKey={monster?.assetKey ?? chemicalId} color={monster?.color ?? '#888888'} formula={formula} size={78} />,
+      need: `Cần ${o.count} ${formatFormula(formula)}`, have: `(bạn có ${have})`,
+      canGive: !(have < o.count || left <= 0 || deliver.isPending),
+      onGive: () => give(o),
+    };
+  };
+
   const card = (s: StallView) => {
-    const o = s.order;
     const ready = s.readyAt ? new Date(s.readyAt).getTime() : null;
+    const order = s.order && (s.order.productId !== undefined || s.order.chemicalId !== undefined) ? slip(s.order) : null;
     return (
-      <div key={s.id} data-testid="stall" role="group" aria-label={s.name} className="flex flex-col gap-2 rounded-lg bg-white/5 p-3">
-        <div className="flex items-center gap-2 font-bold"><span aria-hidden="true">{s.icon}</span><span>{s.name}</span></div>
-        {o && o.productId !== undefined ? (() => {
-          const product = products.find((p) => p.id === o.productId);
-          const name = product?.name ?? o.productId!;
-          const have = productCounts.get(o.productId!) ?? 0;
-          const left = new Date(o.expiresAt).getTime() - now;
-          return (
-            <>
-              <span className="text-sm opacity-80">{o.buyer}</span>
-              <div className="flex items-center gap-3">
-                <ProductThumb assetKey={product?.assetKey ?? o.productId!} name={name} size={56} />
-                <span className="text-sm">Cần {o.count} {name} (bạn có {have})</span>
-              </div>
-              <p className="text-sm italic">“{o.line}”</p>
-              <div className="flex items-center gap-3 text-sm">
-                <span className="font-bold text-amber-300">+{o.reward} Xu</span>
-                <span className="flex-1 opacity-80">{left > 0 ? `Còn ${span(left)}` : 'Đã hết hạn'}</span>
-                <button type="button" disabled={have < o.count || left <= 0 || deliver.isPending} onClick={() => give(o)}
-                  className="rounded bg-emerald-600 px-3 py-1 font-bold disabled:opacity-50">Giao</button>
-              </div>
-            </>
-          );
-        })() : o && o.chemicalId !== undefined ? (() => {
-          const chemicalId = o.chemicalId;
-          const { formula, monster } = info(chemicalId);
-          const have = counts.get(chemicalId) ?? 0;
-          const left = new Date(o.expiresAt).getTime() - now;
-          return (
-            <>
-              <span className="text-sm opacity-80">{o.buyer}</span>
-              <div className="flex items-center gap-3">
-                <MonsterThumb assetKey={monster?.assetKey ?? chemicalId} color={monster?.color ?? '#888888'} formula={formula} size={56} />
-                <span className="text-sm">Cần {o.count} {formatFormula(formula)} (bạn có {have})</span>
-              </div>
-              <p className="text-sm italic">“{o.line}”</p>
-              <div className="flex items-center gap-3 text-sm">
-                <span className="font-bold text-amber-300">+{o.reward} Xu</span>
-                <span className="flex-1 opacity-80">{left > 0 ? `Còn ${span(left)}` : 'Đã hết hạn'}</span>
-                <button type="button" disabled={have < o.count || left <= 0 || deliver.isPending} onClick={() => give(o)}
-                  className="rounded bg-emerald-600 px-3 py-1 font-bold disabled:opacity-50">Giao</button>
-              </div>
-            </>
-          );
-        })() : ready !== null ? (
-          <p className="text-sm opacity-80">Đơn mới sau {span(ready - now)}</p>
-        ) : (
-          <p className="text-sm opacity-80">Chưa có đơn. Khám phá thêm chất nhé.</p>
-        )}
-      </div>
+      <StallCard key={s.id} id={s.id} name={s.name} order={order}
+        cooling={!order && ready !== null ? `Đơn mới sau ${span(ready - now)}` : null} />
     );
   };
 
   return (
-    <section aria-label="Đơn hàng" className="flex flex-col gap-2">
-      {status && <p role="status" className="text-sm text-amber-300">{status}</p>}
-      {stalls.map(card)}
+    <section aria-label="Đơn hàng">
+      <MarketStatus note={status} />
+      <div className="grid grid-cols-1 gap-x-5 gap-y-7 pt-1 md:grid-cols-2">{stalls.map(card)}</div>
     </section>
   );
 }
