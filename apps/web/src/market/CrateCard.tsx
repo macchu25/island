@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, CoinIcon } from '../ui';
+import { Button, PriceTag, Stepper } from '../ui';
 
 export interface CrateCardProps {
   /** Chemical id or product id: names the stepper ("Tăng h2o") and the sell button ("sell-h2o"). */
@@ -30,10 +30,7 @@ export function CrateCard({ id, testId, thumb, name, sub, priceTag, n, max, canS
         <span aria-hidden="true" className="market-pod-base" />
         <span className="market-pod-thumb">{thumb}</span>
         <span className="market-pod-tagrow">
-          <span className="market-tag">
-            <CoinIcon size={14} />
-            {priceTag}
-          </span>
+          <PriceTag>{priceTag}</PriceTag>
         </span>
       </div>
       <div className="min-w-0 px-0.5 text-center">
@@ -41,15 +38,7 @@ export function CrateCard({ id, testId, thumb, name, sub, priceTag, n, max, canS
         <p className="text-sm tabular-nums text-fg-soft">{sub}</p>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <span className="flex items-center gap-1">
-          <button type="button" aria-label={`Giảm ${id}`} disabled={n <= 1} onClick={() => onStep(n - 1)} className="market-step">
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M2 7h10" stroke="currentColor" strokeWidth="2.4" /></svg>
-          </button>
-          <span aria-label={`Số lượng ${id}`} className="w-8 text-center font-display text-xl font-semibold tabular-nums">{n}</span>
-          <button type="button" aria-label={`Tăng ${id}`} disabled={n >= max} onClick={() => onStep(n + 1)} className="market-step">
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><path d="M2 7h10M7 2v10" stroke="currentColor" strokeWidth="2.4" /></svg>
-          </button>
-        </span>
+        <Stepper value={n} max={max} onChange={onStep} decLabel={`Giảm ${id}`} incLabel={`Tăng ${id}`} valueLabel={`Số lượng ${id}`} />
         <Button variant="primary" data-testid={`sell-${id}`} disabled={!canSell} onClick={onSell} className="min-w-[88px] flex-1">Bán</Button>
       </div>
     </div>

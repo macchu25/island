@@ -1,5 +1,5 @@
 import { useId, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { CoinIcon } from './Coin';
+import { PriceTag } from './PriceTag';
 
 type Variant = 'primary' | 'buy' | 'ghost';
 
@@ -36,12 +36,7 @@ export function Button({ variant, price, reason, block = false, className = '', 
     <span className={`${block ? 'flex w-full' : 'inline-flex max-w-full'} flex-col items-stretch gap-1.5 ${className}`}>
       <button {...rest} type={type} aria-label={ariaLabel} aria-describedby={describedBy} className={`hud-btn ${VARIANTS[variant]} w-full`}>
         {children}
-        {price !== undefined && (
-          <span aria-hidden="true" className="hud-price text-[0.95rem]">
-            <CoinIcon size={16} />
-            {price}
-          </span>
-        )}
+        {price !== undefined && <PriceTag chip>{price}</PriceTag>}
       </button>
       {showReason && (
         <span id={reasonId} className="hud-reason w-0 min-w-full break-words px-1 text-center font-body text-sm text-fg-soft">{reason}</span>

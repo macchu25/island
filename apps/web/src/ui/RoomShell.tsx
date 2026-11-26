@@ -1,16 +1,31 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { ErrorStrip } from './ErrorStrip';
 
-/** Accent colour of each room. Codex and the periodic table share 'codex'. Style 4: every room glows cyan for now; the
- * other rooms get their own hue when they move to this style. */
+/**
+ * A room's accent. The three channels are "R G B" (CSS adds the alpha): the main accent (edges, primary buttons, rings),
+ * its bright form (hover) and a pale form (highlights in lit glass). `ink` is the label colour on a filled accent plate
+ * (keep it at 4.5:1 or more on `rgb`), `title` the glowing title letters.
+ */
+export interface AccentPalette {
+  rgb: string;
+  bright: string;
+  pale: string;
+  ink: string;
+  title: string;
+}
+
+const CYAN: AccentPalette = { rgb: '34 227 245', bright: '125 242 252', pale: '160 248 255', ink: '#03202a', title: '#bff8ff' };
+
+/** Accent of each room. Codex and the periodic table share 'codex'. Style 4: every room glows cyan for now; a room
+ * gets its own palette here when it moves to this style. */
 export const ROOM_ACCENTS = {
-  market: 'var(--hud)',
-  expedition: 'var(--hud)',
-  workshop: 'var(--hud)',
-  labs: 'var(--hud)',
-  breeding: 'var(--hud)',
-  codex: 'var(--hud)',
-} as const;
+  market: CYAN,
+  expedition: CYAN,
+  workshop: CYAN,
+  labs: CYAN,
+  breeding: CYAN,
+  codex: CYAN,
+} as const satisfies Record<string, AccentPalette>;
 export type RoomAccent = keyof typeof ROOM_ACCENTS;
 
 export interface RoomTab {
@@ -76,8 +91,14 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
     else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
   };
 
+  // The accent goes on the room frame; tokens.css builds --hud, --line, ... from it there.
+  const palette: AccentPalette = ROOM_ACCENTS[accent];
   const style = {
-    '--room-accent': ROOM_ACCENTS[accent],
+    '--hud-rgb': palette.rgb,
+    '--hud-bright-rgb': palette.bright,
+    '--hud-pale-rgb': palette.pale,
+    '--hud-ink': palette.ink,
+    '--title': palette.title,
     ...(backdrop ? { '--room-backdrop': `url("${backdrop}")` } : {}),
   } as CSSProperties;
 
@@ -97,7 +118,7 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
         </button>
 
         <div className="room-head relative z-10 flex shrink-0 flex-col items-start gap-3 px-4 pb-3 max-sm:-mt-9 sm:flex-row sm:items-center sm:gap-8 sm:px-8 sm:pb-4 sm:pr-24 sm:pt-5">
-          <h2 className="hud-title max-w-full break-words font-display text-[1.75rem] font-semibold leading-tight sm:text-[2rem]">
+          <h2 className="hud-plate hud-plate--title max-w-full break-words font-display text-[1.75rem] font-semibold leading-tight sm:text-[2rem]">
             <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" className="shrink-0">
               <path d="M8 1.5l6 3.5v8L8 16.5 2 13V5z" fill="none" strokeWidth="1.6" style={{ stroke: 'var(--hud)' }} />
               <path d="M8 6l2.6 1.5v3L8 12l-2.6-1.5v-3z" style={{ fill: 'var(--xu)' }} />

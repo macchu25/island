@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
-import { RoomShell } from '../../src/ui';
+import { ROOM_ACCENTS, RoomShell } from '../../src/ui';
 
 function room(props: Partial<Parameters<typeof RoomShell>[0]> = {}) {
   const onClose = vi.fn();
@@ -66,7 +66,7 @@ it('moves focus into the room on open and returns it to the opener on close', as
   expect(screen.getByRole('button', { name: 'Mở chợ' })).toHaveFocus();
 });
 
-it('renders its content on the paper colour when no image URL is given', () => {
+it('renders its content on the deep-sea colour when no image URL is given', () => {
   room();
   expect(screen.getByText('Nội dung phòng')).toBeVisible();
   const dialog = screen.getByRole('dialog', { name: 'Chợ' });
@@ -126,4 +126,16 @@ it('stops listening for Escape once the room is gone', () => {
   unmount();
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it('puts the room accent on the frame as colour channels', () => {
+  room();
+  const dialog = screen.getByRole('dialog', { name: 'Chợ' });
+  const accent = ROOM_ACCENTS.market;
+  expect(dialog.style.getPropertyValue('--hud-rgb')).toBe(accent.rgb);
+  expect(dialog.style.getPropertyValue('--hud-bright-rgb')).toBe(accent.bright);
+  expect(dialog.style.getPropertyValue('--hud-pale-rgb')).toBe(accent.pale);
+  expect(dialog.style.getPropertyValue('--hud-ink')).toBe(accent.ink);
+  expect(dialog.style.getPropertyValue('--title')).toBe(accent.title);
+  expect(dialog).toHaveClass('room-frame');
 });

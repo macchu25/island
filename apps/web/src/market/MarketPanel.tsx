@@ -5,10 +5,9 @@ import { formatFormula } from '../monsters/formatFormula';
 import { MonsterThumb } from '../monsters/MonsterThumb';
 import { useUi } from '../state/ui';
 import { ProductThumb } from '../products/ProductThumb';
-import { RoomShell } from '../ui';
+import { RoomShell, StatusLine, type StatusNote } from '../ui';
 import { CrateCard } from './CrateCard';
 import { MARKET_ART } from './marketArt';
-import { MarketStatus, type MarketNote } from './MarketStatus';
 import { OrdersSection } from './OrdersSection';
 
 const MAX_SELL = 99;
@@ -32,7 +31,7 @@ export function MarketPanel() {
   const sell = useSell();
   const inFlight = useRef(false);
   const [qty, setQty] = useState<Record<string, number>>({});
-  const [status, setStatus] = useState<MarketNote | null>(null);
+  const [status, setStatus] = useState<StatusNote | null>(null);
   const [tab, setTab] = useState<'sell' | 'orders'>('sell');
 
   const counts = new Map((me?.inventory ?? []).filter((s) => s.count > 0).map((s) => [s.chemicalId, s.count]));
@@ -89,14 +88,14 @@ export function MarketPanel() {
       <div className="mx-auto flex min-h-full w-full max-w-[940px] flex-col min-[75rem]:max-w-[1280px]">
         <div className="my-auto">
         {tab === 'orders' && <OrdersSection />}
-        {tab === 'sell' && <MarketStatus note={status} />}
+        {tab === 'sell' && <StatusLine note={status} />}
         {tab === 'sell' && <section aria-label="Thu mua" className="market-shelves">
           {owned.length === 0 && ownedProducts.length === 0 && (
             <div className="market-pod-empty hud-panel hud-panel--muted col-span-full flex w-full flex-col items-center gap-3 px-4 py-7 text-center">
               <svg aria-hidden="true" width="72" height="72" viewBox="0 0 72 72">
-                <path d="M14 60V28a22 22 0 0 1 44 0v32z" fill="rgb(34 227 245 / 0.06)" stroke="rgb(34 227 245 / 0.4)" strokeWidth="1.5" />
-                <ellipse cx="36" cy="58" rx="16" ry="4" fill="none" stroke="#22e3f5" strokeOpacity="0.6" strokeWidth="1.5" />
-                <path d="M8 64h56" stroke="rgb(34 227 245 / 0.35)" strokeWidth="1.5" />
+                <path d="M14 60V28a22 22 0 0 1 44 0v32z" strokeWidth="1.5" style={{ fill: 'rgb(var(--hud-rgb) / 0.06)', stroke: 'rgb(var(--hud-rgb) / 0.4)' }} />
+                <ellipse cx="36" cy="58" rx="16" ry="4" fill="none" strokeOpacity="0.6" strokeWidth="1.5" style={{ stroke: 'var(--hud)' }} />
+                <path d="M8 64h56" strokeWidth="1.5" style={{ stroke: 'rgb(var(--hud-rgb) / 0.35)' }} />
               </svg>
               <p className="font-semibold text-fg-soft">Bạn chưa có gì để bán.</p>
             </div>

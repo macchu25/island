@@ -1,7 +1,7 @@
 const SEGMENTS = 20;
 
 /**
- * Waiting state: a segmented cyan ring that fills clockwise from the top. value 0..1; label is the accessible name (for
+ * Waiting state: a segmented accent ring that fills clockwise from the top. value 0..1; label is the accessible name (for
  * example the time left). Lit segments get a soft halo from a wider faint copy of themselves (no filter).
  */
 export function ProgressRing({ value, size = 40, label, className = '' }: { value: number; size?: number; label: string; className?: string }) {
@@ -21,11 +21,11 @@ export function ProgressRing({ value, size = 40, label, className = '' }: { valu
       className={`relative inline-grid shrink-0 place-items-center ${className}`} style={{ width: size, height: size }}>
       <svg aria-hidden="true" width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
         <g transform={`rotate(-90 ${cx} ${cx})`}>
-        <circle cx={cx} cy={cx} r={r} fill="none" stroke="rgb(34 227 245 / 0.16)" strokeWidth={stroke}
+        <circle cx={cx} cy={cx} r={r} fill="none" strokeWidth={stroke} style={{ stroke: 'rgb(var(--hud-rgb) / 0.16)' }}
           strokeDasharray={`${dash} ${gap}`} />
-        <circle cx={cx} cy={cx} r={r} fill="none" stroke="rgb(34 227 245 / 0.22)" strokeWidth={stroke + 4}
+        <circle cx={cx} cy={cx} r={r} fill="none" strokeWidth={stroke + 4} style={{ stroke: 'rgb(var(--hud-rgb) / 0.22)' }}
           strokeDasharray={litPattern} />
-        <circle cx={cx} cy={cx} r={r} fill="none" stroke="#22e3f5" strokeWidth={stroke}
+        <circle cx={cx} cy={cx} r={r} fill="none" strokeWidth={stroke} style={{ stroke: 'var(--hud)' }}
           strokeDasharray={litPattern} />
         </g>
       </svg>

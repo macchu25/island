@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Button, CoinIcon, TimeIcon } from '../ui';
+import { Button, CoinIcon, HexFrame, TimeIcon } from '../ui';
 import { stallArt } from './marketArt';
 
 /** What the open order asks for, already resolved to a picture and the frozen copy. */
@@ -45,7 +45,7 @@ export function StallCard({ id, name, order, cooling }: StallCardProps) {
       <span aria-hidden="true" className="market-bay-light" />
       <div className="flex justify-center px-4 pt-4">
         {/* The group already carries the name for assistive tech; the plate is its picture. */}
-        <p aria-hidden="true" className="market-plate max-w-full break-words text-center font-display text-[1.05rem] font-semibold leading-tight">
+        <p aria-hidden="true" className={`hud-plate ${state === 'cooling' ? 'hud-plate--muted' : ''} max-w-full break-words text-center font-display text-[1.05rem] font-semibold leading-tight`}>
           {name}
         </p>
       </div>
@@ -82,7 +82,7 @@ function OrderCard({ order }: { order: StallOrder }) {
         <span className="min-w-0 break-words">{order.buyer}</span>
       </p>
       <div className="flex min-w-0 items-center gap-3">
-        <span className="market-hex"><span className="market-hex-in">{order.thumb}</span></span>
+        <HexFrame>{order.thumb}</HexFrame>
         <span className="min-w-0 break-words font-semibold leading-snug">
           {order.need}{' '}<span className={`whitespace-nowrap ${order.enough ? 'text-xu' : 'text-fg-soft'}`}>{order.have}</span>
         </span>
@@ -92,7 +92,7 @@ function OrderCard({ order }: { order: StallOrder }) {
         {/* A static time mark: the time itself is the text next to it. */}
         <TimeIcon size={42} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="flex items-center gap-1.5 font-semibold text-xu [text-shadow:0_0_8px_rgb(182_242_58/0.35)]">
+          <span className="flex items-center gap-1.5 font-semibold text-xu hud-xu-glow">
             <CoinIcon size={16} />
             <span>+{order.reward} Xu</span>
           </span>
@@ -121,11 +121,11 @@ function IdleNote() {
   return (
     <div className="market-idle">
       <svg aria-hidden="true" width="44" height="44" viewBox="0 0 44 44" className="shrink-0">
-        <circle cx="22" cy="22" r="19" fill="none" stroke="rgb(34 227 245 / 0.35)" strokeWidth="1.5" />
-        <circle cx="22" cy="22" r="12" fill="none" stroke="rgb(34 227 245 / 0.25)" strokeWidth="1.5" strokeDasharray="3 4" />
-        <path d="M22 22L36 13" stroke="#22e3f5" strokeWidth="2" strokeLinecap="round" />
-        <circle cx="22" cy="22" r="2.5" fill="#22e3f5" />
-        <circle cx="30" cy="27" r="1.8" fill="#b6f23a" />
+        <circle cx="22" cy="22" r="19" fill="none" strokeWidth="1.5" style={{ stroke: 'rgb(var(--hud-rgb) / 0.35)' }} />
+        <circle cx="22" cy="22" r="12" fill="none" strokeWidth="1.5" strokeDasharray="3 4" style={{ stroke: 'rgb(var(--hud-rgb) / 0.25)' }} />
+        <path d="M22 22L36 13" strokeWidth="2" strokeLinecap="round" style={{ stroke: 'var(--hud)' }} />
+        <circle cx="22" cy="22" r="2.5" style={{ fill: 'var(--hud)' }} />
+        <circle cx="30" cy="27" r="1.8" style={{ fill: 'var(--xu)' }} />
       </svg>
       <p className="break-words text-center font-semibold leading-snug text-fg-soft">{EMPTY_TEXT}</p>
     </div>

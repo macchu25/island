@@ -4,7 +4,7 @@ import { useCatalog, useDeliverOrder, useMarketOrders, useMe, useWorkshop } from
 import { formatFormula } from '../monsters/formatFormula';
 import { MonsterThumb } from '../monsters/MonsterThumb';
 import { ProductThumb } from '../products/ProductThumb';
-import { MarketStatus, type MarketNote } from './MarketStatus';
+import { StatusLine, type StatusNote } from '../ui';
 import { orderError } from './orderErrors';
 import { StallCard, type StallOrder } from './StallCard';
 import { span } from './span';
@@ -24,7 +24,7 @@ export function OrdersSection() {
   const busy = useRef(false);
   const [, setTick] = useState(0);
   const now = Date.now(); // fresh on every render, so new data never meets a stale clock
-  const [status, setStatus] = useState<MarketNote | null>(null);
+  const [status, setStatus] = useState<StatusNote | null>(null);
   const stalls = orders.data?.stalls ?? [];
   const refetch = orders.refetch;
 
@@ -108,7 +108,7 @@ export function OrdersSection() {
 
   return (
     <section aria-label="Đơn hàng">
-      <MarketStatus note={status} />
+      <StatusLine note={status} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5 min-[75rem]:grid-cols-4 min-[75rem]:gap-4">{stalls.map(card)}</div>
     </section>
   );
