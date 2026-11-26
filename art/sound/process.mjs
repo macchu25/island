@@ -33,7 +33,11 @@ function check(kind, t, m) {
   if (kind === 'sfx') {
     if (m.truePeakDb === null || m.truePeakDb > t.truePeak) notes.push(`true peak ${m.truePeakDb} dBTP > ${t.truePeak}`);
     if (m.leadingSilenceMs === null || m.leadingSilenceMs >= t.maxLeadingSilenceMs) notes.push(`leading silence ${m.leadingSilenceMs} ms`);
-    if (m.lufsMmax === null || Math.abs(m.lufsMmax - t.lufs) > t.tolerance) notes.push(`loudness ${m.lufsMmax} LUFS (M max) outside ${t.lufs} ± ${t.tolerance}`);
+    // Ruling R4: the loudness target applies only to effects of at least minLoudnessSec.
+    const loudnessApplies = m.durationSec >= (t.minLoudnessSec ?? 0);
+    if (loudnessApplies && (m.lufsMmax === null || Math.abs(m.lufsMmax - t.lufs) > t.tolerance)) {
+      notes.push(`loudness ${m.lufsMmax} LUFS (M max) outside ${t.lufs} ± ${t.tolerance}`);
+    }
   } else {
     if (m.lufsI === null || Math.abs(m.lufsI - t.lufs) > t.tolerance) notes.push(`loudness ${m.lufsI} LUFS (I) outside ${t.lufs} ± ${t.tolerance}`);
     if (m.truePeakDb !== null && m.truePeakDb > -1) notes.push(`true peak ${m.truePeakDb} dBTP > -1`);
@@ -60,17 +64,29 @@ for (const s of spec.sounds) {
       continue;
     }
     const m = await measure(out);
+    // notes: tolerance failures. info: how the file was made. reviewByEar: in
+    // tolerance, but a measured property the user should judge by listening.
     const notes = check(s.kind, t, m);
-    if (s.kind === 'sfx' && info.peakLimited) notes.push('peak-limited: gain stopped at the true peak ceiling');
+    const infoNotes = [];
+    const reviewByEar = [];
+    if (s.kind === 'sfx') {
+      if (m.durationSec < (t.minLoudnessSec ?? 0)) infoNotes.push(`shorter than ${t.minLoudnessSec * 1000} ms: loudness target does not apply (R4)`);
+      if (info.peakLimited) infoNotes.push('peak-limited: gain stopped at the true peak ceiling');
+      if (info.limiter) {
+        // The linear gain had already put the peak at the ceiling, so the extra gain is
+        // about how far the limiter pushes the loudest peaks down.
+        infoNotes.push(`limiter: ${info.limiter.lufsBefore} -> ${m.lufsMmax} LUFS M max, peaks reduced by about ${info.limiter.gainOverLinearDb} dB, limit ${info.limiter.limitDb} dBFS`);
+        if (info.limiter.gainOverLinearDb > 10) reviewByEar.push(`heavy limiting (${info.limiter.gainOverLinearDb} dB on peaks): the attack may sound flattened`);
+      }
+    }
     let seam;
     if (s.kind !== 'sfx') {
       if (info.normalization !== 'linear') notes.push(`loudnorm used ${info.normalization} mode, not linear`);
       if (m.frames !== info.frames) notes.push(`decoded length ${m.frames} samples, built ${info.frames}: seam gap`);
       seam = await seamCheck(out);
       if (seam.wrapStep > 1.5 * seam.localStep) notes.push(`seam jump ${seam.wrapStep} > 1.5 x local step ${seam.localStep}`);
-      if (seam.edgeDipDb > 10) notes.push(`level dip of ${seam.edgeDipDb} dB within 3 s of the seam: hole in the loop`);
+      if (seam.edgeDipDb > 10) reviewByEar.push(`level dip of ${seam.edgeDipDb} dB within 3 s of the seam: may sound like a hole when the loop restarts`);
     }
-    const outOfTolerance = notes.filter((x) => !x.startsWith('peak-limited'));
     const row = {
       id: s.id,
       n,
@@ -86,13 +102,16 @@ for (const s of spec.sounds) {
       target: { lufs: t.lufs, metric: s.kind === 'sfx' ? 'M max' : 'I', tolerance: t.tolerance },
       ...m,
       gainDb: info.gainDb,
+      limiter: info.limiter ?? undefined,
       seam,
-      inTolerance: outOfTolerance.length === 0,
+      inTolerance: notes.length === 0,
       notes,
+      info: infoNotes,
+      reviewByEar,
     };
     rows.push(row);
     const loud = s.kind === 'sfx' ? `M ${m.lufsMmax}` : `I ${m.lufsI}`;
-    console.log(`${s.id}/${n}: ${m.durationSec}s ${loud} TP ${m.truePeakDb} lead ${m.leadingSilenceMs}ms ${(m.bytes / 1024).toFixed(0)}KB ${notes.join('; ')}`);
+    console.log(`${s.id}/${n}: ${m.durationSec}s ${loud} TP ${m.truePeakDb} lead ${m.leadingSilenceMs}ms ${(m.bytes / 1024).toFixed(0)}KB ${[...notes, ...infoNotes, ...reviewByEar].join('; ')}`);
   }
 }
 
@@ -103,6 +122,7 @@ const summary = {
   rows: rows.length,
   inTolerance: rows.filter((r) => r.inTolerance).length,
   failed: rows.filter((r) => r.error).length,
+  reviewByEar: rows.filter((r) => r.reviewByEar?.length).map((r) => `${r.id}/${r.n}`),
 };
 writeFileSync(reportPath, JSON.stringify({ ...summary, rows }, null, 2));
 console.log(`report: ${reportPath} (${summary.rows} rows, ${summary.inTolerance} in tolerance, ${summary.failed} failed)`);

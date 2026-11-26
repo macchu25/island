@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSpec, ALLOWED_LICENSES, SOUND_IDS } from '../lib/spec.mjs';
-import { ffmpeg, measure, processSfx, processLoop } from '../lib/audio.mjs';
+import { ffmpeg, measure, processSfx, processLoop, seamCheck } from '../lib/audio.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixture = join(here, 'fixtures', 'kenney-interface-confirmation_001.ogg');
@@ -66,6 +66,25 @@ describe('process', () => {
     expect(m.durationSec).toBeGreaterThan(0.1);
   });
 
+  it('limits a peaky effect of 400 ms or more up to the loudness target, peak still <= -3 dBTP', async () => {
+    // A 5 ms full-level slice of the fixture over a 0.9 s bed of it 20 dB down: the
+    // slice sets the peak, the bed sets the loudness, so linear gain alone stops far
+    // under -18 LUFS (peak-limited) and the limiter path must engage.
+    const peaky = join(dir, 'peaky.wav');
+    await ffmpeg([
+      '-stream_loop', '-1', '-i', fixture, '-i', fixture,
+      '-filter_complex', '[0:a]atrim=end=0.9,volume=-20dB[bed];[1:a]atrim=start=0.02:end=0.025,asetpts=PTS-STARTPTS,adelay=300:all=1[hit];[bed][hit]amix=inputs=2:normalize=0:duration=longest[out]',
+      '-map', '[out]', '-ar', '44100', peaky,
+    ]);
+    const out = join(dir, 'peaky.mp3');
+    const info = await processSfx({ inputs: [{ path: peaky }] }, { lufs: -18, tolerance: 2, truePeak: -3, bitrate: 128, minLoudnessSec: 0.4 }, out);
+    const m = await measure(out);
+    expect(m.durationSec).toBeGreaterThanOrEqual(0.4);
+    expect(info.limiter).toBeTruthy();
+    expect(Math.abs(m.lufsMmax - -18)).toBeLessThanOrEqual(2);
+    expect(m.truePeakDb).toBeLessThanOrEqual(-3);
+  });
+
   it('builds a loop of length L - X with the integrated loudness on target', async () => {
     const out = join(dir, 'loop.mp3');
     // The fixture repeated to about 4.5 s gives a non-silent bed to loop.
@@ -80,5 +99,24 @@ describe('process', () => {
     expect(Math.abs(m.lufsI - -28)).toBeLessThanOrEqual(1.5);
     // The decoded MP3 has exactly the built length: no padding samples at the seam.
     expect(m.frames).toBe(info.frames);
+    // No click and no level hole at the seam.
+    const seam = await seamCheck(out);
+    expect(seam.wrapStep).toBeLessThanOrEqual(1.5 * seam.localStep);
+    expect(seam.edgeDipDb).toBeLessThan(10);
+  });
+
+  it('seam check reports a level hole next to the seam', async () => {
+    // 3 s of the repeated fixture, then 2 s of it 30 dB quieter: the quiet end sits
+    // right before the seam, so the loop restarts out of a hole.
+    const bed = join(dir, 'hole.wav');
+    await ffmpeg([
+      '-stream_loop', '-1', '-i', fixture, '-stream_loop', '-1', '-i', fixture,
+      '-filter_complex', '[0:a]atrim=end=3[a];[1:a]atrim=end=2,asetpts=PTS-STARTPTS,volume=-30dB[b];[a][b]concat=n=2:v=0:a=1[out]',
+      '-map', '[out]', '-ar', '44100', bed,
+    ]);
+    const out = join(dir, 'hole.mp3');
+    await processLoop({ inputs: [{ path: bed }] }, { lufs: -28, crossfadeMs: 500, bitrate: 160 }, out);
+    const seam = await seamCheck(out);
+    expect(seam.edgeDipDb).toBeGreaterThan(10);
   });
 });

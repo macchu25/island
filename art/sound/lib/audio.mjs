@@ -134,8 +134,10 @@ async function encodeMp3(src, gainDb, bitrate, channels, out, extra = []) {
 /**
  * Builds one effect: mix inputs to mono, one linear gain, then cut silence at both
  * ends and fade the tail. The gain is chosen so max momentary loudness meets target.lufs without the
- * decoded MP3 true peak going over target.truePeak.
- * Returns { gainDb, peakLimited, tries }.
+ * decoded MP3 true peak going over target.truePeak. Effects of at least
+ * target.minLoudnessSec that the peak ceiling keeps under the loudness tolerance get a
+ * gentle lookahead limiter instead (see below).
+ * Returns { gainDb, peakLimited, limiter, tries }.
  */
 export async function processSfx(candidate, target, out) {
   const tmp = mkdtempSync(join(tmpdir(), 'chemimon-sfx-'));
@@ -161,6 +163,7 @@ export async function processSfx(candidate, target, out) {
     // MP3 encoding moves both numbers a little (low-pass, overshoot), so measure the
     // decoded MP3 and correct: never above the peak ceiling, then as close to the loudness.
     let tries = 0;
+    let last;
     for (;;) {
       tries++;
       await encodeMp3(stage, gainDb, target.bitrate, 1, out, cuts);
@@ -169,10 +172,41 @@ export async function processSfx(candidate, target, out) {
       const step = overPeak
         ? target.truePeak - 0.3 - o.truePeakDb
         : Math.min(target.lufs - o.lufsMmax, target.truePeak - 0.3 - o.truePeakDb);
-      if ((!overPeak && Math.abs(step) <= 0.3) || tries >= 5) break;
+      if ((!overPeak && Math.abs(step) <= 0.3) || tries >= 5) {
+        last = o;
+        break;
+      }
       gainDb += step;
     }
-    return { gainDb: round(gainDb), peakLimited, tries };
+
+    // Ruling R4: effects of at least target.minLoudnessSec must reach the loudness
+    // target. When the peak ceiling stopped the linear gain short of it, raise the
+    // gain and let a lookahead limiter hold the peaks: fast attack (1 ms), 50 ms
+    // release, no auto level, delay compensated. The limit sits 1.5 dB under the
+    // true-peak ceiling because MP3 encoding adds overshoot; it is lowered further
+    // if the decoded MP3 still peaks over the ceiling.
+    const linearGainDb = gainDb;
+    let limiter = null;
+    const minSec = target.minLoudnessSec ?? 0.4;
+    if (peakLimited && last.durationSec >= minSec && last.lufsMmax < target.lufs - target.tolerance) {
+      let pre = gainDb + (target.lufs - last.lufsMmax);
+      let limitDb = target.truePeak - 1.5;
+      let o;
+      for (let i = 0; i < 8; i++) {
+        tries++;
+        const lim = `alimiter=limit=${(10 ** (limitDb / 20)).toFixed(4)}:attack=1:release=50:level=0:latency=1`;
+        await encodeMp3(stage, pre, target.bitrate, 1, out, [lim, ...cuts]);
+        o = await measure(out);
+        const overPeak = o.truePeakDb !== null && o.truePeakDb > target.truePeak - 0.1;
+        const loudErr = target.lufs - o.lufsMmax;
+        if (!overPeak && Math.abs(loudErr) <= 0.5) break;
+        if (overPeak) limitDb -= o.truePeakDb - target.truePeak + 0.3;
+        else pre += loudErr;
+      }
+      gainDb = pre;
+      limiter = { limitDb: round(limitDb), gainOverLinearDb: round(pre - linearGainDb), lufsBefore: last.lufsMmax };
+    }
+    return { gainDb: round(gainDb), peakLimited: peakLimited && !limiter, limiter, tries };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

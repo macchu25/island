@@ -18,8 +18,11 @@
 
 targets:
   # Effects: loudness metric is max momentary loudness (400 ms window), because "short-term"
-  # (3 s window) is not defined for clips shorter than 3 s. One linear gain, no compression.
-  sfx: { lufs: -18, tolerance: 2, truePeak: -3, bitrate: 128, maxLeadingSilenceMs: 10 }
+  # (3 s window) is not defined for clips shorter than 3 s. Ruling R4: the loudness target
+  # applies to effects of at least minLoudnessSec; shorter clicks only need the true peak.
+  # One linear gain; effects >= minLoudnessSec that the peak ceiling keeps too quiet get a
+  # gentle limiter (1 ms attack, 50 ms release).
+  sfx: { lufs: -18, tolerance: 2, truePeak: -3, bitrate: 128, maxLeadingSilenceMs: 10, minLoudnessSec: 0.4 }
   ambience: { lufs: -28, tolerance: 1.5, truePeak: -2, bitrate: 160, crossfadeMs: 500 }
   music: { lufs: -20, tolerance: 1.5, truePeak: -2, bitrate: 160, crossfadeMs: 500, maxDurationSec: 180, edgeBelowDb: 15 }
 

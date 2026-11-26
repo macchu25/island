@@ -37,7 +37,7 @@ in `pnpm-workspace.yaml`.
 |---|---|---|
 | Mix | main source + `mix` layers, mono | same, stereo; short layers repeat (`loop: true`) |
 | Cut | `start`/`end`, then `fadeInMs` | `start` + `duration` (music: whole track unless `duration` is set, max 180 s) |
-| Gain | one linear gain: max momentary loudness to -18 LUFS, capped so true peak <= -3 dBTP | two-pass loudnorm, `linear=true`: -28 (ambience) or -20 (music) LUFS integrated |
+| Gain | one linear gain: max momentary loudness to -18 LUFS, capped so true peak <= -3 dBTP; limiter for effects >= 400 ms that stay too quiet | two-pass loudnorm, `linear=true`: -28 (ambience) or -20 (music) LUFS integrated |
 | Edges | after the gain: cut head below -50 dBFS, tail below -60 dBFS, 10 ms (or `fadeOutMs`) tail fade | silence (-60 dBFS) cut at both ends of the bed; music also cuts a quiet intro or fade-out (100 ms RMS more than 15 dB under the track) |
 | Seam | none | last 500 ms equal-power faded over the first 500 ms; output = middle + seam, length L - 500 ms |
 | Encode | MP3 44.1 kHz 128 kbps; re-measured and re-encoded until peak and loudness hold | MP3 44.1 kHz 160 kbps |
@@ -46,8 +46,15 @@ Measurements are taken on the decoded MP3, not on the signal before encoding.
 
 - Effects loudness is **max momentary loudness (400 ms window)**. The spec says "short-term"
   (3 s window), which is not defined for clips shorter than 3 s. `lufsSmax` is also reported.
-- Clicks and other short transients often cannot reach -18 LUFS before the true peak hits
-  -3 dBTP. They are left there (no compression) and flagged `peak-limited` in the report.
+- Ruling R4: the -18 LUFS (+/- 2) target applies to effects of 400 ms or more. Shorter
+  clicks only need true peak <= -3 dBTP; they keep their linear gain and may sit lower.
+- An effect of 400 ms or more that the peak ceiling keeps under -20 LUFS gets a lookahead
+  limiter (`alimiter`, 1 ms attack, 50 ms release, no auto level, limit -4.5 dBFS) and more
+  gain until it reaches the target. report.json records the peak reduction per file and adds
+  a `reviewByEar` entry when it is over 10 dB.
+- report.json per row: `notes` = tolerance failures (empty when `inTolerance`), `info` = how
+  the file was made, `reviewByEar` = in tolerance but worth judging by listening (heavy
+  limiting, a level dip next to a loop seam).
 - Leading silence is the time to the first sample above -50 dBFS.
 
 ## Known limits
