@@ -85,12 +85,14 @@ export function MarketPanel() {
   return (
     <RoomShell name="Chợ" accent="market" backdrop={MARKET_ART.backdrop} band={MARKET_ART.band}
       onClose={close} tabs={tabs} testId="market-backdrop">
-      <div className="mx-auto w-full max-w-[940px]">
+      {/* Centred in the calm middle of the scene; on a tall screen the content sits at mid-height, never cropped. */}
+      <div className="mx-auto flex min-h-full w-full max-w-[940px] flex-col min-[75rem]:max-w-[1280px]">
+        <div className="my-auto">
         {tab === 'orders' && <OrdersSection />}
         {tab === 'sell' && <MarketStatus note={status} />}
         {tab === 'sell' && <section aria-label="Thu mua" className="market-shelves">
           {owned.length === 0 && ownedProducts.length === 0 && (
-            <div className="col-span-full flex flex-col items-center gap-2 rounded-card bg-paper/95 px-4 py-6 text-center">
+            <div className="col-span-full flex w-full flex-col items-center gap-2 rounded-card bg-paper/95 px-4 py-6 text-center">
               <img src={MARKET_ART.crate} alt="" width={384} height={288} className="w-32 opacity-80" draggable={false} />
               <p className="font-bold text-ink-soft">Bạn chưa có gì để bán.</p>
             </div>
@@ -124,6 +126,7 @@ export function MarketPanel() {
             );
           })}
         </section>}
+        </div>
       </div>
     </RoomShell>
   );

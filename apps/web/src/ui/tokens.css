@@ -66,16 +66,10 @@
   --shadow-card: var(--card-shadow);
 
   --animate-room-in: room-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1.08) both;
-  --animate-margin-in: margin-in 200ms ease-out both;
 
   @keyframes room-in {
     from {
       transform: translateY(28px);
-      opacity: 0;
-    }
-  }
-  @keyframes margin-in {
-    from {
       opacity: 0;
     }
   }
@@ -88,10 +82,25 @@
   --room-edge: color-mix(in srgb, var(--room-accent) 70%, var(--ink) 30%);
 }
 
+/* The room covers the whole screen at every size. 100dvh follows the phone's visible height (address bar shown or
+   hidden); 100vh is the fallback for older browsers. */
+.room-viewport {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Close button: top right, below the phone's notch. */
+.room-close {
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  right: calc(0.75rem + env(safe-area-inset-right, 0px));
+}
+
 /* Room frame. Phone: the paper body with a faint dot pattern; the scene shows only in the band.
    From 640 px: the backdrop scene behind the whole room, when its URL is given. The paper colour is always underneath,
    so a missing or slow image leaves a usable room and no layout jump. */
 .room-frame {
+  /* Content stays inside the phone's safe areas; the scene and the band still reach the screen edges. */
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
   background-color: var(--paper-deep);
   background-image:
     radial-gradient(circle at 1px 1px, rgb(201 164 108 / 0.28) 1.2px, transparent 1.6px),
@@ -102,12 +111,15 @@
   .room-frame[data-backdrop] {
     background-image: var(--room-backdrop);
     background-size: cover;
-    background-position: center;
+    /* Focal point at the top: when the screen is taller than 16:9 the bottom is cropped, so the awnings stay. */
+    background-position: center top;
   }
 }
 
 .room-band {
   position: relative;
+  /* 160 px of scene, plus the notch on phones that have one. */
+  height: calc(10rem + env(safe-area-inset-top, 0px));
   background-color: var(--room-tint);
   background-image:
     var(--room-band, none),

@@ -33,7 +33,7 @@ export interface RoomShellProps {
   error?: string | null;
   /** Sticky action bar under the scrolling body. */
   footer?: ReactNode;
-  /** data-testid of the dimmed margin (keeps the panels' existing ids, e.g. "market-backdrop"). */
+  /** data-testid of the room's outer layer (keeps the panels' existing ids, e.g. "market-backdrop"). Clicking it does nothing. */
   testId?: string;
   children?: ReactNode;
 }
@@ -41,17 +41,15 @@ export interface RoomShellProps {
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * The frame every room uses. Desktop (>= 640 px): the room is inset over the dimmed island; a click on that margin closes it.
- * Phone: full screen, the scene band on top and the paper body below. Escape and the round "Đóng" button close it everywhere.
- * Focus moves into the room when it opens and goes back to the opener when it closes.
+ * The frame every room uses. It covers the whole screen at every size (100dvh, inside the phone's safe areas).
+ * From 640 px the scene fills the screen behind the room; on a phone the scene band sits on top and the paper body below.
+ * Only Escape and the round "Đóng" button close it. Focus moves into the room when it opens and goes back to the opener
+ * when it closes.
  */
 export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, footer, testId = 'room-backdrop', children }: RoomShellProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  // A drag or text selection that starts in the room and ends on the margin also fires click on the margin:
-  // close only when the press began on the margin too.
-  const pressedOnMargin = useRef(false);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current(); };
@@ -83,19 +81,12 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
   } as CSSProperties;
 
   return (
-    <div data-testid={testId}
-      className="absolute inset-0 z-20 bg-[rgb(58_40_26/0.5)] motion-safe:animate-margin-in sm:p-6 lg:px-[6%] lg:py-8"
-      onMouseDown={(e) => { pressedOnMargin.current = e.target === e.currentTarget; }}
-      onClick={(e) => {
-        const fromMargin = pressedOnMargin.current;
-        pressedOnMargin.current = false;
-        if (fromMargin && e.target === e.currentTarget) onClose();
-      }}>
+    <div data-testid={testId} className="room-viewport fixed inset-x-0 top-0 z-20 bg-paper-deep">
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={name} tabIndex={-1} onKeyDown={trapTab}
         data-backdrop={backdrop ? '' : undefined} style={style}
-        className="room-scope room-frame relative mx-auto flex h-full w-full max-w-[1600px] flex-col overflow-hidden font-body text-ink outline-none motion-safe:animate-room-in sm:rounded-[28px] sm:border-4 sm:border-wood sm:shadow-[0_6px_0_var(--wood-dark),0_24px_60px_-12px_rgb(30_20_10/0.6)]">
+        className="room-scope room-frame relative flex h-full w-full flex-col overflow-hidden font-body text-ink outline-none motion-safe:animate-room-in">
         {/* Phone scene band: height reserved with or without its image. */}
-        <div aria-hidden="true" className="room-band h-40 shrink-0 sm:hidden"
+        <div aria-hidden="true" className="room-band shrink-0 sm:hidden"
           style={band ? ({ '--room-band': `url("${band}")` } as CSSProperties) : undefined} />
 
         <div className="relative z-10 flex shrink-0 items-start justify-center px-4 max-sm:-mt-8 sm:px-16 sm:pt-5">
@@ -104,7 +95,7 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
           </h2>
         </div>
         <button type="button" aria-label="Đóng" onClick={onClose}
-          className="absolute right-3 top-3 z-20 grid size-12 place-items-center rounded-full border-[3px] border-wood bg-paper text-wood shadow-[0_3px_0_var(--wood-dark)] outline-none enabled:hover:bg-white focus-visible:ring-4 focus-visible:ring-[var(--water)] motion-safe:transition-transform motion-safe:active:translate-y-[3px] motion-safe:active:shadow-none">
+          className="room-close absolute z-20 grid size-12 place-items-center rounded-full border-[3px] border-wood bg-paper text-wood shadow-[0_3px_0_var(--wood-dark)] outline-none enabled:hover:bg-white focus-visible:ring-4 focus-visible:ring-[var(--water)] motion-safe:transition-transform motion-safe:active:translate-y-[3px] motion-safe:active:shadow-none">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
             <path d="M4 4l10 10M14 4L4 14" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
           </svg>

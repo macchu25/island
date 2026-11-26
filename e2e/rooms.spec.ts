@@ -3,7 +3,8 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Visual check of the UI rooms: each room at desktop (1280x720) and phone (390x844), every tab, into test-results/rooms/.
+ * Visual check of the UI rooms: each room at desktop (1280x720, 1920x1080) and phone (390x844), every tab, into
+ * test-results/rooms/. Rooms are full screen at every size.
  * The screenshots are for people to look at; the assertions only guard what a picture cannot hide (no sideways scroll,
  * touch targets). Market: one round with a fresh player's real data, one round with every stall state mocked
  * (/api/market/orders and, to show a crate of 99 and products, /api/me; both in this spec only).
@@ -12,6 +13,7 @@ const OUT = fileURLToPath(new URL('../test-results/rooms/', import.meta.url));
 
 const SIZES = [
   { name: '1280x720', width: 1280, height: 720 },
+  { name: '1920x1080', width: 1920, height: 1080 },
   { name: '390x844', width: 390, height: 844 },
 ] as const;
 const TABS = [
@@ -81,6 +83,10 @@ async function expectSlipTexts(page: Page, market: Locator, label: string) {
       expect(box.x + box.width, `${label}, ${name}: ${text} ends right of the screen`).toBeLessThanOrEqual(width);
     }
   }
+  // Back to the top, so the next screenshot shows the room as the player first sees it.
+  await market.evaluate((d) => {
+    for (const el of Array.from(d.querySelectorAll<HTMLElement>('div'))) if (getComputedStyle(el).overflowY === 'auto') el.scrollTop = 0;
+  });
 }
 
 /** Every tab at every size: viewport shot, a "tall" shot showing the whole scrolled body, and the sideways-scroll check. */
@@ -125,8 +131,8 @@ async function shootMarket(page: Page, suffix: string) {
   }
 }
 
-test('Chợ room: both tabs at 1280x720 and 390x844, real and mocked data, no sideways scroll', async ({ page }) => {
-  test.setTimeout(240_000);
+test('Chợ room: both tabs at 1280x720, 1920x1080 and 390x844, real and mocked data, no sideways scroll', async ({ page }) => {
+  test.setTimeout(420_000);
   mkdirSync(OUT, { recursive: true });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;

@@ -30,6 +30,7 @@ const EMPTY_TEXT = 'Chưa có đơn. Khám phá thêm chất nhé.';
 /**
  * One market stall drawn as a booth: its awning on top with the name on a small sign, the keeper monster behind
  * the counter, and the order slip pinned on the counter. Waiting: the curtain is drawn. No order: a note on the counter.
+ * Up to 1199 px the keeper stands left of the slip; from 1200 px (4 booths in a row) it stands above it.
  */
 export function StallCard({ id, name, order, cooling }: StallCardProps) {
   const art = stallArt(id);
@@ -46,9 +47,9 @@ export function StallCard({ id, name, order, cooling }: StallCardProps) {
         </p>
       </div>
 
-      <div className="relative flex min-h-[208px] flex-1 items-end px-3 pt-3 sm:min-h-[220px]">
+      <div className="relative flex min-h-[208px] flex-1 items-end px-3 pt-3 sm:min-h-[220px] min-[75rem]:flex-col min-[75rem]:items-stretch min-[75rem]:justify-end min-[75rem]:pt-1 min-[100rem]:min-h-[380px]">
         {showKeeper && (
-          <span aria-hidden="true" className="pointer-events-none absolute bottom-[-30px] left-[-14px] z-0 size-[116px] sm:left-0 sm:size-[160px]">
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-[-30px] left-[-14px] z-0 size-[116px] sm:left-0 sm:size-[160px] min-[75rem]:relative min-[75rem]:bottom-auto min-[75rem]:left-auto min-[75rem]:mx-auto min-[75rem]:-mb-3 min-[75rem]:size-[124px] min-[100rem]:size-[168px] min-[75rem]:shrink-0">
             <img src={art.keeper!} alt="" width={384} height={384} draggable={false} decoding="async"
               className="size-full object-contain" style={art.keeperFit} />
           </span>
@@ -65,7 +66,7 @@ export function StallCard({ id, name, order, cooling }: StallCardProps) {
 
 function OrderSlip({ order }: { order: StallOrder }) {
   return (
-    <div className="market-slip-wrap relative z-20 mb-[-10px] ml-[88px] min-w-0 flex-1 sm:ml-[140px]">
+    <div className="market-slip-wrap relative z-20 mb-[-10px] ml-[88px] min-w-0 flex-1 sm:ml-[140px] min-[75rem]:ml-0 min-[75rem]:flex-none">
       <div className="market-slip relative flex min-w-0 flex-col gap-2 rounded-t-xl px-3.5 pb-3 pt-5">
         <span aria-hidden="true" className="market-pin" />
         <p className="break-words font-display text-lg font-bold leading-tight">{order.buyer}</p>
@@ -111,7 +112,7 @@ function Curtain({ text }: { text: string }) {
 
 function EmptyNote() {
   return (
-    <div className="relative z-20 mb-[-18px] ml-[88px] flex flex-1 justify-center sm:ml-[140px]">
+    <div className="relative z-20 mb-[-18px] ml-[88px] flex flex-1 justify-center sm:ml-[140px] min-[75rem]:ml-0 min-[75rem]:flex-none">
       <div className="relative h-[188px] w-[150px] shrink-0">
       <img src={MARKET_ART.slip} alt="" width={360} height={450} draggable={false} decoding="async" className="absolute inset-0 size-full" />
       <p className="absolute left-[14px] right-[12px] top-[48px] -rotate-[2.5deg] break-words text-center font-bold leading-snug text-ink">

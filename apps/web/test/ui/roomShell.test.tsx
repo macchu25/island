@@ -34,14 +34,16 @@ it('closes on Escape', () => {
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
-it('closes on a click on the margin, not on a click inside the room', () => {
-  const onClose = room({ testId: 'market-backdrop' });
-  fireEvent.click(screen.getByText('Nội dung phòng'));
-  fireEvent.click(screen.getByRole('dialog', { name: 'Chợ' }));
-  expect(onClose).not.toHaveBeenCalled();
+it('covers the whole screen: a click on the scene or its outer layer never closes it', async () => {
+  const user = userEvent.setup();
+  const onClose = room({ testId: 'market-backdrop', backdrop: '/rooms/market.webp' });
+  await user.click(screen.getByText('Nội dung phòng'));
+  await user.click(screen.getByRole('dialog', { name: 'Chợ' }));
   fireEvent.mouseDown(screen.getByTestId('market-backdrop'));
   fireEvent.click(screen.getByTestId('market-backdrop'));
-  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByTestId('market-backdrop').className).toContain('fixed');
+  expect(screen.getByTestId('market-backdrop').className).toContain('inset-x-0');
 });
 
 it('moves focus into the room on open and returns it to the opener on close', async () => {
@@ -105,17 +107,6 @@ it('shows an error strip as role="alert" only when there is an error', () => {
 it('renders the footer action bar', () => {
   room({ footer: <button type="button">Gửi quái</button> });
   expect(screen.getByRole('button', { name: 'Gửi quái' })).toBeInTheDocument();
-});
-
-it('stays open when a press starts inside the room and the click lands on the margin (text selection, drag)', () => {
-  const onClose = room({ testId: 'market-backdrop' });
-  const margin = screen.getByTestId('market-backdrop');
-  fireEvent.mouseDown(screen.getByText('Nội dung phòng'));
-  fireEvent.click(margin);
-  expect(onClose).not.toHaveBeenCalled();
-  fireEvent.mouseDown(margin);
-  fireEvent.click(margin);
-  expect(onClose).toHaveBeenCalledTimes(1);
 });
 
 it('wraps Tab from the last control to the first, and Shift+Tab from the first to the last', () => {

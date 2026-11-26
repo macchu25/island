@@ -110,10 +110,25 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
+/* From 768 px: rows of fixed-width crates, centred, so a short stock does not stretch or hug the left. */
 @media (min-width: 768px) {
   .market-shelves {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 18px;
+  }
+  .market-shelves > .market-crate {
+    width: 196px;
+  }
+}
+/* From 1200 px: 6 crates per row in the 1280 px content width. */
+@media (min-width: 1200px) {
+  .market-shelves {
+    gap: 16px;
+  }
+  .market-shelves > .market-crate {
+    width: 184px;
   }
 }
 
