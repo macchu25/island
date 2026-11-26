@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react';
 
 /**
- * Room pictures of the market. The scene is drawn in code (art/svg/market-scene.mjs); the keepers are Blender renders
- * (art/blender/rooms/market.py). Paths are written out in full so the assets test can check them.
+ * Room pictures of the market: the painted sci-fi night-market scene (backdrop from 640 px, band on phones) and the
+ * keepers (Blender renders, art/blender/rooms/market.py). Paths are written out in full so the assets test can check them.
  */
 export const MARKET_ART = {
-  backdrop: '/assets/rooms/market/backdrop.svg',
-  band: '/assets/rooms/market/band.svg',
+  backdrop: '/assets/rooms/market/backdrop.webp',
+  band: '/assets/rooms/market/band.webp',
 } as const;
 
 /** How long an order stays open and how long a stall waits for the next one (packages/content/data/buyers.yaml).

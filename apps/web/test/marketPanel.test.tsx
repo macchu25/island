@@ -103,7 +103,7 @@ it('lists owned products with the floor price and sells one by productId', async
 it('is the Chợ room: full screen, the scene does not close it, "Đóng" does; the scene pictures are the market ones', async () => {
   setup();
   const dialog = screen.getByRole('dialog', { name: 'Chợ' });
-  expect(dialog.getAttribute('style')).toContain('/assets/rooms/market/backdrop.svg');
+  expect(dialog.getAttribute('style')).toContain('/assets/rooms/market/backdrop.webp');
   await userEvent.click(screen.getByTestId('market-backdrop'));
   expect(useUi.getState().panel).toBe('market');
   await userEvent.click(screen.getByRole('button', { name: 'Đóng' }));

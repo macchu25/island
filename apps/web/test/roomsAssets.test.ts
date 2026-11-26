@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// Room pictures: keepers rendered by art/blender/rooms.py, market scene drawn by art/svg/market-scene.mjs.
+// Room pictures: keepers rendered by art/blender/rooms.py, the market scene painted (style 4) and converted to WebP.
 // Budgets: docs/superpowers/plans/2026-11-26-ui-rooms.md.
 const PUBLIC = join(__dirname, '../public');
 const ROOMS = join(PUBLIC, 'assets/rooms');
@@ -13,15 +13,12 @@ const BAND_MAX = 60_000;
 const ROOMS_TOTAL_MAX = 3_000_000;
 
 const MARKET: Record<string, [number, number]> = {
+  'backdrop.webp': [1600, 900],
+  'band.webp': [1600, 320],
   'keeper-food.webp': [384, 384],
   'keeper-factory.webp': [384, 384],
   'keeper-city.webp': [384, 384],
   'keeper-tech.webp': [384, 384],
-};
-/** Scene drawings: width and height in the root <svg>, so `background-size: cover` crops them like a picture. */
-const MARKET_SVG: Record<string, [number, number]> = {
-  'backdrop.svg': [1600, 900],
-  'band.svg': [800, 330],
 };
 
 function walk(dir: string): string[] {
@@ -47,26 +44,18 @@ function webpSize(file: string): [number, number] {
 }
 
 describe('room assets', () => {
-  it('market has every picture: keepers as WebP at their rendered size, the scene as sized SVG', () => {
+  it('market has every picture, as WebP at its rendered size', () => {
     for (const [name, size] of Object.entries(MARKET)) {
       const file = join(ROOMS, 'market', name);
       expect(existsSync(file), name).toBe(true);
       expect(webpSize(file), name).toEqual(size);
     }
-    for (const [name, [w, h]] of Object.entries(MARKET_SVG)) {
-      const file = join(ROOMS, 'market', name);
-      expect(existsSync(file), name).toBe(true);
-      const head = readFileSync(file, 'utf8').match(/<svg\b[^>]*>/)?.[0] ?? '';
-      expect(head, name).toContain(`width="${w}"`);
-      expect(head, name).toContain(`height="${h}"`);
-      expect(head, name).toContain(`viewBox="0 0 ${w} ${h}"`);
-    }
   });
 
   it('every backdrop is at most 250 KB and every band at most 60 KB', () => {
     const files = walk(ROOMS);
-    const backdrops = files.filter((p) => /\/backdrop\.(webp|svg)$/.test(p));
-    const bands = files.filter((p) => /\/band\.(webp|svg)$/.test(p));
+    const backdrops = files.filter((p) => /\/backdrop\.webp$/.test(p));
+    const bands = files.filter((p) => /\/band\.webp$/.test(p));
     expect(backdrops.length).toBeGreaterThan(0);
     expect(bands.length).toBeGreaterThan(0);
     for (const f of backdrops) expect(statSync(f).size, f).toBeLessThanOrEqual(BACKDROP_MAX);
@@ -81,7 +70,7 @@ describe('room assets', () => {
   it('every /assets/rooms/... path written in the app source exists', () => {
     const refs = new Set<string>();
     for (const f of walk(SRC).filter((p) => /\.(tsx?|css)$/.test(p))) {
-      for (const m of readFileSync(f, 'utf8').matchAll(/\/assets\/rooms\/[\w\-/]+\.(?:webp|svg)/g)) refs.add(m[0]);
+      for (const m of readFileSync(f, 'utf8').matchAll(/\/assets\/rooms\/[\w\-/]+\.webp/g)) refs.add(m[0]);
     }
     const missing = [...refs].filter((r) => !existsSync(join(PUBLIC, r)));
     expect(missing.map((r) => relative(PUBLIC, join(PUBLIC, r)))).toEqual([]);

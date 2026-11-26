@@ -52,7 +52,7 @@ async function openMarket(page: Page) {
 async function settle(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
-    const urls = ['/assets/rooms/market/backdrop.svg', '/assets/rooms/market/band.svg'];
+    const urls = ['/assets/rooms/market/backdrop.webp', '/assets/rooms/market/band.webp'];
     await Promise.all(urls.map((u) => new Promise((r) => { const i = new Image(); i.onload = r; i.onerror = r; i.src = u; })));
     const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('[role="dialog"] img'));
     await Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r; }))));
@@ -253,4 +253,15 @@ test('Chợ room: both tabs at 1280x720, 1920x1080 and 390x844, real and mocked 
   await expect(m.getByRole('status')).toBeVisible();
   await settle(page);
   await page.screenshot({ path: `${OUT}market-orders-1280x720-status.png` });
+
+  // Motion on (as most players see it): the room slides in; once it has settled every bay is fully painted.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await m.getByRole('button', { name: 'Đóng' }).click();
+  m = await openMarket(page);
+  await m.getByRole('tab', { name: 'Đơn hàng' }).click();
+  await settle(page);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}market-orders-390x844-motion.png` });
+  await m.getByTestId('stall').first().screenshot({ path: `${OUT}market-orders-390x844-motion-stall1.png` });
 });
