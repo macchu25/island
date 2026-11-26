@@ -62,7 +62,7 @@ export function LabScreen() {
       >
         <IslandScene running={running} hudRects={hudRects} />
       </Canvas>
-      <header data-hud className="absolute inset-x-0 top-0 flex items-center gap-3 bg-black/40 px-4 py-2 text-white">
+      <header data-hud className="absolute inset-x-0 top-0 flex flex-wrap items-center gap-x-3 gap-y-1 bg-black/40 px-4 py-2 text-white">
         <h1 className="font-bold">CHEMIMON</h1>
         <span className="flex-1">{me?.player.displayName}</span>
         <CoinCounter />

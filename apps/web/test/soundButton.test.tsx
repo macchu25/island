@@ -90,4 +90,20 @@ describe('SoundButton', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByRole('heading', { name: 'Âm thanh' })).toBeNull();
   });
+
+  it('exposes mute state with aria-pressed', () => {
+    render(<SoundButton />);
+    const b = screen.getByRole('button', { name: 'Âm thanh' });
+    expect(b).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(b);
+    expect(b).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('moves focus into the popover and back to the toggle on Escape', () => {
+    render(<SoundButton />);
+    openPopover();
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Mở cài đặt âm thanh' })).toHaveFocus();
+  });
 });

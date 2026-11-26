@@ -15,16 +15,22 @@ export function SoundButton() {
   const [open, setOpen] = useState(false);
   const [credits, setCredits] = useState<SoundCredit[]>([]);
   const box = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setOpen(false);
+    toggle.current?.focus();
+  };
 
   useEffect(() => {
     if (!open) return;
     let live = true;
+    box.current?.querySelector<HTMLElement>('[role=dialog] button, [role=dialog] input')?.focus();
     void loadCredits().then((c) => live && setCredits(c));
     const onDown = (e: Event) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+      if (box.current && !box.current.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') close();
     };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
@@ -37,10 +43,10 @@ export function SoundButton() {
 
   return (
     <div ref={box} className="relative">
-      <button aria-label="Âm thanh" onClick={() => setMuted(!s.muted)}>{s.muted ? '🔇' : '🔊'}</button>
-      <button aria-label="Mở cài đặt âm thanh" aria-expanded={open} onClick={() => setOpen((o) => !o)}>▾</button>
+      <button aria-label="Âm thanh" aria-pressed={s.muted} onClick={() => setMuted(!s.muted)}>{s.muted ? '🔇' : '🔊'}</button>
+      <button ref={toggle} aria-label="Mở cài đặt âm thanh" aria-expanded={open} onClick={() => setOpen((o) => !o)}>▾</button>
       {open && (
-        <div role="dialog" aria-label="Cài đặt âm thanh" className="absolute right-0 top-full z-10 mt-2 flex w-64 flex-col gap-2 rounded bg-black/80 p-3">
+        <div role="dialog" aria-label="Cài đặt âm thanh" className="fixed right-2 z-10 mt-2 flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-2 rounded bg-black/80 p-3">
           <button onClick={() => setMuted(!s.muted)}>{s.muted ? 'Bật tiếng' : 'Tắt tiếng'}</button>
           {SLIDERS.map(({ bus, label }) => (
             <label key={bus} className="flex items-center justify-between gap-2">
