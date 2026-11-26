@@ -85,12 +85,12 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={name} tabIndex={-1} onKeyDown={trapTab}
         data-backdrop={backdrop ? '' : undefined} style={style}
-        className="room-scope room-frame relative mx-auto flex h-full w-full max-w-6xl flex-col overflow-hidden font-body text-ink outline-none motion-safe:animate-room-in sm:rounded-[28px] sm:border-4 sm:border-wood sm:shadow-[0_6px_0_var(--wood-dark),0_24px_60px_-12px_rgb(30_20_10/0.6)]">
+        className="room-scope room-frame relative mx-auto flex h-full w-full max-w-[1600px] flex-col overflow-hidden font-body text-ink outline-none motion-safe:animate-room-in sm:rounded-[28px] sm:border-4 sm:border-wood sm:shadow-[0_6px_0_var(--wood-dark),0_24px_60px_-12px_rgb(30_20_10/0.6)]">
         {/* Phone scene band: height reserved with or without its image. */}
         <div aria-hidden="true" className="room-band h-40 shrink-0 sm:hidden"
           style={band ? ({ '--room-band': `url("${band}")` } as CSSProperties) : undefined} />
 
-        <div className="relative z-10 flex shrink-0 items-start justify-center px-16 max-sm:-mt-8 sm:pt-5">
+        <div className="relative z-10 flex shrink-0 items-start justify-center px-4 max-sm:-mt-8 sm:px-16 sm:pt-5">
           <h2 className="room-sign max-w-full break-words rounded-2xl px-9 pb-1.5 pt-2 text-center font-display text-2xl font-bold leading-tight text-wood-light sm:px-11 sm:text-[2rem]">
             {name}
           </h2>
