@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -60,6 +60,29 @@ async function settle(page: Page) {
   await page.waitForTimeout(400);
 }
 
+/**
+ * Every booth with an order shows its reward ("+15 Xu") and its time ("Còn …" / "Đã hết hạn") as real, visible text
+ * with a non-zero box inside the viewport width. Each booth is scrolled into view first.
+ */
+async function expectSlipTexts(page: Page, market: Locator, label: string) {
+  const width = page.viewportSize()!.width;
+  const stalls = market.getByTestId('stall');
+  for (let i = 0; i < await stalls.count(); i++) {
+    const stall = stalls.nth(i);
+    if (await stall.getByRole('button', { name: 'Giao' }).count() === 0) continue;
+    const name = await stall.getAttribute('aria-label');
+    for (const text of [/^\+\d+ Xu$/, /^(Còn .+|Đã hết hạn)$/]) {
+      const el = stall.getByText(text);
+      await el.scrollIntoViewIfNeeded();
+      await expect(el, `${label}, ${name}: ${text}`).toBeVisible();
+      const box = (await el.boundingBox())!;
+      expect(box.width * box.height, `${label}, ${name}: ${text} has no size`).toBeGreaterThan(0);
+      expect(box.x, `${label}, ${name}: ${text} starts left of the screen`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${label}, ${name}: ${text} ends right of the screen`).toBeLessThanOrEqual(width);
+    }
+  }
+}
+
 /** Every tab at every size: viewport shot, a "tall" shot showing the whole scrolled body, and the sideways-scroll check. */
 async function shootMarket(page: Page, suffix: string) {
   for (const size of SIZES) {
@@ -70,7 +93,10 @@ async function shootMarket(page: Page, suffix: string) {
     const market = await openMarket(page);
     for (const tab of TABS) {
       await market.getByRole('tab', { name: tab.name }).click();
-      if (tab.key === 'orders') await expect(market.getByTestId('stall')).toHaveCount(4);
+      if (tab.key === 'orders') {
+        await expect(market.getByTestId('stall')).toHaveCount(4);
+        await expectSlipTexts(page, market, `${size.name}${suffix}`);
+      }
       await settle(page);
       const overflow = await page.evaluate(() => {
         const wide = Array.from(document.querySelectorAll<HTMLElement>('body *'))
@@ -148,7 +174,11 @@ test('Chợ room: both tabs at 1280x720 and 390x844, real and mocked data, no si
     const m = await openMarket(page);
     await m.getByRole('tab', { name: 'Đơn hàng' }).click();
     await expect(m.getByTestId('stall')).toHaveCount(4);
+    await expectSlipTexts(page, m, `${size.name}-b`);
     await settle(page);
+    // Each booth on its own, at the normal viewport size (no resize involved).
+    const st = m.getByTestId('stall');
+    for (let i = 0; i < 4; i++) await st.nth(i).screenshot({ path: `${OUT}market-orders-${size.name}-b-stall${i + 1}.png` });
     const hidden = await m.evaluate((d) => {
       const body = Array.from(d.querySelectorAll<HTMLElement>('div')).find((el) => getComputedStyle(el).overflowY === 'auto');
       return body ? body.scrollHeight - body.clientHeight : 0;

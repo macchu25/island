@@ -48,7 +48,7 @@ export function StallCard({ id, name, order, cooling }: StallCardProps) {
 
       <div className="relative flex min-h-[208px] flex-1 items-end px-3 pt-3 sm:min-h-[220px]">
         {showKeeper && (
-          <span aria-hidden="true" className="pointer-events-none absolute bottom-[-30px] left-[-6px] z-0 size-[116px] sm:left-0 sm:size-[160px]">
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-[-30px] left-[-14px] z-0 size-[116px] sm:left-0 sm:size-[160px]">
             <img src={art.keeper!} alt="" width={384} height={384} draggable={false} decoding="async"
               className="size-full object-contain" style={art.keeperFit} />
           </span>

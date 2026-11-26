@@ -32,11 +32,11 @@
 }
 
 /* The order slip: cream paper, pink header strip, a push-pin, a torn zigzag foot. The wrapper's drop shadow follows the
-   zigzag. */
+   zigzag. The slip is not tilted: a rotated layer under a drop-shadow filter lost whole tiles of text (the reward and
+   time lines) at 390 px in Chromium, so text-bearing layers stay upright. */
 .market-slip-wrap {
   --slip: #fffdf2;
   filter: drop-shadow(0 4px 5px rgb(74 55 40 / 0.24));
-  transform: rotate(-0.8deg);
 }
 .market-slip {
   background: var(--slip);
