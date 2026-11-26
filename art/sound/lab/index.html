@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CHEMIMON: nghe và chọn tiếng</title>
+<style>
+  :root { color-scheme: dark; --bg:#14181f; --card:#1e2530; --line:#323c4d; --fg:#eef1f6; --mute:#9aa6b8; --acc:#4cc9a0; --warn:#f0b35a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.4 system-ui,sans-serif; padding:0 16px 120px; }
+  header { position:sticky; top:0; background:var(--bg); padding:12px 0; z-index:5; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; }
+  h2 { font-size:20px; margin:28px 0 8px; color:var(--acc); }
+  .count { font-weight:700; }
+  button { font:inherit; color:var(--fg); background:#2b3546; border:1px solid var(--line); border-radius:10px; min-height:48px; padding:8px 14px; cursor:pointer; touch-action:manipulation; }
+  button.primary { background:var(--acc); color:#06231a; border-color:var(--acc); font-weight:700; }
+  button.on { outline:2px solid var(--acc); }
+  .row { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px; margin:12px 0; }
+  .row.done { border-color:var(--acc); }
+  .id { font-weight:700; font-family:ui-monospace,monospace; }
+  .intent { color:var(--mute); margin:2px 0 10px; }
+  .cands { display:grid; gap:10px; }
+  .cand { border-top:1px solid var(--line); padding-top:8px; }
+  .play { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .play .main { flex:1 1 150px; min-height:52px; text-align:left; }
+  .meta { color:var(--mute); font-size:13px; margin-top:4px; word-break:break-word; }
+  .meta a { color:var(--mute); }
+  input[type=range] { width:100%; height:32px; margin:4px 0 0; }
+  .choices { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .choices label { flex:1 1 90px; }
+  .choices input { position:absolute; opacity:0; }
+  .choices span { display:block; text-align:center; padding:12px 6px; min-height:48px; border:1px solid var(--line); border-radius:10px; background:#2b3546; }
+  .choices input:checked + span { background:var(--acc); color:#06231a; font-weight:700; border-color:var(--acc); }
+  .choices input:focus-visible + span { outline:2px solid #fff; }
+  textarea { width:100%; margin-top:10px; min-height:48px; font:inherit; color:var(--fg); background:#11151b; border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:12px; align-items:center; z-index:6; }
+  .bar .primary { flex:1; min-height:52px; }
+  #msg { color:var(--warn); font-size:14px; }
+</style>
+</head>
+<body>
+<header><h1>CHEMIMON: nghe và chọn tiếng</h1><div class="count" id="count">Đã chọn 0/25</div></header>
+<main id="main">Đang tải...</main>
+<div class="bar"><button class="primary" id="save">Lưu lựa chọn</button><div id="msg"></div></div>
+<script>
+const audio = new Audio();
+audio.preload = 'none';
+let current = null;      // { btn, label, timer }
+let seamStop = null;
+let picks = {};
+let total = 25;
+
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const k of kids) e.append(k);
+  return e;
+}
+const fmt = (s) => s == null ? '?' : (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${s.toFixed(1)} s`);
+
+function stopAll() {
+  audio.pause();
+  seamStop = null;
+  if (current) { current.reset(); current = null; }
+}
+
+function startPlayback(ctrl, url, { seam = false, slider }) {
+  const same = current && current.key === ctrl.key;
+  stopAll();
+  if (same) return;
+  current = ctrl;
+  ctrl.btnOn();
+  audio.src = url;
+  audio.onended = () => { if (seam) return; stopAll(); };
+  audio.ontimeupdate = () => {
+    if (slider && !slider.dragging && audio.duration) slider.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+    if (seamStop && audio.currentTime >= seamStop.at) seamStop.next();
+  };
+  const go = () => {
+    if (seam) {
+      const d = audio.duration;
+      const tail = Math.max(0, d - 3);
+      audio.currentTime = tail;
+      seamStop = { at: d - 0.05, next() {
+        seamStop = { at: 3, next() { stopAll(); } };
+        audio.currentTime = 0;
+        audio.play();
+      } };
+    }
+    audio.play().catch((e) => { document.getElementById('msg').textContent = 'Không phát được: ' + e.message; stopAll(); });
+  };
+  if (audio.readyState >= 1) go(); else audio.onloadedmetadata = go;
+  audio.load();
+}
+
+function candidate(sound, c) {
+  const key = `${sound.id}/${c.n}`;
+  const slider = el('input', { type: 'range', min: '0', max: '1000', value: '0', 'aria-label': 'Tua' });
+  slider.addEventListener('pointerdown', () => { slider.dragging = true; });
+  slider.addEventListener('change', () => {
+    slider.dragging = false;
+    if (current && current.key === key && audio.duration) audio.currentTime = (Number(slider.value) / 1000) * audio.duration;
+  });
+  slider.addEventListener('pointerup', () => { slider.dragging = false; });
+  const mk = (label, seam) => {
+    const b = el('button', { class: seam ? 'seam' : 'main' }, label);
+    const ctrl = { key: key + (seam ? '#seam' : ''), btnOn() { b.classList.add('on'); b.textContent = '⏹ Dừng'; }, reset() { b.classList.remove('on'); b.textContent = label; } };
+    b.addEventListener('click', () => startPlayback(ctrl, c.url, { seam, slider }));
+    return b;
+  };
+  const play = el('div', { class: 'play' }, mk(`▶ Bản ${c.n} · ${fmt(c.durationSec)} · ${c.lufs == null ? '?' : c.lufs} LUFS`, false));
+  if (sound.loop) play.append(mk('Nghe điểm nối', true));
+  const box = el('div', { class: 'cand' }, play);
+  if (sound.loop) box.append(slider);
+  if (!c.exists) box.append(el('div', { class: 'meta' }, 'Thiếu file mp3 (chưa chạy sound:process)'));
+  const src = el('div', { class: 'meta' }, `${c.source} · ${c.license} · ${c.author}. ${c.reason} `);
+  if (c.page) src.append(el('a', { href: c.page, target: '_blank', rel: 'noopener' }, 'nguồn'));
+  box.append(src);
+  return box;
+}
+
+const CHOICES = [[1, 'Bản 1'], [2, 'Bản 2'], [3, 'Bản 3'], ['redo', 'Làm lại'], ['none', 'Để trống']];
+
+function row(sound) {
+  const p = picks[sound.id] ?? { choice: null, note: '' };
+  const r = el('section', { class: 'row', id: 'row-' + sound.id });
+  r.append(el('div', { class: 'id' }, sound.id), el('div', { class: 'intent' }, `Khi nào: ${sound.when}. Ý tiếng: ${sound.meaning}.`));
+  const cands = el('div', { class: 'cands' });
+  for (const c of sound.candidates) cands.append(candidate(sound, c));
+  r.append(cands);
+  const ch = el('div', { class: 'choices', role: 'radiogroup' });
+  for (const [v, label] of CHOICES) {
+    const i = el('input', { type: 'radio', name: 'c-' + sound.id, value: String(v) });
+    if (String(p.choice) === String(v)) i.checked = true;
+    i.addEventListener('change', () => { picks[sound.id] = { choice: v, note: note.value }; refresh(); });
+    ch.append(el('label', {}, i, el('span', {}, label)));
+  }
+  const note = el('textarea', { placeholder: 'Ghi chú (ví dụ: to quá, thử tiếng ngắn hơn)', 'aria-label': 'Ghi chú ' + sound.id });
+  note.value = p.note ?? '';
+  note.addEventListener('input', () => { if (picks[sound.id]) picks[sound.id].note = note.value; else picks[sound.id] = { choice: null, note: note.value }; });
+  r.append(ch, note);
+  return r;
+}
+
+function refresh() {
+  const n = Object.values(picks).filter((p) => p.choice != null).length;
+  document.getElementById('count').textContent = `Đã chọn ${n}/${total}`;
+  for (const [id, p] of Object.entries(picks)) document.getElementById('row-' + id)?.classList.toggle('done', p.choice != null);
+}
+
+async function save() {
+  const body = {};
+  for (const [id, p] of Object.entries(picks)) if (p.choice != null) body[id] = { choice: p.choice, note: p.note ?? '' };
+  const msg = document.getElementById('msg');
+  try {
+    const res = await fetch('/api/picks', { method: 'POST', body: JSON.stringify(body) });
+    const j = await res.json();
+    msg.textContent = res.ok ? `Đã lưu ${j.count} lựa chọn` : `Lỗi: ${j.error}`;
+  } catch (e) { msg.textContent = 'Lỗi mạng: ' + e.message; }
+}
+
+async function init() {
+  const [data, saved] = await Promise.all([fetch('/api/candidates').then((r) => r.json()), fetch('/api/picks').then((r) => r.json())]);
+  picks = saved; total = data.sounds.length;
+  const main = document.getElementById('main');
+  main.textContent = '';
+  for (const g of data.groups) {
+    main.append(el('h2', {}, g.title));
+    for (const s of data.sounds.filter((x) => x.group === g.key)) main.append(row(s));
+  }
+  refresh();
+}
+document.getElementById('save').addEventListener('click', save);
+init().catch((e) => { document.getElementById('main').textContent = 'Lỗi tải: ' + e.message; });
+</script>
+</body>
+</html>

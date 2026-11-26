@@ -16,7 +16,8 @@
     "db:seed": "bash scripts/with-db.sh pnpm --filter @chemimon/api db:seed",
     "e2e": "pnpm db:up && playwright test -c e2e/playwright.config.ts",
     "sound:fetch": "node art/sound/fetch.mjs",
-    "sound:process": "node art/sound/process.mjs"
+    "sound:process": "node art/sound/process.mjs",
+    "sound:lab": "node art/sound/lab/server.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
