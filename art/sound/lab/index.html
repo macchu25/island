@@ -49,6 +49,7 @@ let current = null;      // { btn, label, timer }
 let picks = {};
 let total = 25;
 let dirty = false;
+let version = 0;
 window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 function el(tag, props = {}, ...kids) {
@@ -134,12 +135,12 @@ function row(sound) {
   for (const [v, label] of CHOICES) {
     const i = el('input', { type: 'radio', name: 'c-' + sound.id, value: String(v) });
     if (String(p.choice) === String(v)) i.checked = true;
-    i.addEventListener('change', () => { picks[sound.id] = { choice: v, note: note.value }; dirty = true; refresh(); });
+    i.addEventListener('change', () => { picks[sound.id] = { choice: v, note: note.value }; dirty = true; version++; refresh(); });
     ch.append(el('label', {}, i, el('span', {}, label)));
   }
   const note = el('textarea', { maxlength: '500', placeholder: 'Ghi chú (ví dụ: to quá, thử tiếng ngắn hơn)', 'aria-label': 'Ghi chú ' + sound.id });
   note.value = p.note ?? '';
-  note.addEventListener('input', () => { dirty = true; if (picks[sound.id]) picks[sound.id].note = note.value; else picks[sound.id] = { choice: null, note: note.value }; });
+  note.addEventListener('input', () => { dirty = true; version++; if (picks[sound.id]) picks[sound.id].note = note.value; else picks[sound.id] = { choice: null, note: note.value }; });
   r.append(ch, note);
   return r;
 }
@@ -152,12 +153,13 @@ function refresh() {
 
 async function save() {
   const body = {};
+  const startVersion = version;
   for (const [id, p] of Object.entries(picks)) if (p.choice != null) body[id] = { choice: p.choice, note: p.note ?? '' };
   const msg = document.getElementById('msg');
   try {
     const res = await fetch('/api/picks', { method: 'POST', body: JSON.stringify(body) });
     const j = await res.json();
-    if (res.ok) dirty = false;
+    if (res.ok && version === startVersion) dirty = false;
     msg.textContent = res.ok ? `Đã lưu ${j.count} lựa chọn` : `Lỗi: ${j.error}`;
   } catch (e) { msg.textContent = 'Lỗi mạng: ' + e.message; }
 }

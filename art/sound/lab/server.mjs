@@ -88,7 +88,15 @@ export function startLab({ host = process.env.LAB_HOST ?? '100.67.161.97', port 
       if (path === '/api/picks' && req.method === 'GET') return send(res, 200, readPicks());
       if (path === '/api/picks' && req.method === 'POST') {
         let raw = ''; let tooBig = false;
-        req.on('data', (d) => { raw += d; if (raw.length > 1e6 && !tooBig) { tooBig = true; res.writeHead(413, { 'content-type': 'application/json', connection: 'close' }); res.end('{"error":"body too large"}'); } });
+        req.on('data', (d) => {
+          if (tooBig) return;
+          raw += d;
+          if (raw.length > 1e6) {
+            tooBig = true; raw = '';
+            res.writeHead(413, { 'content-type': 'application/json', connection: 'close' });
+            res.end('{"error":"body too large"}', () => req.destroy());
+          }
+        });
         req.on('end', () => {
           if (tooBig) return undefined;
           let body;
