@@ -14,13 +14,14 @@
 #   gain (dB), delay (ms): per part, for mix layers
 #   mix: extra layers played with the main source (each has its own source and licence)
 #   loops: duration (s) of the bed before the seam crossfade; loop: true repeats a short layer
+#   edgeBelowDb (music): cut intro and ending where the level stays this far under the track
 
 targets:
   # Effects: loudness metric is max momentary loudness (400 ms window), because "short-term"
   # (3 s window) is not defined for clips shorter than 3 s. One linear gain, no compression.
   sfx: { lufs: -18, tolerance: 2, truePeak: -3, bitrate: 128, maxLeadingSilenceMs: 10 }
   ambience: { lufs: -28, tolerance: 1.5, truePeak: -2, bitrate: 160, crossfadeMs: 500 }
-  music: { lufs: -20, tolerance: 1.5, truePeak: -2, bitrate: 160, crossfadeMs: 500, maxDurationSec: 180 }
+  music: { lufs: -20, tolerance: 1.5, truePeak: -2, bitrate: 160, crossfadeMs: 500, maxDurationSec: 180, edgeBelowDb: 15 }
 
 sounds:
   - id: ui-click
@@ -239,7 +240,7 @@ sounds:
           mix: [ { source: oga, page: https://opengameart.org/content/beach-ocean-waves, url: https://opengameart.org/sites/default/files/wave_01_cc0-18363__jasinski__alkaibeach.flac, license: CC0, author: jasinski, gain: -8, end: 1.6 } ],
           reason: "Second whistle take plus a soft beach wave under it: horn + sea as the intent says" }
       - { source: oga, page: https://opengameart.org/content/bicycle-horn, url: https://opengameart.org/sites/default/files/bicycle-horn-1.wav,
-          license: CC0, author: AntumDeluge,
+          license: CC0, author: AntumDeluge, fadeOutMs: 400,
           mix: [ { source: oga, page: https://opengameart.org/content/water-waves, url: https://opengameart.org/sites/default/files/wave_02_cc0-11505__transitking__wavesound.flac, license: CC0, author: transitking, gain: -10, end: 1.2 } ],
           reason: "Child's plastic toy horn over a small wave: a toy-boat 'honk', the cutest option" }
 
@@ -349,11 +350,11 @@ sounds:
     intent: nhạc nền 2-3 phút, lặp liền mạch (2-3 min background music, seamless loop); cozy 90-105 BPM marimba/glockenspiel/ukulele, no vocals
     candidates:
       - { source: oga, page: https://opengameart.org/content/feel-good-island, url: https://opengameart.org/sites/default/files/island_0.ogg,
-          license: CC0, author: Brandon75689,
-          reason: "'Feel good island': tags happy, soothing, marimba, kids, instrumental; 1:53. BPM not stated" }
+          license: CC0, author: Brandon75689, duration: 104.0,
+          reason: "'Feel good island': tags happy, soothing, marimba, kids, instrumental; cut at 1:44 where its fade-out starts. BPM not stated" }
       - { source: oga, page: https://opengameart.org/content/hitctrl-happy-pixie-town, url: "https://opengameart.org/sites/default/files/HitCtrl%20-%20Happy%20Pixie%20Town.ogg",
           license: CC-BY 3.0, author: HitCtrl, attribution: "HitCtrl",
           reason: "Marimba, flute, 'fun beach town'; the author says it loops; 1:31. BPM not stated" }
       - { source: oga, page: https://opengameart.org/content/salt-marsh-birds-cuteplayful, url: "https://opengameart.org/sites/default/files/Salt%20Marsh%20Birds_0.mp3",
-          license: CC-BY 3.0, author: Matthew Pablo,
-          reason: "Tagged cute, whimsy, playful, charming; 1:11 so it is small. BPM and instruments not stated" }
+          license: CC-BY 3.0, author: Matthew Pablo, duration: 68.6,
+          reason: "Tagged cute, whimsy, playful, charming; cut at 1:08.6 before its quiet outro, so it is small. BPM and instruments not stated" }

@@ -64,10 +64,11 @@ for (const s of spec.sounds) {
     if (s.kind === 'sfx' && info.peakLimited) notes.push('peak-limited: gain stopped at the true peak ceiling');
     let seam;
     if (s.kind !== 'sfx') {
-      if (info.normalization !== 'linear') notes.push(`normalisation ${info.normalization}: gain stopped at the true peak ceiling`);
+      if (info.normalization !== 'linear') notes.push(`loudnorm used ${info.normalization} mode, not linear`);
       if (m.frames !== info.frames) notes.push(`decoded length ${m.frames} samples, built ${info.frames}: seam gap`);
       seam = await seamCheck(out);
       if (seam.wrapStep > 1.5 * seam.localStep) notes.push(`seam jump ${seam.wrapStep} > 1.5 x local step ${seam.localStep}`);
+      if (seam.edgeDipDb > 10) notes.push(`level dip of ${seam.edgeDipDb} dB within 3 s of the seam: hole in the loop`);
     }
     const outOfTolerance = notes.filter((x) => !x.startsWith('peak-limited'));
     const row = {

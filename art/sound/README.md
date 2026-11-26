@@ -36,9 +36,9 @@ in `pnpm-workspace.yaml`.
 | Step | Effects (`sfx`) | Loops (`ambience-island`, `music-main`) |
 |---|---|---|
 | Mix | main source + `mix` layers, mono | same, stereo; short layers repeat (`loop: true`) |
-| Cut | `start`/`end`, then `fadeInMs` | `start` + `duration` (music: whole track, max 180 s) |
-| Gain | one linear gain: max momentary loudness to -18 LUFS, capped so true peak <= -3 dBTP | two-pass linear: loudnorm pass 1 measures, one gain to -28 (ambience) or -20 (music) LUFS integrated |
-| Edges | after the gain: cut head below -50 dBFS, tail below -60 dBFS, 10 ms (or `fadeOutMs`) tail fade | silence cut at both ends of the bed |
+| Cut | `start`/`end`, then `fadeInMs` | `start` + `duration` (music: whole track unless `duration` is set, max 180 s) |
+| Gain | one linear gain: max momentary loudness to -18 LUFS, capped so true peak <= -3 dBTP | two-pass loudnorm, `linear=true`: -28 (ambience) or -20 (music) LUFS integrated |
+| Edges | after the gain: cut head below -50 dBFS, tail below -60 dBFS, 10 ms (or `fadeOutMs`) tail fade | silence (-60 dBFS) cut at both ends of the bed; music also cuts a quiet intro or fade-out (100 ms RMS more than 15 dB under the track) |
 | Seam | none | last 500 ms equal-power faded over the first 500 ms; output = middle + seam, length L - 500 ms |
 | Encode | MP3 44.1 kHz 128 kbps; re-measured and re-encoded until peak and loudness hold | MP3 44.1 kHz 160 kbps |
 
@@ -52,8 +52,12 @@ Measurements are taken on the decoded MP3, not on the signal before encoding.
 
 ## Known limits
 
-- MP3 end padding: decoders trim it from the LAME header, but ffmpeg (and Chromium, which uses
-  it) decodes a few extra near-zero samples when the padding is under about 64 samples. That
-  is a click at a loop seam. `processLoop` shortens the bed by up to 26 ms so the padding is
-  about half a frame; `report.json` checks the decoded length equals the built length.
+- MP3 end padding: decoders trim it from the LAME header, but ffmpeg's decoder returns a few
+  extra near-zero samples when the padding is under about 64 samples (measured: a 7-sample pad
+  gave 7 extra samples). That is a click at a loop seam. `processLoop` shortens the bed by up
+  to 26 ms so the padding is about half a frame. `report.json` checks that the decoded length
+  equals the built length, and checks the seam for a sample jump and for a level dip.
+  Browsers were not tested: Chromium's decoder is ffmpeg-based, Safari may not trim padding.
+- Cache folders extracted from zips can be read-only: `chmod -R u+w ~/.cache/chemimon-sound`
+  before deleting them.
 - Music tempo is not measured. No page states a BPM inside 90-105, so BPM is unverified.

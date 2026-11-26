@@ -117,6 +117,9 @@ function mixGraph(inputs, { channels, length }) {
   return { args, graph: [...chains, mix].join(';') };
 }
 
+/** The last JSON object ffmpeg printed to stderr (loudnorm print_format=json). */
+const lastJson = (stderr) => JSON.parse(stderr.slice(stderr.lastIndexOf('{'), stderr.lastIndexOf('}') + 1));
+
 async function encodeMp3(src, gainDb, bitrate, channels, out, extra = []) {
   mkdirSync(dirname(out), { recursive: true });
   await ffmpeg([
@@ -200,7 +203,18 @@ export async function processLoop(candidate, target, out) {
     // otherwise sit inside the loop as a hole).
     const edges = `${trimStart(TAIL_DB)},areverse,${trimStart(TAIL_DB)},areverse`;
     await ffmpeg([...args, '-filter_complex', `${graph};[mix]atrim=end=${length},${edges}[bed]`, '-map', '[bed]', '-c:a', 'pcm_f32le', mixed]);
-    const bedFrames = (await measure(mixed)).frames;
+    let bed = mixed;
+    // Music: a quiet intro or a fade-out ending is not silence, but inside a loop it is
+    // a dip. Cut both ends where the 100 ms RMS stays more than edgeBelowDb under the
+    // track's own loudness, so the seam joins two parts at full level.
+    if (target.edgeBelowDb) {
+      const level = (await measure(mixed)).lufsI;
+      const thr = round(level - target.edgeBelowDb, 1);
+      const cut = `silenceremove=start_periods=1:start_threshold=${thr}dB:start_silence=0:detection=rms:window=0.1`;
+      bed = join(tmp, 'bed.wav');
+      await ffmpeg(['-i', mixed, '-af', `${cut},areverse,${cut},areverse`, '-c:a', 'pcm_f32le', bed]);
+    }
+    const bedFrames = (await measure(bed)).frames;
 
     // Everything below is counted in samples so the seam is exact.
     const X = Math.round(((target.crossfadeMs ?? 500) / 1000) * SR);
@@ -220,33 +234,35 @@ export async function processLoop(candidate, target, out) {
       '[mid][seam]concat=n=2:v=0:a=1[out]',
     ].join(';');
     const looped = join(tmp, 'looped.wav');
-    await ffmpeg(['-i', mixed, '-filter_complex', seamGraph, '-map', '[out]', '-c:a', 'pcm_f32le', looped]);
+    await ffmpeg(['-i', bed, '-filter_complex', seamGraph, '-map', '[out]', '-c:a', 'pcm_f32le', looped]);
 
-    // Two-pass loudness normalisation, linear: pass 1 is loudnorm's measurement
-    // (print_format=json); pass 2 applies the single gain that linear loudnorm would
-    // apply. It is done with `volume` because loudnorm's internal 192 kHz resampling
-    // can shift samples, and a loop must keep its exact length.
+    // Two-pass loudnorm, linear mode: pass 1 measures (print_format=json), pass 2
+    // feeds the measured values back with linear=true, which applies one fixed gain.
+    // loudnorm works at 192 kHz inside, so the output is resampled to 44.1 kHz; the
+    // caller checks that the decoded MP3 still has exactly `frames` samples.
     const tp = target.truePeak ?? -2;
-    const p1 = await ffmpeg(['-i', looped, '-af', `loudnorm=I=${target.lufs}:TP=${tp}:LRA=20:print_format=json`, '-f', 'null', '-']);
-    const j1 = JSON.parse(p1.stderr.slice(p1.stderr.lastIndexOf('{'), p1.stderr.lastIndexOf('}') + 1));
-    let gainDb = target.lufs - Number(j1.input_i);
-    const peakAfter = Number(j1.input_tp) + gainDb;
-    const peakLimited = peakAfter > tp;
-    if (peakLimited) gainDb -= peakAfter - tp;
+    const base = `loudnorm=I=${target.lufs}:TP=${tp}:LRA=20`;
+    const p1 = await ffmpeg(['-i', looped, '-af', `${base}:print_format=json`, '-f', 'null', '-']);
+    const j1 = lastJson(p1.stderr);
+    const pass2 = `${base}:measured_I=${j1.input_i}:measured_TP=${j1.input_tp}:measured_LRA=${j1.input_lra}:measured_thresh=${j1.input_thresh}:offset=${j1.target_offset}:linear=true:print_format=json`;
+    const normed = join(tmp, 'normed.wav');
+    const p2 = await ffmpeg(['-i', looped, '-af', `${pass2},aresample=${SR}`, '-ar', String(SR), '-c:a', 'pcm_f32le', normed]);
+    const j2 = lastJson(p2.stderr);
 
     // MP3 encoding moves loudness slightly; correct once with a plain gain if needed.
     let correctionDb = 0;
-    await encodeMp3(looped, gainDb, target.bitrate, 2, out);
+    await encodeMp3(normed, 0, target.bitrate, 2, out);
     const o = await measure(out);
-    if (!peakLimited && o.lufsI !== null && Math.abs(o.lufsI - target.lufs) > 0.3) {
+    if (o.lufsI !== null && Math.abs(o.lufsI - target.lufs) > 0.3) {
       correctionDb = target.lufs - o.lufsI;
-      await encodeMp3(looped, gainDb + correctionDb, target.bitrate, 2, out);
+      await encodeMp3(normed, correctionDb, target.bitrate, 2, out);
     }
+    const gainDb = target.lufs - Number(j1.input_i) + Number(j1.target_offset) + correctionDb;
     return {
       frames: L - X,
       lengthSec: round((L - X) / SR, 3),
-      gainDb: round(gainDb + correctionDb),
-      normalization: peakLimited ? 'peak-limited' : 'linear',
+      gainDb: round(gainDb),
+      normalization: j2.normalization_type,
       measuredI: Number(j1.input_i),
     };
   } finally {
@@ -255,9 +271,13 @@ export async function processLoop(candidate, target, out) {
 }
 
 /**
- * Seam check for a loop: the sample jump from the last sample back to the first,
- * next to the largest ordinary step in the 64 samples on each side of the seam.
- * A wrap step well above the local steps is an audible click.
+ * Seam check for a loop.
+ * - wrapStep: sample jump from the last sample back to the first, next to localStep,
+ *   the largest ordinary step in the 64 samples on each side. wrapStep well above
+ *   localStep is an audible click.
+ * - edgeDipDb: how far the quietest 0.5 s window within 3 s of the seam (both sides)
+ *   falls under the whole file's RMS. A large dip is a hole in the loop (a fade-out
+ *   ending or a quiet intro), which the click check cannot see.
  */
 export async function seamCheck(file) {
   const dec = await ffmpeg(['-i', file, '-ac', '1', '-f', 'f32le', '-acodec', 'pcm_f32le', '-'], { stdout: true });
@@ -266,5 +286,20 @@ export async function seamCheck(file) {
   let localStep = 0;
   for (let i = 1; i < W; i++) localStep = Math.max(localStep, Math.abs(p[i] - p[i - 1]));
   for (let i = p.length - W + 1; i < p.length; i++) localStep = Math.max(localStep, Math.abs(p[i] - p[i - 1]));
-  return { wrapStep: round(Math.abs(p[0] - p[p.length - 1]), 4), localStep: round(localStep, 4) };
+  const rmsDb = (a, b) => {
+    let sum = 0;
+    for (let i = a; i < b; i++) sum += p[i] * p[i];
+    return 10 * Math.log10(sum / (b - a) + 1e-12);
+  };
+  const win = Math.round(0.5 * SR);
+  const span = Math.min(Math.round(3 * SR), Math.floor(p.length / 2));
+  let quietest = Infinity;
+  for (let a = 0; a + win <= span; a += win) {
+    quietest = Math.min(quietest, rmsDb(a, a + win), rmsDb(p.length - a - win, p.length - a));
+  }
+  return {
+    wrapStep: round(Math.abs(p[0] - p[p.length - 1]), 4),
+    localStep: round(localStep, 4),
+    edgeDipDb: round(rmsDb(0, p.length) - quietest, 1),
+  };
 }
