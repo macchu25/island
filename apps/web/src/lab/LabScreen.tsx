@@ -21,6 +21,7 @@ import { MarketPanel } from '../market/MarketPanel';
 import { CoinCounter } from './CoinCounter';
 import { LabsPanel } from '../labs/LabsPanel';
 import { QuestPanel } from '../quests/QuestPanel';
+import { SoundButton } from '../sound/SoundButton';
 
 export function LabScreen() {
   const me = useMe().data;
@@ -61,7 +62,7 @@ export function LabScreen() {
       >
         <IslandScene running={running} hudRects={hudRects} />
       </Canvas>
-      <header data-hud className="absolute inset-x-0 top-0 flex items-center gap-3 bg-black/40 px-4 py-2 text-white">
+      <header data-hud className="absolute inset-x-0 top-0 flex flex-wrap items-center gap-x-3 gap-y-1 bg-black/40 px-4 py-2 text-white">
         <h1 className="font-bold">CHEMIMON</h1>
         <span className="flex-1">{me?.player.displayName}</span>
         <CoinCounter />
@@ -72,6 +73,7 @@ export function LabScreen() {
         <button onClick={() => open('labs')}>Thí nghiệm</button>
         <button onClick={() => open('codex')}>Codex</button>
         <button onClick={() => open('table')}>Bảng tuần hoàn</button>
+        <SoundButton />
         <button onClick={() => logout.mutate(undefined)}>Đăng xuất</button>
       </header>
       <div className="absolute right-4 top-14 flex flex-col items-end gap-2">
