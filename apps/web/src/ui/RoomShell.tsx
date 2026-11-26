@@ -1,14 +1,15 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { ErrorStrip } from './ErrorStrip';
 
-/** Accent colour of each room (Global Constraints of the UI rooms plan). Codex and the periodic table share 'codex'. */
+/** Accent colour of each room. Codex and the periodic table share 'codex'. Style 4: every room glows cyan for now; the
+ * other rooms get their own hue when they move to this style. */
 export const ROOM_ACCENTS = {
-  market: 'var(--pink)',
-  expedition: 'var(--water)',
-  workshop: 'var(--brick)',
-  labs: 'var(--violet)',
-  breeding: 'var(--grass)',
-  codex: 'var(--codex)',
+  market: 'var(--hud)',
+  expedition: 'var(--hud)',
+  workshop: 'var(--hud)',
+  labs: 'var(--hud)',
+  breeding: 'var(--hud)',
+  codex: 'var(--hud)',
 } as const;
 export type RoomAccent = keyof typeof ROOM_ACCENTS;
 
@@ -20,16 +21,16 @@ export interface RoomTab {
 }
 
 export interface RoomShellProps {
-  /** Accessible name of the dialog, and the text on the wooden sign. */
+  /** Accessible name of the dialog, and the text on the holo title plate. */
   name: string;
   accent: RoomAccent;
-  /** Scene image behind the room from 640 px wide. Optional: without it the room is paper. */
+  /** Scene image behind the room from 640 px wide. Optional: without it the room is the deep-sea colour. */
   backdrop?: string;
-  /** Scene strip (about 160 px) at the top of the room on a phone. Optional: without it the strip is the accent tint. */
+  /** Scene strip (about 160 px) at the top of the room on a phone. Optional: without it the strip is a night gradient. */
   band?: string;
   onClose: () => void;
   tabs?: RoomTab[];
-  /** Shown as the coral strip at the head of the room (role="alert"). */
+  /** Shown as the error strip at the head of the room (role="alert"). */
   error?: string | null;
   /** Sticky action bar under the scrolling body. */
   footer?: ReactNode;
@@ -42,8 +43,8 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
 
 /**
  * The frame every room uses. It covers the whole screen at every size (100dvh, inside the phone's safe areas).
- * From 640 px the scene fills the screen behind the room; on a phone the scene band sits on top and the paper body below.
- * Only Escape and the round "Đóng" button close it. Focus moves into the room when it opens and goes back to the opener
+ * From 640 px the scene fills the screen behind the room; on a phone the scene band sits on top and the dark body below.
+ * Only Escape and the "Đóng" button close it. Focus moves into the room when it opens and goes back to the opener
  * when it closes.
  */
 export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, footer, testId = 'room-backdrop', children }: RoomShellProps) {
@@ -81,47 +82,45 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
   } as CSSProperties;
 
   return (
-    <div data-testid={testId} className="room-viewport fixed inset-x-0 top-0 z-20 bg-paper-deep">
+    <div data-testid={testId} className="room-viewport fixed inset-x-0 top-0 z-20 bg-abyss">
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={name} tabIndex={-1} onKeyDown={trapTab}
         data-backdrop={backdrop ? '' : undefined} style={style}
-        className="room-scope room-frame relative flex h-full w-full flex-col overflow-hidden font-body text-ink outline-none motion-safe:animate-room-in">
+        className="room-frame relative flex h-full w-full flex-col overflow-hidden font-body text-fg outline-none motion-safe:animate-room-in">
         {/* Phone scene band: height reserved with or without its image. */}
         <div aria-hidden="true" className="room-band shrink-0 sm:hidden"
           style={band ? ({ '--room-band': `url("${band}")` } as CSSProperties) : undefined} />
 
-        <div className="relative z-10 flex shrink-0 items-start justify-center px-4 max-sm:-mt-8 sm:px-16 sm:pt-5">
-          <h2 className="room-sign max-w-full break-words rounded-2xl px-9 pb-1.5 pt-2 text-center font-display text-2xl font-bold leading-tight text-wood-light sm:px-11 sm:text-[2rem]">
-            {name}
-          </h2>
-        </div>
-        <button type="button" aria-label="Đóng" onClick={onClose}
-          className="room-close absolute z-20 grid size-12 place-items-center rounded-full border-[3px] border-wood bg-paper text-wood shadow-[0_3px_0_var(--wood-dark)] outline-none enabled:hover:bg-white focus-visible:ring-4 focus-visible:ring-[var(--water)] motion-safe:transition-transform motion-safe:active:translate-y-[3px] motion-safe:active:shadow-none">
+        <button type="button" aria-label="Đóng" onClick={onClose} className="room-close hud-close z-20">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18">
-            <path d="M4 4l10 10M14 4L4 14" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
+            <path d="M4 4l10 10M14 4L4 14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square" />
           </svg>
         </button>
 
-        {tabs && tabs.length > 0 && (
-          <div role="tablist" className="flex shrink-0 flex-wrap justify-center gap-2 px-4 pt-4">
-            {tabs.map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={t.selected} onClick={t.onSelect}
-                className={`min-h-12 rounded-full border-2 px-5 pb-1 font-display text-lg font-bold text-ink outline-none focus-visible:ring-4 focus-visible:ring-[var(--water)] ${
-                  t.selected
-                    ? 'border-room-edge bg-room-tint shadow-[0_3px_0_var(--room-edge)]'
-                    : 'border-line bg-paper/90 text-ink-soft enabled:hover:bg-paper'
-                }`}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="room-head relative z-10 flex shrink-0 flex-col items-start gap-3 px-4 pb-3 max-sm:-mt-9 sm:flex-row sm:items-center sm:gap-8 sm:px-8 sm:pb-4 sm:pr-24 sm:pt-5">
+          <h2 className="hud-title max-w-full break-words font-display text-[1.75rem] font-semibold leading-tight sm:text-[2rem]">
+            <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" className="shrink-0">
+              <path d="M8 1.5l6 3.5v8L8 16.5 2 13V5z" fill="none" strokeWidth="1.6" style={{ stroke: 'var(--hud)' }} />
+              <path d="M8 6l2.6 1.5v3L8 12l-2.6-1.5v-3z" style={{ fill: 'var(--xu)' }} />
+            </svg>
+            {name}
+          </h2>
+          {tabs && tabs.length > 0 && (
+            <div role="tablist" className="flex flex-wrap gap-1.5">
+              {tabs.map((t) => (
+                <button key={t.id} type="button" role="tab" aria-selected={t.selected} onClick={t.onSelect} className="hud-tab">
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         {error && <ErrorStrip message={error} className="mx-4 mt-3 shrink-0 sm:mx-8" />}
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-4 sm:px-8">{children}</div>
 
         {footer && (
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t-2 border-line bg-paper px-4 py-3 shadow-[0_-6px_16px_-10px_rgb(74_55_40/0.35)] sm:px-8">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line bg-[var(--glass-deep)] px-4 py-3 sm:px-8">
             {footer}
           </div>
         )}

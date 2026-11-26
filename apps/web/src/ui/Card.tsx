@@ -1,12 +1,15 @@
 import type { ElementType, HTMLAttributes, ReactNode } from 'react';
 
 const TONES = {
-  paper: 'bg-paper border-line',
-  accent: 'bg-room-tint border-room-edge',
-  muted: 'bg-[#f4e7cf] border-line border-dashed',
+  paper: 'hud-panel',
+  accent: 'hud-panel hud-panel--accent',
+  muted: 'hud-panel hud-panel--muted',
 } as const;
 
-/** Paper card: radius 20 px, 2 px border, soft shadow. Long Vietnamese words wrap instead of overflowing. */
+/**
+ * Glass panel: dark glass, top-left and bottom-right corners cut, a thin lit edge and brackets on the two square corners
+ * (tokens.css .hud-panel). Long Vietnamese words wrap instead of overflowing.
+ */
 export function Card({ as: Tag = 'div', tone = 'paper', className = '', children, ...rest }: {
   as?: ElementType;
   tone?: keyof typeof TONES;
@@ -14,7 +17,7 @@ export function Card({ as: Tag = 'div', tone = 'paper', className = '', children
   children?: ReactNode;
 } & Omit<HTMLAttributes<HTMLElement>, 'className' | 'children'>) {
   return (
-    <Tag className={`min-w-0 break-words rounded-card border-2 p-4 font-body text-ink shadow-card ${TONES[tone]} ${className}`} {...rest}>
+    <Tag className={`min-w-0 break-words p-4 font-body text-fg ${TONES[tone]} ${className}`} {...rest}>
       {children}
     </Tag>
   );

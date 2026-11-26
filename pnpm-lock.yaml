@@ -78,10 +78,7 @@ importers:
       '@chemimon/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@fontsource/baloo-2':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource/nunito':
+      '@fontsource/chakra-petch':
         specifier: ^5.3.0
         version: 5.3.0
       '@react-three/drei':
@@ -444,11 +441,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource/baloo-2@5.3.0':
-    resolution: {integrity: sha512-CBuxZ27jvMmD5+KaaPkMWv/yjdRNppVAd5/002yAyvyQyLNL3aZCbkx6gbAT/bjxPd1A0VMdDQjfcELI8chccQ==}
-
-  '@fontsource/nunito@5.3.0':
-    resolution: {integrity: sha512-vw9TaTQJ/zpEpKrsODuPmOvaVjXgdda6B+xXA4YqjrdeJ62MLgVoDerdRXFQHyBnSCt2yQ2nHKCHPP/Pv7Xq4Q==}
+  '@fontsource/chakra-petch@5.3.0':
+    resolution: {integrity: sha512-QZvbM/q2R6n1pg2x+TJPftZmBNS+ADU37L4Z4L/6UJIz+JZ/SRaEf8usPFRiP7Ht28sIideMu/Bm1SnGlSrwNw==}
 
   '@hono/node-server@2.1.9':
     resolution: {integrity: sha512-Sk4NQd3GFY0WZWCzndwFMPwJhtD0y9qjsQ+pjID0/03nK9pxyBCUoUHCho8QYBLBVhi0ssL8UkNPHqbgSOFPIQ==}
@@ -2624,9 +2618,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@fontsource/baloo-2@5.3.0': {}
-
-  '@fontsource/nunito@5.3.0': {}
+  '@fontsource/chakra-petch@5.3.0': {}
 
   '@hono/node-server@2.1.9(hono@4.13.19)':
     dependencies:
