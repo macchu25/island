@@ -13,3 +13,4 @@ playwright-report/
 apps/api/src/generated/
 art/renders/
 __pycache__/
+art/sound/picks.json

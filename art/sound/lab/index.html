@@ -46,9 +46,10 @@
 const audio = new Audio();
 audio.preload = 'none';
 let current = null;      // { btn, label, timer }
-let seamStop = null;
 let picks = {};
 let total = 25;
+let dirty = false;
+window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
@@ -62,7 +63,6 @@ const fmt = (s) => s == null ? '?' : (s >= 60 ? `${Math.floor(s / 60)}:${String(
 
 function stopAll() {
   audio.pause();
-  seamStop = null;
   if (current) { current.reset(); current = null; }
 }
 
@@ -73,22 +73,22 @@ function startPlayback(ctrl, url, { seam = false, slider }) {
   current = ctrl;
   ctrl.btnOn();
   audio.src = url;
-  audio.onended = () => { if (seam) return; stopAll(); };
+  // Seam check: phase 'tail' plays the last 3 s, then phase 'head' plays the first 3 s.
+  let phase = seam ? 'tail' : null;
+  const toHead = () => {
+    phase = 'head';
+    audio.currentTime = 0;
+    audio.play().catch(() => stopAll());
+  };
+  audio.onended = () => {
+    if (phase === 'tail') toHead(); else stopAll();
+  };
   audio.ontimeupdate = () => {
     if (slider && !slider.dragging && audio.duration) slider.value = String(Math.round((audio.currentTime / audio.duration) * 1000));
-    if (seamStop && audio.currentTime >= seamStop.at) seamStop.next();
+    if (phase === 'head' && audio.currentTime >= 3) stopAll();
   };
   const go = () => {
-    if (seam) {
-      const d = audio.duration;
-      const tail = Math.max(0, d - 3);
-      audio.currentTime = tail;
-      seamStop = { at: d - 0.05, next() {
-        seamStop = { at: 3, next() { stopAll(); } };
-        audio.currentTime = 0;
-        audio.play();
-      } };
-    }
+    if (seam) audio.currentTime = Math.max(0, audio.duration - 3);
     audio.play().catch((e) => { document.getElementById('msg').textContent = 'Không phát được: ' + e.message; stopAll(); });
   };
   if (audio.readyState >= 1) go(); else audio.onloadedmetadata = go;
@@ -134,12 +134,12 @@ function row(sound) {
   for (const [v, label] of CHOICES) {
     const i = el('input', { type: 'radio', name: 'c-' + sound.id, value: String(v) });
     if (String(p.choice) === String(v)) i.checked = true;
-    i.addEventListener('change', () => { picks[sound.id] = { choice: v, note: note.value }; refresh(); });
+    i.addEventListener('change', () => { picks[sound.id] = { choice: v, note: note.value }; dirty = true; refresh(); });
     ch.append(el('label', {}, i, el('span', {}, label)));
   }
-  const note = el('textarea', { placeholder: 'Ghi chú (ví dụ: to quá, thử tiếng ngắn hơn)', 'aria-label': 'Ghi chú ' + sound.id });
+  const note = el('textarea', { maxlength: '500', placeholder: 'Ghi chú (ví dụ: to quá, thử tiếng ngắn hơn)', 'aria-label': 'Ghi chú ' + sound.id });
   note.value = p.note ?? '';
-  note.addEventListener('input', () => { if (picks[sound.id]) picks[sound.id].note = note.value; else picks[sound.id] = { choice: null, note: note.value }; });
+  note.addEventListener('input', () => { dirty = true; if (picks[sound.id]) picks[sound.id].note = note.value; else picks[sound.id] = { choice: null, note: note.value }; });
   r.append(ch, note);
   return r;
 }
@@ -157,6 +157,7 @@ async function save() {
   try {
     const res = await fetch('/api/picks', { method: 'POST', body: JSON.stringify(body) });
     const j = await res.json();
+    if (res.ok) dirty = false;
     msg.textContent = res.ok ? `Đã lưu ${j.count} lựa chọn` : `Lỗi: ${j.error}`;
   } catch (e) { msg.textContent = 'Lỗi mạng: ' + e.message; }
 }

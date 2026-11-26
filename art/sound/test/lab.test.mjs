@@ -35,6 +35,10 @@ describe('lab server', () => {
     expect((await post('{')).status).toBe(400);
     expect(existsSync(picksPath)).toBe(false);
   });
+  it('rejects long notes and oversize bodies', async () => {
+    expect((await post({ 'ui-click': { choice: 1, note: 'x'.repeat(501) } })).status).toBe(400);
+    expect((await post('x'.repeat(1.2e6))).status).toBe(413);
+  });
   it('persists valid picks and returns them', async () => {
     const body = { 'ui-click': { choice: 2, note: 'ok' }, 'error': { choice: 'redo', note: '' } };
     expect((await post(body)).status).toBe(200);
