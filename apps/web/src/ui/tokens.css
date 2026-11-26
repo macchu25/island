@@ -9,6 +9,7 @@
   --hull: #1b2330;
   --glass: rgb(20 31 45 / 0.92);
   --glass-deep: rgb(12 19 29 / 0.95);
+  --hud-rgb: 34 227 245;
   --hud: #22e3f5;
   --hud-bright: #7df2fc;
   --hud-ink: #03202a;
@@ -22,7 +23,7 @@
   --fg: #e6f4fa;
   /* 7.2:1 on hull: secondary text */
   --fg-soft: #9db2c1;
-  /* 5.9:1 on hull: disabled labels */
+  /* Dim marks only (status dot, muted brackets); not for text. */
   --fg-dim: #8ba2b2;
   --title: #bff8ff;
   --line: rgb(34 227 245 / 0.22);
@@ -188,14 +189,18 @@
   inset: 0;
   z-index: -1;
   clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
-  background: rgb(34 227 245 / 0.09);
-  transition: background-color 120ms;
+  /* Dark glass with a cyan tint on top (the inset shadow), so the label holds 4.8:1 over any part of the scene, even a
+     white pixel. */
+  background-color: rgb(14 22 34 / 0.88);
+  box-shadow: inset 0 0 0 999px rgb(34 227 245 / 0.09);
+  transition: background-color 120ms, box-shadow 120ms;
 }
 .hud-tab[aria-selected='true'] {
   color: var(--hud-ink);
 }
 .hud-tab[aria-selected='true']::before {
-  background: var(--hud);
+  background-color: var(--hud);
+  box-shadow: none;
 }
 /* The selected plate glows: an empty blurred layer behind it. */
 .hud-tab[aria-selected='true']::after {
@@ -211,7 +216,7 @@
     color: var(--fg);
   }
   .hud-tab[aria-selected='false']:hover::before {
-    background: rgb(34 227 245 / 0.18);
+    box-shadow: inset 0 0 0 999px rgb(34 227 245 / 0.18);
   }
 }
 .hud-tab:focus-visible {
@@ -392,13 +397,14 @@
 .hud-btn--ghost:enabled:active::before {
   background: rgb(34 227 245 / 0.32);
 }
-/* Disabled: a dim plate with a diagonal hatch; the reason sits right below. */
+/* Disabled: a dim plate with a diagonal hatch; the reason sits right below. The hatch lies on an opaque deep-sea plate,
+   so the label does not depend on what is behind the button: 5.9:1 on the light stripe, 7.4:1 on the dark one. */
 .hud-btn:disabled {
   cursor: not-allowed;
-  color: var(--fg-dim);
+  color: var(--fg-soft);
 }
 .hud-btn:disabled::before {
-  background: repeating-linear-gradient(-45deg, rgb(139 162 178 / 0.2) 0 4px, rgb(139 162 178 / 0.08) 4px 8px);
+  background: repeating-linear-gradient(-45deg, rgb(139 162 178 / 0.2) 0 4px, rgb(139 162 178 / 0.08) 4px 8px), var(--abyss);
   box-shadow: inset 0 0 0 1px rgb(139 162 178 / 0.28);
 }
 .hud-btn:disabled::after {

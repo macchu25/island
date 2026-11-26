@@ -44,7 +44,10 @@ it('renders 4 stalls in order with order, cooling and empty states', async () =>
   expect(food).toHaveTextContent('“bột nở giúp bánh xốp”');
   expect(food).toHaveTextContent('+40 Xu');
   expect(food).toHaveTextContent('Còn 3 giờ 12 phút');
+  // The time mark next to the text is static: no progress bar claims how much time is left.
+  expect(food.querySelector('[role="progressbar"]')).toBeNull();
   expect(screen.getByLabelText('Khu nhà máy')).toHaveTextContent('Đơn mới sau 25 phút');
+  expect(screen.getByLabelText('Khu nhà máy').querySelector('[role="progressbar"]')).toBeNull();
   expect(screen.getByLabelText('Dịch vụ thành phố')).toHaveTextContent('Chưa có đơn. Khám phá thêm chất nhé.');
 });
 

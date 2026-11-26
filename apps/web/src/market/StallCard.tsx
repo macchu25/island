@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Button, CoinIcon, ProgressRing } from '../ui';
+import { Button, CoinIcon, TimeIcon } from '../ui';
 import { stallArt } from './marketArt';
 
 /** What the open order asks for, already resolved to a picture and the frozen copy. */
@@ -15,8 +15,6 @@ export interface StallOrder {
   reward: number;
   /** "Còn 3 giờ 12 phút" or "Đã hết hạn" */
   timeLeft: string;
-  /** Share of the order's life still left (0..1): how full the time ring is. */
-  timeFrac?: number;
   canGive: boolean;
   onGive: () => void;
 }
@@ -27,8 +25,6 @@ export interface StallCardProps {
   order: StallOrder | null;
   /** "Đơn mới sau 30 phút" while the stall waits for its next order. */
   cooling: string | null;
-  /** Share of the wait already done (0..1): how full the standby ring is. */
-  coolingFrac?: number;
 }
 
 const EMPTY_TEXT = 'Chưa có đơn. Khám phá thêm chất nhé.';
@@ -39,7 +35,7 @@ const EMPTY_TEXT = 'Chưa có đơn. Khám phá thêm chất nhé.';
  * plate. No order: the keeper stands by next to an idle panel.
  * Up to 1199 px the keeper stands left of the card; from 1200 px (4 bays in a row) it stands above it.
  */
-export function StallCard({ id, name, order, cooling, coolingFrac }: StallCardProps) {
+export function StallCard({ id, name, order, cooling }: StallCardProps) {
   const art = stallArt(id);
   const state = order ? 'order' : cooling !== null ? 'cooling' : 'empty';
   const showKeeper = art.keeper !== null && cooling === null;
@@ -57,7 +53,7 @@ export function StallCard({ id, name, order, cooling, coolingFrac }: StallCardPr
       <div className={`market-bay-body ${showKeeper ? '' : 'market-bay-body--solo'}`}>
         {showKeeper && <Keeper src={art.keeper!} fit={art.keeperFit} />}
         {order ? <OrderCard order={order} />
-          : cooling !== null ? <Standby text={cooling} frac={coolingFrac ?? 0} />
+          : cooling !== null ? <Standby text={cooling} />
           : <IdleNote />}
       </div>
     </div>
@@ -93,10 +89,8 @@ function OrderCard({ order }: { order: StallOrder }) {
       </div>
       <p className="break-words text-[0.92rem] leading-snug text-fg-soft">“{order.line}”</p>
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-line pt-3">
-        {/* The time is read from the text next to it; the ring only shows it. */}
-        <span aria-hidden="true" className="inline-flex shrink-0">
-          <ProgressRing value={order.timeFrac ?? 0} size={42} label={order.timeLeft} />
-        </span>
+        {/* A static time mark: the time itself is the text next to it. */}
+        <TimeIcon size={42} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-center gap-1.5 font-semibold text-xu [text-shadow:0_0_8px_rgb(182_242_58/0.35)]">
             <CoinIcon size={16} />
@@ -111,13 +105,11 @@ function OrderCard({ order }: { order: StallOrder }) {
 }
 
 /** Powered-down bay: a closed shutter and the plate with the time until the next order. */
-function Standby({ text, frac }: { text: string; frac: number }) {
+function Standby({ text }: { text: string }) {
   return (
     <div data-bay="cooling" className="market-shutter">
       <div className="market-standby">
-        <span aria-hidden="true" className="inline-flex shrink-0">
-          <ProgressRing value={frac} size={34} label={text} />
-        </span>
+        <TimeIcon size={34} />
         <p className="min-w-0 break-words font-display text-[1.05rem] font-semibold leading-tight text-fg">{text}</p>
       </div>
     </div>

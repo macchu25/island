@@ -9,11 +9,6 @@ export const MARKET_ART = {
   band: '/assets/rooms/market/band.webp',
 } as const;
 
-/** How long an order stays open and how long a stall waits for the next one (packages/content/data/buyers.yaml).
- * Display only: they set how full the time rings are; the server decides when an order really ends. */
-export const ORDER_LIFETIME_MS = 14_400_000;
-export const ORDER_COOLDOWN_MS = 1_800_000;
-
 export interface StallArt {
   keeper: string | null;
   /**

@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Visual check of the UI rooms: each room at desktop (1280x720, 1920x1080) and phone (390x844), every tab, into
+ * Visual check of the UI rooms: each room at desktop (1280x720, 1920x1080; 1280x600 once) and phone (390x844), every tab, into
  * test-results/rooms/. Rooms are full screen at every size.
  * The screenshots are for people to look at; the assertions only guard what a picture cannot hide (no sideways scroll,
  * touch targets). Market: one round with a fresh player's real data, one round with every stall state mocked
@@ -132,7 +132,7 @@ async function shootMarket(page: Page, suffix: string) {
 }
 
 test('Chợ room: both tabs at 1280x720, 1920x1080 and 390x844, real and mocked data, no sideways scroll', async ({ page }) => {
-  test.setTimeout(420_000);
+  test.setTimeout(480_000);
   mkdirSync(OUT, { recursive: true });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
@@ -171,6 +171,17 @@ test('Chợ room: both tabs at 1280x720, 1920x1080 and 390x844, real and mocked 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.reload();
   await shootMarket(page, '');
+
+  // A short desktop screen: the header sits over another part of the scene (the tab glass must hold there too).
+  await page.setViewportSize({ width: 1280, height: 600 });
+  {
+    const short = await openMarket(page);
+    for (const tab of TABS) {
+      await short.getByRole('tab', { name: tab.name }).click();
+      await settle(page);
+      await page.screenshot({ path: `${OUT}market-${tab.key}-1280x600.png` });
+    }
+  }
 
   stalls = stallsB();
   await page.setViewportSize({ width: 1280, height: 720 });
