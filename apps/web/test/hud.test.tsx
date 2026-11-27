@@ -1,0 +1,114 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { expect, it, vi } from 'vitest';
+vi.mock('../src/api/client', async (orig) => ({ ...(await orig<typeof import('../src/api/client')>()), apiFetch: vi.fn(() => new Promise(() => {})) }));
+import { Hud } from '../src/hud/Hud';
+import { TopBar } from '../src/hud/TopBar';
+import { startView, type NdcRect } from '../src/island/camera';
+import { LAYOUT } from '../src/island/layout';
+
+const LABELS = ['Lai tạo', 'Chợ', 'Khai thác', 'Xưởng', 'Thí nghiệm', 'Codex', 'Bảng tuần hoàn', 'Đăng xuất'];
+
+function client() {
+  const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  qc.setQueryData(['me'], { player: { id: 'p', email: 'e', displayName: 'Người chơi' }, coins: 200, inventory: [], products: [], extractor: { nextClaimAt: null },
+    sessions: [{ id: 's1', status: 'running', inputs: [{ chemicalId: 'h2', count: 2 }], conditions: {}, readyAt: new Date(Date.now() + 60_000).toISOString() }] });
+  qc.setQueryData(['catalog'], { chemicals: [{ id: 'h2', formula: 'H2', name: 'Hydrogen' }], monsters: [] });
+  qc.setQueryData(['quests'], { quests: [{ id: 'a', title: 'T-a', hint: 'H-a', progress: 0, goal: 1, done: false }] });
+  return qc;
+}
+
+it('the top bar keeps the 8 buttons, in order, named by their labels (the icons are hidden), one set for every size', () => {
+  render(<QueryClientProvider client={client()}><TopBar /></QueryClientProvider>);
+  const bar = screen.getByRole('banner');
+  expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(LABELS);
+  for (const name of LABELS) expect(within(bar).getByRole('button', { name })).toBeInTheDocument();
+  // The phone dock is the same navigation moved by CSS, inside the banner.
+  expect(within(bar).getAllByRole('navigation')).toHaveLength(1);
+  expect(bar.querySelectorAll('svg[aria-hidden="true"]').length).toBeGreaterThanOrEqual(9);
+  expect(within(bar).getByLabelText('Số Xu')).toHaveTextContent('200 Xu');
+  expect(within(bar).getByText('Người chơi')).toBeInTheDocument();
+});
+
+it('every HUD container carries data-hud: the bar, the dock, the extractor, the quest panel and the running lists', () => {
+  const { container } = render(<QueryClientProvider client={client()}><Hud room="none" onCollected={() => {}} /></QueryClientProvider>);
+  const hud = [...container.querySelectorAll('[data-hud]')];
+  expect(hud.map((el) => el.tagName.toLowerCase() + (el.className.match(/hud-slot-\w+/)?.[0] ?? ''))).toEqual(
+    ['header', 'nav', 'divhud-slot-ext', 'divhud-slot-quests', 'divhud-slot-runs'],
+  );
+  expect(hud[2]).toContainElement(screen.getByTestId('extractor'));
+  expect(hud[3]).toContainElement(screen.getByRole('region', { name: 'Nhiệm vụ' }));
+  expect(hud[4]).toContainElement(screen.getByRole('region', { name: 'Máy đang chạy' }));
+  // The layer itself takes no pointer events; only the plates do.
+  expect(container.firstElementChild!.className).toContain('pointer-events-none');
+});
+
+it('a list hides while its own room is open', () => {
+  render(<QueryClientProvider client={client()}><Hud room="breeding" onCollected={() => {}} /></QueryClientProvider>);
+  expect(screen.queryByRole('region', { name: 'Máy đang chạy' })).toBeNull();
+});
+
+/* ---------- Contrast of the HUD text over the island ---------- */
+
+/** WCAG relative luminance of [r, g, b] (0..255). */
+const lum = (c: number[]) => {
+  const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const over = (fg: number[], alpha: number, bg: number[]) => fg.map((v, i) => v * alpha + bg[i]! * (1 - alpha));
+
+/** The kit glass panel every HUD plate uses: its lightest stop, rgb(24 36 52 / 0.94). */
+const PANEL = { rgb: [24, 36, 52], alpha: 0.94 };
+const WHITE = [255, 255, 255];
+/** The sea material (island/Terrain.tsx) and the deepest shade of it in the 1280x720 start view. */
+const SEA = hex('#4fb3d9');
+const SEA_DEEP = hex('#2b7fa6');
+const TEXT = {
+  'fg (labels, names)': '#e6f4fa',
+  'fg-soft (player name, hints, logout)': '#9db2c1',
+  'accent (icons, count)': '#22e3f5',
+  'title (brand, Nhiệm vụ)': '#bff8ff',
+  'xu (balance)': '#b6f23a',
+  'ok (Xong, all done)': '#4ade80',
+};
+
+it('the panel recipe is the one measured here', () => {
+  const css = readFileSync(join(__dirname, '../src/ui/tokens.css'), 'utf8');
+  expect(css).toContain('--fill: linear-gradient(180deg, rgb(24 36 52 / 0.94), rgb(var(--abyss-rgb) / 0.96));');
+});
+
+it.each(Object.entries(TEXT))('%s holds 4.5:1 on the HUD plate over white, the sea and its deepest shade', (_name, colour) => {
+  for (const bg of [WHITE, SEA, SEA_DEEP]) expect(ratio(hex(colour), over(PANEL.rgb, PANEL.alpha, bg))).toBeGreaterThanOrEqual(4.5);
+});
+
+/* ---------- The phone layout leaves the start view a place for the island ---------- */
+
+type Px = [number, number, number, number];
+/** Start view for HUD rectangles given in px (left, top, right, bottom) on a w x h screen: is it a real fit, and which
+ *  buildings (at sign height) end up under a plate. */
+function frame(w: number, h: number, rects: Px[]) {
+  const ndc = rects.map(([l, t, r, b]): NdcRect => ({ x0: (l / w) * 2 - 1, x1: (r / w) * 2 - 1, y0: 1 - (b / h) * 2, y1: 1 - (t / h) * 2 }));
+  const view = startView(w / h, 45, ndc);
+  const cam = new PerspectiveCamera(45, w / h, 0.1, 500);
+  cam.position.set(...view.position);
+  cam.lookAt(new Vector3(...view.target));
+  cam.updateMatrixWorld();
+  const covered = Object.entries(LAYOUT.buildings).filter(([, p]) => {
+    const n = new Vector3(p.x, 1.5, p.z).project(cam);
+    return ndc.some((q) => n.x > q.x0 && n.x < q.x1 && n.y > q.y0 && n.y < q.y1);
+  }).map(([id]) => id);
+  return { fallback: JSON.stringify(view) === JSON.stringify(startView(w / h, 45)), covered };
+}
+
+it('390x844: the quest panel on top and the extractor above the dock leave the island a band; both on top do not', () => {
+  // The bar, the quest panel (open, 3 quests), the extractor tile, the dock: their sizes at 390 px in the e2e shots.
+  const bar: Px = [8, 8, 382, 66];
+  const dock: Px = [8, 696, 382, 836];
+  expect(frame(390, 844, [bar, [62, 76, 382, 360], [62, 616, 382, 688], dock])).toEqual({ fallback: false, covered: [] });
+  expect(frame(390, 844, [bar, [62, 76, 382, 148], [62, 156, 382, 440], dock]).fallback).toBe(true);
+});

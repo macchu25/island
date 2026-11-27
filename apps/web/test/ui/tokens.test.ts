@@ -9,7 +9,7 @@ import { ROOM_ACCENTS } from '../../src/ui';
  */
 const SRC = join(__dirname, '../../src/');
 const read = (p: string) => readFileSync(SRC + p, 'utf8');
-const files = ['ui', 'market', 'workshop', 'labs', 'breeding', 'codex'].flatMap((d) => readdirSync(SRC + d).filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => `${d}/${f}`));
+const files = ['ui', 'market', 'workshop', 'labs', 'breeding', 'codex', 'hud'].flatMap((d) => readdirSync(SRC + d).filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => `${d}/${f}`));
 const LITERALS = /\b(34 227 245|125 242 252|160 248 255|182 242 58|74 222 128|245 46 156)\b|#(22e3f5|7df2fc|b6f23a|4ade80|f52e9c)\b|rgb_?\(\s*34[ _]227/gi;
 
 it('no accent, lime, mint or magenta literal outside the channel definitions', () => {
