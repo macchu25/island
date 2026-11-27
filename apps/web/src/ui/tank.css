@@ -1,7 +1,7 @@
 /* ---------- Specimen tank (SpecimenTank): a glass capsule from a science-fiction lab ----------
    Layers, back to front: the metal cap, the glass (liquid with its bubbles, the floating item, the glass highlight), the
    base plate with the emitter glow, and the plate text (an opaque chip). The tank fills its box.
-   Motion: transform and opacity only, at most 9 animated elements per tank (8 bubbles and the float). Every animation is
+   Motion: transform and opacity only, at most 12 animated elements per tank (11 bubbles and the float). Every animation is
    paused until the tank is near the viewport (SpecimenTank sets data-run). R4: nothing here has a filter. */
 
 .hud-tank {
@@ -10,6 +10,8 @@
   --tank-top: color-mix(in srgb, var(--tank-tint) 46%, #1b2330);
   --tank-low: color-mix(in srgb, var(--tank-tint) 22%, #0b121c);
   --tank-surface: color-mix(in srgb, var(--tank-tint) 35%, white);
+  /* Float height either side of the middle. */
+  --float-y: 3px;
   position: relative;
   display: block;
   width: 100%;
@@ -49,7 +51,8 @@
   inset: 12% 0 0;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 60% 30% at 50% 100%, rgb(var(--hud-rgb) / 0.35), transparent),
+    radial-gradient(ellipse 34% 16% at 50% 100%, rgb(var(--hud-pale-rgb) / 0.55), transparent),
+    radial-gradient(ellipse 75% 45% at 50% 100%, rgb(var(--hud-rgb) / 0.45), transparent),
     linear-gradient(90deg, rgb(0 0 0 / 0.38), transparent 30%, transparent 70%, rgb(0 0 0 / 0.38)),
     linear-gradient(180deg, var(--tank-top), var(--tank-low));
   opacity: 0.92;
@@ -75,8 +78,11 @@
   bottom: 0;
   width: var(--b-size);
   height: 100%;
-  background: radial-gradient(circle closest-side, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.32) 55%, rgb(255 255 255 / 0.75) 80%, transparent)
-    bottom / 100% var(--b-size) no-repeat;
+  /* A lit rim, a pale core and a small highlight at the upper left, so it reads on light and dark liquids. */
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.95) 0 14%, transparent 22%) bottom / 100% var(--b-size) no-repeat,
+    radial-gradient(circle closest-side, rgb(var(--hud-pale-rgb) / 0.22), rgb(255 255 255 / 0.3) 52%, rgb(255 255 255 / 0.95) 74%,
+      rgb(var(--hud-rgb) / 0.55) 90%, transparent) bottom / 100% var(--b-size) no-repeat;
   opacity: 0;
   animation: hud-bubble var(--b-dur) cubic-bezier(0.45, 0, 0.8, 0.6) var(--b-delay) infinite;
 }
@@ -85,11 +91,11 @@
     transform: translate(0, 0);
     opacity: 0;
   }
-  12% {
-    opacity: 0.9;
+  10% {
+    opacity: 1;
   }
-  82% {
-    opacity: 0.75;
+  84% {
+    opacity: 0.9;
   }
   100% {
     transform: translate(var(--b-drift), -100%);
@@ -107,10 +113,10 @@
 }
 @keyframes hud-float {
   from {
-    transform: translateY(3px) rotate(calc(var(--float-tilt) * -1));
+    transform: translateY(var(--float-y)) rotate(calc(var(--float-tilt) * -1));
   }
   to {
-    transform: translateY(-3px) rotate(var(--float-tilt));
+    transform: translateY(calc(var(--float-y) * -1)) rotate(var(--float-tilt));
   }
 }
 .hud-tank-item {
@@ -161,6 +167,7 @@
 
 /* Small tank: a picture in a line of text, the same footprint as a medium hex frame (52 × 58 px). */
 .hud-tank--sm {
+  --float-y: 1.5px;
   width: 52px;
   height: 58px;
   flex-shrink: 0;
@@ -185,18 +192,6 @@
 .hud-tank--sm .hud-tank-float {
   inset: 2% 0;
 }
-@keyframes hud-float-sm {
-  from {
-    transform: translateY(1.5px) rotate(calc(var(--float-tilt) * -1));
-  }
-  to {
-    transform: translateY(-1.5px) rotate(var(--float-tilt));
-  }
-}
-.hud-tank--sm .hud-tank-float {
-  animation-name: hud-float-sm;
-}
-
 /* Reduced motion: no float, the bubbles stand still at fixed heights. Last, so it wins over the small tank's float. */
 @media (prefers-reduced-motion: reduce) {
   .hud-tank-float,
@@ -204,7 +199,7 @@
     animation: none;
   }
   .hud-tank-bubble {
-    opacity: 0.7;
+    opacity: 0.85;
     transform: translateY(var(--b-still));
   }
 }

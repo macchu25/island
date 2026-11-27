@@ -26,7 +26,7 @@ export function seeded(seed: string): () => number {
 }
 
 export interface Bubble {
-  /** Left edge, % of the liquid's width. */
+  /** Left edge, % of the liquid's width (10 to 86). */
   x: number;
   /** Diameter, px. */
   size: number;
@@ -50,8 +50,9 @@ export interface Float {
 }
 
 export const BUBBLE_LIMITS = {
-  count: [6, 8],
-  size: { md: [2, 7], sm: [2, 4] },
+  /** With the float, at most 12 animated elements per tank. */
+  count: [9, 11],
+  size: { md: [3, 9], sm: [2, 5] },
   duration: [2.5, 6],
   drift: 6,
 } as const;
@@ -59,17 +60,34 @@ export const BUBBLE_LIMITS = {
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 const between = (r: () => number, lo: number, hi: number) => lo + r() * (hi - lo);
 
-/** 6 to 8 bubbles for an item: sizes 2 to 7 px (2 to 4 px in a small tank), 2.5 to 6 s per rise. */
+/**
+ * 9 to 11 bubbles for an item: sizes 3 to 9 px (2 to 5 px in a small tank), 2.5 to 6 s per rise. About half rise in a
+ * loose stream from the base emitter, a little off the middle (the side and offset come from the seed), spaced evenly in
+ * time so they read as a chain; the rest are scattered across the width.
+ */
 export function bubblesFor(seed: string, size: 'md' | 'sm' = 'md'): Bubble[] {
   const r = seeded(`${seed}:bubbles`);
   const [lo, hi] = BUBBLE_LIMITS.count;
   const count = lo + Math.floor(r() * (hi - lo + 1));
+  const streamN = Math.floor(count / 2);
+  const scatterN = count - streamN;
   const [smin, smax] = BUBBLE_LIMITS.size[size];
-  return Array.from({ length: count }, (_, i) => {
+  // Stream: one speed for the chain, its column 6 to 14 % off the middle, to the left or the right.
+  const streamDur = round(between(r, 3.2, 4.6));
+  const streamX = 50 + (r() < 0.5 ? -1 : 1) * between(r, 6, 14);
+  const stream = Array.from({ length: streamN }, (_, i) => ({
+    x: round(streamX - 3 + r() * 6),
+    size: Math.round(between(r, smin, (smin + smax) / 2)),
+    duration: round(streamDur * between(r, 0.92, 1.08)),
+    delay: -round(((i + r() * 0.35) / streamN) * streamDur),
+    drift: round(between(r, -2.5, 2.5)),
+    still: Math.round(10 + ((i + 0.5) / streamN) * 70),
+  }));
+  const scatter = Array.from({ length: scatterN }, (_, i) => {
     const duration = round(between(r, BUBBLE_LIMITS.duration[0], BUBBLE_LIMITS.duration[1]));
     return {
-      // Spread across the width in lanes, jittered inside each lane, so bubbles do not bunch up.
-      x: round(12 + ((i + r()) / count) * 72),
+      // Spread across the width in lanes, jittered inside each lane, so they do not bunch up.
+      x: round(10 + ((i + r()) / scatterN) * 76),
       size: Math.round(between(r, smin, smax)),
       duration,
       delay: -round(r() * duration),
@@ -77,6 +95,7 @@ export function bubblesFor(seed: string, size: 'md' | 'sm' = 'md'): Bubble[] {
       still: Math.round(between(r, 8, 82)),
     };
   });
+  return [...stream, ...scatter];
 }
 
 /** The creature's float: 3 to 5 s per cycle, a phase, and a tilt of 1 to 2.5 degrees. */
