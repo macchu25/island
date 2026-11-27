@@ -3,7 +3,8 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Shared steps of the room specs (rooms-market.spec.ts, rooms-workshop.spec.ts, rooms-labs.spec.ts): a fresh player,
+ * Shared steps of the room specs (rooms-market.spec.ts, rooms-workshop.spec.ts, rooms-labs.spec.ts,
+ * rooms-breeding.spec.ts): a fresh player,
  * opening a room, waiting until a room is fully painted, screenshots into test-results/rooms/, and the mocked API states.
  * Screenshot tests carry the @shots tag: `pnpm e2e:shots` runs only them, `pnpm e2e` leaves them out.
  */
@@ -35,11 +36,12 @@ export const HOUR = 3_600_000;
 /** A time this far from now, as the API writes it. Mocked times are relative to when the mock answers. */
 export const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
 
-export type Room = 'market' | 'workshop' | 'labs';
+export type Room = 'market' | 'workshop' | 'labs' | 'breeding';
 const ROOMS = {
   market: { dialog: 'Chợ', opener: 'Chợ' },
   workshop: { dialog: 'Xưởng chế tạo', opener: 'Xưởng' },
   labs: { dialog: 'Phòng thí nghiệm', opener: 'Thí nghiệm' },
+  breeding: { dialog: 'Phòng lai tạo', opener: 'Lai tạo' },
 } as const;
 
 /**
@@ -357,5 +359,56 @@ export async function mockLabs(page: Page): Promise<LabsMock> {
   await page.route('**/api/labs/buy', (route) => (state.refuse
     ? route.fulfill({ status: 409, json: { error: { code: 'INSUFFICIENT_COINS', message: 'Not enough Xu: need 150, have 20', details: { needed: 150, have: 20 } } } })
     : route.fallback()));
+  return state;
+}
+
+/** Breeding "incubating": one session running (25 minutes left), one ready to harvest. */
+export const sessionsMix = () => [
+  {
+    id: 'brd-running', status: 'running', inputs: [{ chemicalId: 'h2', count: 2 }, { chemicalId: 'o2', count: 1 }],
+    conditions: { temperatureC: 25, pressureAtm: 1, catalyst: 'none', environment: 'air', activation: 'spark' }, readyAt: iso(25 * MIN),
+  },
+  {
+    id: 'brd-ready', status: 'ready', inputs: [{ chemicalId: 'na', count: 2 }, { chemicalId: 'cl2', count: 1 }],
+    conditions: { temperatureC: 25, pressureAtm: 1, catalyst: 'none', environment: 'air', activation: 'none' }, readyAt: iso(-MIN),
+  },
+];
+/** What the mocked harvest of "brd-ready" gives: 2 NaCl, a new discovery. */
+export const HARVEST = { products: [{ chemicalId: 'nacl', count: 2 }], newDiscoveries: ['nacl'], firstDiscoveries: ['nacl'] };
+
+export interface BreedingMock {
+  /** The sessions /api/me answers with (a function, so times are fresh); null = the real ones. */
+  sessions: (() => unknown[]) | null;
+  /** The balance /api/me answers with; null = the real one. */
+  coins: number | null;
+  /** /api/me owns every catalog species (counts 1 to 6): the tray with 46 cards. */
+  all: boolean;
+}
+
+/**
+ * Install the breeding mocks. The harvest call is always mocked (HARVEST) and drops the harvested session from the
+ * mocked list, so no real First Discovery is claimed (loop.spec.ts owns the one of H2O). Change the state, then reopen.
+ */
+export async function mockBreeding(page: Page): Promise<BreedingMock> {
+  const state: BreedingMock = { sessions: null, coins: null, all: false };
+  const collected = new Set<string>();
+  let everySpecies: { chemicalId: string; count: number }[] | null = null;
+  await page.route('**/api/me', async (route) => {
+    if (!state.sessions && state.coins === null && !state.all) return route.fallback();
+    const res = await route.fetch();
+    const me = (await res.json()) as { coins: number; inventory: unknown[]; sessions: { id: string }[] };
+    if (state.sessions) me.sessions = (state.sessions() as { id: string }[]).filter((x) => !collected.has(x.id));
+    if (state.coins !== null) me.coins = state.coins;
+    if (state.all) {
+      everySpecies ??= ((await (await page.request.get('/api/catalog')).json()) as { chemicals: { id: string }[] })
+        .chemicals.map((c, i) => ({ chemicalId: c.id, count: 1 + (i % 6) }));
+      me.inventory = everySpecies;
+    }
+    await route.fulfill({ response: res, json: me });
+  });
+  await page.route('**/api/breeding/*/collect', (route) => {
+    collected.add(decodeURIComponent(route.request().url().split('/').at(-2) ?? ''));
+    return route.fulfill({ json: HARVEST });
+  });
   return state;
 }
