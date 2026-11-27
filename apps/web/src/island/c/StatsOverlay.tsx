@@ -62,6 +62,7 @@ export function IslandStatsProbe({ tier, files }: { tier: Tier; files: FileCount
       filesLoaded: filesRef.current.loaded,
       filesTotal: filesRef.current.total,
       filesFailed: filesRef.current.failed,
+      texturesFailed: filesRef.current.texturesFailed,
     });
   });
   return null;
@@ -98,7 +99,7 @@ export function statsText(s: IslandStats | null, classicShown = false): string {
     `calls  ${count(s.drawCalls)}  island ${count(s.islandDrawCalls)}`,
     `tier   ${s.tier}  dpr ${s.dpr.toFixed(2)}`,
     `mons   ${s.monsters}`,
-    `files  ${s.filesLoaded}/${s.filesTotal}  failed ${s.filesFailed}`,
+    `files  ${s.filesLoaded}/${s.filesTotal}  failed ${s.filesFailed}${s.texturesFailed > 0 ? `  tex failed ${s.texturesFailed}` : ''}`,
     `stall  ${s.stalls}  (max ${Math.round(s.maxFrameMs)} ms)`,
   ].join('\n');
 }

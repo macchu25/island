@@ -28,6 +28,8 @@ export interface IslandStats {
   filesLoaded: number;
   filesTotal: number;
   filesFailed: number;
+  /** Textures of the active tier that failed or timed out. */
+  texturesFailed: number;
 }
 
 declare global {

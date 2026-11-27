@@ -24,8 +24,11 @@ import { LOAD_TIMEOUT_MS, TIER } from './tier';
 /** Load keys: `base`, one per place file (a LAYOUT plot id), `scatter`. */
 export type ModuleKey = string;
 
-/** Island files of the load queue: loaded, failed (error or LOAD_TIMEOUT_MS), and all of them. */
-export interface FileCounts { loaded: number; failed: number; total: number }
+/**
+ * Island files of the load queue: loaded, failed (error or LOAD_TIMEOUT_MS), and all of them; plus the textures
+ * of the active tier that failed or timed out.
+ */
+export interface FileCounts { loaded: number; failed: number; total: number; texturesFailed: number }
 
 const BUILDINGS = LAYOUT.buildings as Record<string, { x: number; z: number } | undefined>;
 const HABITATS = LAYOUT.habitats as Record<string, { x: number; z: number } | undefined>;
@@ -184,6 +187,7 @@ export function ModuleLoader({
   }, []);
   useFrame(({ scene }) => own?.looks.syncEnvironment(scene.environment));
   const [texturesDone, setTexturesDone] = useState(false);
+  const [texturesFailed, setTexturesFailed] = useState(0);
   useEffect(() => {
     if (!own) return;
     let live = true;
@@ -192,7 +196,9 @@ export function ModuleLoader({
       .setTier(tier)
       .catch(() => {})
       .then(() => {
-        if (live) setTexturesDone(true);
+        if (!live) return;
+        setTexturesDone(true);
+        setTexturesFailed(own.library.failedTextures);
       });
     return () => {
       live = false;
@@ -215,8 +221,8 @@ export function ModuleLoader({
       onFileRef.current?.(k, ok);
     }
     const oks = Object.values(settled);
-    onFilesRef.current?.({ loaded: oks.filter(Boolean).length, failed: oks.filter((ok) => !ok).length, total: order.length });
-  }, [settled, order]);
+    onFilesRef.current?.({ loaded: oks.filter(Boolean).length, failed: oks.filter((ok) => !ok).length, total: order.length, texturesFailed });
+  }, [settled, order, texturesFailed]);
   const readyFired = useRef(false);
   useEffect(() => {
     if (readyFired.current || !order.every((k) => k in settled)) return;

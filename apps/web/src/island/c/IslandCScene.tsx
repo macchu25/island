@@ -262,7 +262,7 @@ export function IslandCScene({
   const manifest = useIslandCManifest().data;
   const [filesSettled, setFilesSettled] = useState(false);
   const onReady = useCallback(() => setFilesSettled(true), []);
-  const [files, setFiles] = useState<FileCounts>({ loaded: 0, failed: 0, total: 0 });
+  const [files, setFiles] = useState<FileCounts>({ loaded: 0, failed: 0, total: 0, texturesFailed: 0 });
   const tier = useTier(useIslandReady(filesSettled));
   useEffect(() => {
     onDprMax?.(TIER[tier].dprMax);

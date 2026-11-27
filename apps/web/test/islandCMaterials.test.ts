@@ -100,6 +100,10 @@ describe('island C material library', () => {
     expect(m.map).toBeNull();
     expect(m.color.getHex()).toBe(new Color(0x123456).getHex());
     expect(load.mock.calls.filter(([u]) => u.endsWith('/rock.webp'))).toHaveLength(1);
+    // Counted for the readout: one texture of the active tier is missing.
+    expect(lib.failedTextures).toBe(1);
+    await lib.setTier('low');
+    expect(lib.failedTextures).toBe(0);
   });
   it('keeps original roughness/metalness when mr fails, factors 1 when it loads', async () => {
     const mk = () => {

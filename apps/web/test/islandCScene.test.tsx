@@ -239,7 +239,7 @@ describe('island C scene', () => {
     expect(named(r.scene, 'metal')).toHaveLength(1);
     expect(named(r.scene, 'breeding')).toHaveLength(0);
     expect(onReady).toHaveBeenCalledTimes(1);
-    expect(counts.at(-1)).toEqual({ loaded: 3, failed: 1, total: 4 });
+    expect(counts.at(-1)).toEqual({ loaded: 3, failed: 1, total: 4, texturesFailed: 0 });
     // The click volume of the failed building still works (fallback height).
     expect(named(r.scene, 'hit-breeding')).toHaveLength(1);
   });
@@ -258,6 +258,20 @@ describe('island C scene', () => {
     expect(lib.material('rock').map).toBeNull();
     expect(lib.material('rock').normalMap).toBeInstanceOf(Texture);
     expect(lib.material('grass').map).toBeInstanceOf(Texture);
+    expect(lib.failedTextures).toBe(1);
+  });
+
+  it('texture failures reach the file counts', async () => {
+    vi.mocked(TextureLoader.prototype.loadAsync).mockImplementation(async (url: string) => {
+      textureUrls.push(url);
+      if (url.endsWith('/brick.webp') || url.endsWith('/grass_n.webp')) throw new Error('404');
+      return new Texture();
+    });
+    const counts: FileCounts[] = [];
+    const onReady = vi.fn();
+    await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} onFiles={(c) => counts.push(c)} />));
+    await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+    expect(counts.at(-1)).toEqual({ loaded: 4, failed: 0, total: 4, texturesFailed: 2 });
   });
 
   it('when base.glb fails the classic primitive island renders under the island C files', async () => {
@@ -274,7 +288,7 @@ describe('island C scene', () => {
     expect(named(r.scene, 'base-land')).toHaveLength(0);
     expect(named(r.scene, 'metal')).toHaveLength(1);
     expect(named(r.scene, 'tuft-a')).toHaveLength(1);
-    expect(counts.at(-1)).toEqual({ loaded: 3, failed: 1, total: 4 });
+    expect(counts.at(-1)).toEqual({ loaded: 3, failed: 1, total: 4, texturesFailed: 0 });
   });
 
   it('loads base and textures first, then places by distance from the start view, then scatter', async () => {

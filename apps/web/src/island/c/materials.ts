@@ -56,6 +56,8 @@ export class MaterialLibrary {
   private entries = new Map<Slot, Entry>();
   private cache = new Map<string, Promise<Texture | null>>();
   private tierToken = 0;
+  /** Textures of the active tier that failed or timed out (their maps stay empty). Set by `setTier`. */
+  failedTextures = 0;
 
   /** A texture not loaded after `timeoutMs` counts as failed (null): its slot keeps the flat colour or tier maps. */
   constructor(
@@ -181,10 +183,12 @@ export class MaterialLibrary {
           u.normalMap ? this.fetch(u.normalMap, false) : Promise.resolve(null),
           this.fetch(u.mr, false),
         ]);
-        return { slot, map, normalMap, mr };
+        const failed = [map, u.normalMap ? normalMap : true, mr].filter((t) => t === null).length;
+        return { slot, map, normalMap, mr, failed };
       }),
     );
     if (token !== this.tierToken) return; // superseded by a newer setTier call
+    this.failedTextures = results.reduce((n, r) => n + r.failed, 0);
     const keep = new Set<Texture>();
     for (const { slot, map, normalMap, mr } of results) {
       const e = this.entry(slot);

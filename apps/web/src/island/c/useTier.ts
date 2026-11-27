@@ -1,7 +1,7 @@
 import { useProgress } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useState } from 'react';
-import { COMPILE_GIVE_UP_S, forcedTier, IDLE_GIVE_UP_S, initialTier, MEASURE_SECONDS, MIN_SAMPLES, shouldStepDown, WARMUP_S } from './tier';
+import { COMPILE_GIVE_UP_S, forcedTier, GATE_STEP_S, IDLE_GIVE_UP_S, initialTier, MEASURE_SECONDS, MIN_SAMPLES, shouldStepDown, WARMUP_S } from './tier';
 import type { Tier } from './slots';
 
 export interface TierEnv { search: string; coarsePointer: boolean; minScreenSide: number }
@@ -76,7 +76,8 @@ export function useTier(ready: boolean, env: TierEnv = readTierEnv()): Tier {
  * shaders are compiled (`gl.compileAsync`, best effort) and WARMUP_S of rendered frames have passed with the
  * manager still idle. A load that starts during the warm-up restarts it. A manager that stays busy for
  * IDLE_GIVE_UP_S (a hung request) or a compile that does not report done within COMPILE_GIVE_UP_S is not
- * waited for. Never goes back to false.
+ * waited for. One frame adds at most GATE_STEP_S to the warm-up and compile counters, so a stall cannot finish
+ * them alone (the idle give-up counts real time). Never goes back to false.
  */
 export function useIslandReady(filesSettled: boolean): boolean {
   const [ready, setReady] = useState(false);
@@ -101,12 +102,13 @@ export function useIslandReady(filesSettled: boolean): boolean {
         done();
       }
     }
+    const step = Math.min(delta, GATE_STEP_S);
     if (st.compile === 'running') {
-      st.compileWaited += delta;
+      st.compileWaited += step;
       if (st.compileWaited < COMPILE_GIVE_UP_S) return;
       st.compile = 'done';
     }
-    st.warm += delta;
+    st.warm += step;
     if (st.warm >= WARMUP_S) setReady(true);
   });
   return ready;

@@ -186,12 +186,14 @@ describe('rehearsal pure logic', () => {
 describe('rehearsal readout text', () => {
   const reading = {
     fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, stalls: 0, maxFrameMs: 21, tier: 'high' as const, dpr: 1.75,
-    monsters: 3, monsterTris: 100, islandTris: 900, islandDrawCalls: 7, filesLoaded: 3, filesTotal: 4, filesFailed: 1,
+    monsters: 3, monsterTris: 100, islandTris: 900, islandDrawCalls: 7, filesLoaded: 3, filesTotal: 4, filesFailed: 1, texturesFailed: 0,
   };
   it('shows the island files after mons and before stall', () => {
     const lines = statsText(reading).split('\n');
     expect(lines.map((l) => l.split(' ')[0])).toEqual(['fps', 'tris', 'island', 'calls', 'tier', 'mons', 'files', 'stall']);
     expect(lines[6]).toBe('files  3/4  failed 1');
+    // A missing or timed-out texture makes the reading invalid too: it is named on the same line.
+    expect(statsText({ ...reading, filesLoaded: 4, filesFailed: 0, texturesFailed: 2 }).split('\n')[6]).toBe('files  4/4  failed 0  tex failed 2');
   });
   it('says so when island C did not load and the classic island is shown', () => {
     expect(statsText(null, true)).toBe('island c: not loaded (classic shown)');
@@ -269,7 +271,7 @@ describe('rehearsal mode', () => {
     // Every island file of the queue loaded: base, breeding, metal, scatter. (Read after several commits: the
     // last file's count reaches the probe one React commit after its scene appears.)
     const f = window.__islandStats!;
-    expect([f.filesLoaded, f.filesTotal, f.filesFailed]).toEqual([4, 4, 0]);
+    expect([f.filesLoaded, f.filesTotal, f.filesFailed, f.texturesFailed]).toEqual([4, 4, 0, 0]);
     await act(async () => { await r.unmount(); });
     expect(window.__islandStats).toBeUndefined();
   });

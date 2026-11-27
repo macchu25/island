@@ -241,6 +241,17 @@ describe('useIslandReady', () => {
     expect(h.tier()).toBe('low');
   });
 
+  it('one long frame cannot finish the warm-up on its own', async () => {
+    const h = await mount(true);
+    await h.frames(1, 0.04);
+    await act(async () => h.c.resolve());
+    await h.frames(1, 0.04);
+    await h.frames(1, 0.6); // a stall right after load (or the first frame after a hidden tab)
+    expect(h.ready(), 'a 0.6 s frame adds at most GATE_STEP_S').toBe(false);
+    await h.frames(Math.ceil(WARMUP_S / 0.04), 0.04);
+    expect(h.ready()).toBe(true);
+  });
+
   it('a load that starts during the warm-up restarts it', async () => {
     const h = await mount(true);
     await h.frames(1, 0.04);
