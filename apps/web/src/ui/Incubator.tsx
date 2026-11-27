@@ -17,6 +17,7 @@ const LIGHT = { running: 'standby', done: 'ok', idle: 'off' } as const;
  * running: the tank lit with rising bubbles, a dim accent light. done: the tank lit but still, a mint light and a mint
  * edge (ready). idle: an empty bay, the tank powered down; the caller hides an idle bay from assistive tech.
  * The caller passes the time as text (with a TimeIcon); the incubator never shows a duration of its own.
+ * Bubbles rise only while running (at most 10 in the small tank, as every kit tank).
  */
 export function Incubator({ state, seed, tint, picture, children, foot, className = '', ...rest }: {
   state: IncubatorState;

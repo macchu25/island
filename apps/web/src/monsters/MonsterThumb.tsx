@@ -4,12 +4,14 @@ import { formatFormula } from './formatFormula';
 /**
  * Picture of a monster for 2D UI. The PNG is rendered by Blender from the same .glb the island shows
  * (art/blender/thumbs.py). A missing or broken file falls back to a coloured disc with the formula.
+ * `loading` is the img's loading hint (eager by default, as before).
  */
-export function MonsterThumb({ assetKey, color, formula, size = 72 }: {
+export function MonsterThumb({ assetKey, color, formula, size = 72, loading }: {
   assetKey: string;
   color: string;
   formula: string;
   size?: number;
+  loading?: 'lazy' | 'eager';
 }) {
   const [broken, setBroken] = useState(false);
   if (broken) {
@@ -22,7 +24,7 @@ export function MonsterThumb({ assetKey, color, formula, size = 72 }: {
     );
   }
   return (
-    <img src={`/assets/monsters/thumbs/${assetKey}.png`} alt="" width={size} height={size} draggable={false}
+    <img src={`/assets/monsters/thumbs/${assetKey}.png`} alt="" width={size} height={size} draggable={false} loading={loading}
       onError={() => setBroken(true)} style={{ width: size, height: size }} />
   );
 }

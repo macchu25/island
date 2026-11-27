@@ -19,6 +19,9 @@ export function DiscoveryOverlay({ result, onClose }: { result: CollectResponse;
   onCloseRef.current = onClose;
 
   useEffect(() => {
+    // Focus goes to "Đóng"; on close it goes back to where it was, or, when that control is gone (the harvested
+    // incubator), to the room behind, so the keyboard stays inside the open room.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.querySelector('button')?.focus();
     // Capture phase on window: runs before the room's own Escape handler, and stops it.
     const onKey = (e: KeyboardEvent) => {
@@ -27,7 +30,11 @@ export function DiscoveryOverlay({ result, onClose }: { result: CollectResponse;
       onCloseRef.current();
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (opener?.isConnected && opener !== document.body) opener.focus();
+      else document.querySelector<HTMLElement>('.room-frame')?.focus();
+    };
   }, []);
 
   return (

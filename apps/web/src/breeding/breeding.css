@@ -312,7 +312,10 @@
   font-variant-numeric: tabular-nums;
   color: var(--fg-soft);
 }
-.brd-card[aria-pressed='true'] .brd-card-count {
+/* On the lit fill of a picked card the grey would fall to 4.3:1 over a white pixel: count and formula turn full white
+   (8.5:1 there). */
+.brd-card[aria-pressed='true'] .brd-card-count,
+.brd-card[aria-pressed='true'] .brd-card-formula {
   color: var(--fg);
 }
 .brd-card-pod {

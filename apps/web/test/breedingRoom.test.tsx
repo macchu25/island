@@ -192,3 +192,25 @@ it('the result shows over the room: "Đóng" is focused, Escape closes only the 
     window.removeEventListener('keydown', roomEscape);
   }
 });
+
+it('when the result closes and the control that opened it is gone, focus goes back to the open room', () => {
+  const qc = new QueryClient();
+  qc.setQueryData(['catalog'], { chemicals: [], monsters: [] });
+  const frame = document.createElement('div');
+  frame.className = 'room-frame';
+  frame.tabIndex = -1;
+  const harvest = document.createElement('button');
+  frame.appendChild(harvest);
+  document.body.appendChild(frame);
+  try {
+    harvest.focus();
+    const { unmount } = render(<QueryClientProvider client={qc}><DiscoveryOverlay onClose={() => {}} result={{
+      products: [], newDiscoveries: [], firstDiscoveries: [] }} /></QueryClientProvider>);
+    expect(screen.getByRole('button', { name: 'Đóng' })).toHaveFocus();
+    harvest.remove();
+    unmount();
+    expect(frame).toHaveFocus();
+  } finally {
+    frame.remove();
+  }
+});

@@ -849,7 +849,7 @@
 
 /* ---------- Instrument: a control on a console, a small screen with its picture, its label and option chips (Instrument) ----------
    Its own size container: from 420 px the options sit right of the screen under the label, narrower they take the
-   full width under both. The screen is decorative. */
+   full width under both. The screen (44 px) is decorative. */
 
 .hud-instr {
   container: hud-instr / inline-size;
@@ -1011,7 +1011,7 @@
 
 /* ---------- Incubator: a timed process in a small specimen tank (Incubator) ----------
    The tank (60 × 68 px) with its status light left of the text, the foot row (time or action) under the text.
-   Done (ready): a mint edge and mint brackets; the tank is lit but still. */
+   Done (ready): a mint edge and mint brackets; the tank is lit but still. Idle: the muted panel and a powered-down tank. */
 
 .hud-incub {
   --cut: 12px;

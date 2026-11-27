@@ -220,7 +220,8 @@
     linear-gradient(180deg, #333f4d, #1c2632 35%, #111821);
 }
 
-/* Lit but still (a finished item waiting to be taken out): no bubbles are rendered and the item does not float. */
+/* Lit but still (a finished item waiting to be taken out, SpecimenTank `still`): no bubbles are rendered and the item
+   does not float. */
 .hud-tank[data-still] .hud-tank-float {
   animation: none;
 }

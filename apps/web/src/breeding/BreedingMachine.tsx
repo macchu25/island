@@ -42,7 +42,7 @@ function Pod({ name, slot, info, onChange }: {
         {filled ? (
           <SpecimenTank seed={`pod-${info.id}`} tint={info.color} plate={<span className="brd-pod-plate">{name}</span>}>
             <SwayThumb kind="monsters" assetKey={info.assetKey} size={SPECIMEN}>
-              <MonsterThumb assetKey={info.assetKey} color={info.color} formula={info.formula} size={SPECIMEN} />
+              <MonsterThumb assetKey={info.assetKey} color={info.color} formula={info.formula} size={SPECIMEN} loading="lazy" />
             </SwayThumb>
           </SpecimenTank>
         ) : (

@@ -9,6 +9,8 @@ const THUMB = 56;
  * The tray of owned monsters, in catalog order: one compact card per species with its picture (static), name, formula
  * and count. Tapping a card puts it in the machine (the panel's rules); a picked card is pressed, lit and shows the pod
  * it sits in ("A" or "B"). The cards scroll inside the tray.
+ * The card pictures load eagerly, not lazily: the tray is its own scroller, and a lazy picture clipped by it may never
+ * load (island.spec.ts waits for all 46 tray pictures). 46 small thumbs; the pods and incubators load theirs lazily.
  */
 export function MonsterTray({ owned, podOf, onPick }: {
   owned: Owned[];

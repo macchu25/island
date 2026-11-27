@@ -2,7 +2,7 @@
  * The pictures on the condition instruments, in the room's line language: each part drawn twice, a wide faint stroke
  * under a thin bright one, so it glows with no filter (breeding.css .brd-schem). Each picture shows the picked value:
  * the thermometer's column rises, the gauge's needle turns, the jar holds a catalyst or not, the dome holds air, gas or
- * water, the switch is off or thrown. Decorative: the instrument's chips carry the value as text.
+ * water, the switch is off or thrown. Decorative: the instrument's chips carry the value as text. viewBox 40.
  */
 
 type Kind = 'temperature' | 'pressure' | 'catalyst' | 'environment' | 'activation';

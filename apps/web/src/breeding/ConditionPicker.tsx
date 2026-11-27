@@ -32,7 +32,7 @@ const place = <T,>(values: readonly T[], v: T) => (values.length > 1 ? Math.max(
 /**
  * One condition as an instrument: its picture, its label and one chip per value. A chip keeps the value's text as its
  * accessible name; a price over 0 follows as "· N" (hidden from assistive tech), a locked value is disabled with "🔒"
- * and its reason ("Cần Lò cao").
+ * and its reason ("Cần Lò cao"), which the chip shows on a second line.
  */
 function Group<T extends string | number>({
   label,

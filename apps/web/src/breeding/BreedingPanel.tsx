@@ -17,7 +17,7 @@ const noop = () => {};
  * The breeding room: opened by clicking the breeding building (or the header button "Lai tạo").
  * The machine (pods A and B) sits on top with the monster tray under it; the condition instruments and the incubators
  * (running sessions) beside them from 1024 px, below them on a phone. The fee and "Bắt đầu" stay in the action bar at the
- * foot of the room. `onCollected` receives a harvest made in the room (the island shows the result).
+ * foot of the room. `onCollected` receives a harvest made in the room (LabScreen shows the result over the room).
  */
 export function BreedingPanel({ onCollected = noop }: { onCollected?(r: CollectResponse): void }) {
   const me = useMe().data;
