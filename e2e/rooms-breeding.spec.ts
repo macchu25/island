@@ -152,6 +152,8 @@ test('Phòng lai tạo: a running incubator counts down; the ready one harvests 
   await expect(result).toHaveCount(0);
   await expect(room).toBeVisible();
   await expect(room.getByTestId('session')).toHaveCount(1);
+  // The harvested incubator is gone: focus goes back into the room, not to the page behind it.
+  expect(await room.evaluate((d) => d.contains(document.activeElement)), 'focus inside the room').toBe(true);
 });
 
 /** Every tray card shows all of its content (picture, name, formula): no card is squeezed below its content's height. */
@@ -231,6 +233,8 @@ async function shootStates(page: Page, brd: BreedingMock, size: Size, tall: bool
   for (const state of STATES) {
     const room = await show(page, brd, state);
     await pickTwo(room);
+    // With sessions, the incubators come into view (the right column, or the room on a phone, scrolls to them).
+    if (state !== 'fresh') await room.getByRole('region', { name: 'Máy đang chạy' }).scrollIntoViewIfNeeded();
     const name = `breeding-${size.name}-${state}`;
     await shoot(page, 'breeding', name);
     if (tall && state !== 'fresh') await shootTall(page, 'breeding', room, name);
