@@ -7,10 +7,16 @@ import type { Tier } from './slots';
  * never included. `islandTris` / `islandDrawCalls` subtract what the monsters drew in that frame.
  */
 export interface IslandStats {
+  /** Mean over the last STATS_WINDOW frames, stalls excluded. */
   fps: number;
   frameMs: number;
+  /** -1 (shown as n/a) when no frame without the shadow pass was seen for SHADOW_NA_S, e.g. shadowMap.autoUpdate on. */
   tris: number;
   drawCalls: number;
+  /** Frames longer than MAX_SAMPLE_MS since the probe started (kept out of the mean). */
+  stalls: number;
+  /** Longest frame of the last STATS_WINDOW frames, stalls included. */
+  maxFrameMs: number;
   tier: Tier;
   dpr: number;
   /** Monster instances standing on the island. */
@@ -30,6 +36,8 @@ declare global {
 export const STATS_WINDOW = 120;
 /** Seconds between two published readings (twice per second). */
 export const STATS_PERIOD_S = 0.5;
+/** Seconds without a frame free of the shadow pass after which tris and calls read n/a (-1). */
+export const SHADOW_NA_S = 1;
 
 /** Mean over the last STATS_WINDOW frame times (ms); zeros when there is no sample. */
 export function summarize(frameMs: readonly number[]): { fps: number; frameMs: number } {

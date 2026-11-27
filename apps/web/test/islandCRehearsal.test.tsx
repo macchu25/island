@@ -50,6 +50,7 @@ import { IslandView } from '../src/island/IslandView';
 import { IslandCWorld } from '../src/island/c/IslandCScene';
 import { parseIslandCManifest } from '../src/island/c/manifest';
 import { rehearsalPlan } from '../src/island/c/Rehearsal';
+import { statsText } from '../src/island/c/StatsOverlay';
 import { drawnCounts, summarize } from '../src/island/c/stats';
 import { LAYOUT } from '../src/island/layout';
 import { LabScreen } from '../src/lab/LabScreen';
@@ -240,6 +241,46 @@ describe('rehearsal mode', () => {
     expect(window.__islandStats!.tris).toBe(1200);
     await act(async () => { await r.unmount(); });
     expect(window.__islandStats).toBeUndefined();
+  });
+
+  async function mountRehearsal(autoUpdate: boolean) {
+    const search = '?island=c&rehearsal=1&tier=high';
+    setUrl(search);
+    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search={search} /></>));
+    await vi.waitFor(() => expect(prefixed(r.scene, 'rehearsal:tuft-a')).toHaveLength(3));
+    const gl = grabbed!;
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.autoUpdate = autoUpdate;
+    gl.shadowMap.needsUpdate = false;
+    gl.info.render.triangles = 1000;
+    gl.info.render.calls = 10;
+    return r;
+  }
+
+  it('frames over the sample cap are counted as stalls and kept out of the mean', async () => {
+    const r = await mountRehearsal(false);
+    const ms16 = Array(10).fill(0.016);
+    // Two 1500 ms frames among 16 ms frames; the last one ends on a published reading.
+    await act(async () => { await r.advanceFrames(32, [...ms16, 1.5, ...ms16, ...ms16, 1.5]); });
+    const s = window.__islandStats!;
+    expect(s.stalls).toBe(2);
+    expect(s.maxFrameMs).toBe(1500);
+    expect(s.frameMs).toBeCloseTo(16, 5);
+    expect(s.tris).toBe(1000);
+    expect(statsText(s).split('\n').at(-1)).toBe('stall  2  (max 1500 ms)');
+    await act(async () => { await r.unmount(); });
+  });
+
+  it('with shadowMap.autoUpdate every frame is a shadow frame: tris and calls are n/a, not 0', async () => {
+    const r = await mountRehearsal(true);
+    await act(async () => { await r.advanceFrames(30, 0.1); });
+    const s = window.__islandStats!;
+    expect(s.tris).toBe(-1);
+    expect(s.drawCalls).toBe(-1);
+    const text = statsText(s);
+    expect(text).toContain('tris   n/a (shadow auto)');
+    expect(text).not.toMatch(/tris {3}0\b/);
+    await act(async () => { await r.unmount(); });
   });
 
   it('normal island C runs no rehearsal code', async () => {
