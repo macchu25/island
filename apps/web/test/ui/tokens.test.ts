@@ -9,7 +9,7 @@ import { ROOM_ACCENTS } from '../../src/ui';
  */
 const SRC = join(__dirname, '../../src/');
 const read = (p: string) => readFileSync(SRC + p, 'utf8');
-const files = ['ui', 'market', 'workshop'].flatMap((d) => readdirSync(SRC + d).filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => `${d}/${f}`));
+const files = ['ui', 'market', 'workshop', 'labs'].flatMap((d) => readdirSync(SRC + d).filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => `${d}/${f}`));
 const LITERALS = /\b(34 227 245|125 242 252|160 248 255|182 242 58|74 222 128|245 46 156)\b|#(22e3f5|7df2fc|b6f23a|4ade80|f52e9c)\b|rgb_?\(\s*34[ _]227/gi;
 
 it('no accent, lime, mint or magenta literal outside the channel definitions', () => {
@@ -18,7 +18,7 @@ it('no accent, lime, mint or magenta literal outside the channel definitions', (
     read(f).split('\n').forEach((line, i) => {
       if (!line.match(LITERALS)) return;
       const definesChannel = f === 'ui/tokens.css' && /^\s*--[a-z-]+-rgb:/.test(line);
-      const definesPalette = f === 'ui/RoomShell.tsx' && /^const (CYAN|AMBER): AccentPalette =/.test(line);
+      const definesPalette = f === 'ui/RoomShell.tsx' && /^const (CYAN|AMBER|INDIGO): AccentPalette =/.test(line);
       if (!definesChannel && !definesPalette) found.push(`${f}:${i + 1}: ${line.trim()}`);
     });
   }
@@ -179,4 +179,28 @@ it('mint text ("(bạn có N)" on an order card) holds 4.5:1 on the accent panel
     expect(ratio(ok, over(l, [255, 255, 255, 1]))).toBeGreaterThanOrEqual(4.5);
     expect(ratio(ok, over(l, [0, 0, 0, 1]))).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+/* The labs room has its own accent: told apart from Chợ (cyan) and Xưởng (amber) at a glance, and never read as mint
+   (owned), lime (Xu) or the magenta of errors. A cold blue, not a pink or a pastel. */
+it('the labs accent is its own cold indigo, at least 30° of hue from cyan, amber, mint, lime and magenta', () => {
+  const t = decls(ruleBody(':root'));
+  const labs = ROOM_ACCENTS.labs.rgb;
+  for (const other of [ROOM_ACCENTS.market.rgb, ROOM_ACCENTS.workshop.rgb, t['--ok-rgb']!, t['--xu-rgb']!, t['--alert-rgb']!]) {
+    expect(hueGap(labs, other), other).toBeGreaterThanOrEqual(30);
+  }
+  // Blue, not violet or pink: hue between 220° and 240°.
+  expect(hue(labs)).toBeGreaterThanOrEqual(220);
+  expect(hue(labs)).toBeLessThanOrEqual(240);
+  // Not a pastel: the weakest channel is at most half the strongest.
+  const ch = labs.split(' ').map(Number);
+  expect(Math.min(...ch) / Math.max(...ch)).toBeLessThanOrEqual(0.5);
+});
+
+it('labs: owned marks use mint; the buy button keeps lime', () => {
+  const labs = read('labs/labs.css');
+  expect(labs.match(/\.lab-state--ok\s*\{([^}]*)\}/)![1]).toContain('var(--ok)');
+  expect(ruleBody('.hud-light--ok')).toContain('var(--ok)');
+  expect(ruleBody('.hud-light--ok')).not.toContain('--xu');
+  expect(read('labs/LabFoot.tsx')).toContain('<Button variant="buy"');
 });

@@ -26,6 +26,11 @@ const WORKSHOP: Record<string, [number, number]> = {
   'band.webp': [1600, 320],
 };
 
+const LABS: Record<string, [number, number]> = {
+  'backdrop.webp': [1600, 900],
+  'band.webp': [1600, 320],
+};
+
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -71,6 +76,22 @@ describe('room assets', () => {
     expect(art).toContain("'/assets/rooms/workshop/band.webp'");
     // No global preload: the scene paths appear only in the room's own art file.
     const elsewhere = walk(SRC).filter((f) => !f.endsWith('workshopArt.ts') && readFileSync(f, 'utf8').includes('/assets/rooms/workshop/'));
+    expect(elsewhere).toEqual([]);
+  });
+
+  it('labs has its painted scene and band, as WebP at their painted size', () => {
+    for (const [name, size] of Object.entries(LABS)) {
+      const file = join(ROOMS, 'labs', name);
+      expect(existsSync(file), name).toBe(true);
+      expect(webpSize(file), name).toEqual(size);
+    }
+  });
+
+  it('the labs room points at its own scene (loaded only when the room opens, through RoomShell)', () => {
+    const art = readFileSync(join(SRC, 'labs/labsArt.ts'), 'utf8');
+    expect(art).toContain("'/assets/rooms/labs/backdrop.webp'");
+    expect(art).toContain("'/assets/rooms/labs/band.webp'");
+    const elsewhere = walk(SRC).filter((f) => !f.endsWith('labsArt.ts') && readFileSync(f, 'utf8').includes('/assets/rooms/labs/'));
     expect(elsewhere).toEqual([]);
   });
 

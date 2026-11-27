@@ -18,6 +18,8 @@ export interface AccentPalette {
 const CYAN: AccentPalette = { rgb: '34 227 245', bright: '125 242 252', pale: '160 248 255', ink: '#03202a', title: '#bff8ff' };
 /* Industrial amber (#FF9F43): ink 8.6:1 on it, 7.7:1 on hull; title 12.7:1 on hull. */
 const AMBER: AccentPalette = { rgb: '255 159 67', bright: '255 196 122', pale: '255 216 168', ink: '#2a1300', title: '#ffe2c0' };
+/* Cold indigo (#7A8CFF), a saturated blue-violet, not a pastel: ink 6.4:1 on it, 5.3:1 on hull; title 12.5:1 on hull. */
+const INDIGO: AccentPalette = { rgb: '122 140 255', bright: '166 180 255', pale: '196 206 255', ink: '#070b2e', title: '#dfe4ff' };
 
 /** Accent of each room. Codex and the periodic table share 'codex'. Style 4: a room that has not moved to this style
  * yet glows cyan; it gets its own palette here when it moves. Lime stays the colour of Xu in every room. */
@@ -25,7 +27,7 @@ export const ROOM_ACCENTS = {
   market: CYAN,
   expedition: CYAN,
   workshop: AMBER,
-  labs: CYAN,
+  labs: INDIGO,
   breeding: CYAN,
   codex: CYAN,
 } as const satisfies Record<string, AccentPalette>;

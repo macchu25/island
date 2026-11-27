@@ -1,0 +1,223 @@
+/* Phòng thí nghiệm room, style 4: the four machines in device bays (kit DeviceBay) and the catalyst rack below. Colours
+   and the shared parts (panel, button, device bay, status light, specimen tank, silhouette, notices) come from
+   ui/tokens.css and ui/tank.css; the room's accent is cold indigo (ROOM_ACCENTS.labs); lime stays the colour of Xu and
+   the buy action, mint means owned. Text always sits on dark glass, never on the scene.
+   Paint rule (R4): the only filter is the Silhouette's on a locked picture, which never moves. */
+
+.lab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.lab-loading {
+  padding: 24px 16px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--fg-soft);
+}
+
+/* ---------- Machines: 1 column on a phone, 2 from 768 px, 4 across from 1280 px ---------- */
+
+.lab-devices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  .lab-devices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+@media (min-width: 1280px) {
+  .lab-devices {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Machine blueprint (LabSchematic): accent strokes over a wider faint stroke (the glow) ---------- */
+
+.lab-schem {
+  --schem-line: rgb(var(--hud-bright-rgb));
+  --schem-glow: rgb(var(--hud-rgb) / 0.3);
+  --schem-fill: rgb(var(--hud-rgb) / 0.13);
+  --schem-guide: rgb(var(--hud-rgb) / 0.42);
+  --schem-hot: rgb(var(--hud-pale-rgb));
+  display: block;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lab-schem[data-power='standby'] {
+  --schem-line: rgb(var(--hud-rgb) / 0.85);
+  --schem-glow: rgb(var(--hud-rgb) / 0.1);
+  --schem-fill: rgb(var(--hud-rgb) / 0.06);
+  --schem-guide: rgb(var(--hud-rgb) / 0.3);
+  --schem-hot: rgb(var(--hud-rgb) / 0.6);
+}
+.lab-schem[data-power='off'] {
+  --schem-line: rgb(var(--steel-rgb) / 0.75);
+  --schem-glow: transparent;
+  --schem-fill: rgb(var(--steel-rgb) / 0.06);
+  --schem-guide: rgb(var(--steel-rgb) / 0.3);
+  --schem-hot: rgb(var(--steel-rgb) / 0.5);
+}
+.lab-schem-fill {
+  fill: var(--schem-fill);
+  stroke: none;
+}
+.lab-schem-guide {
+  stroke: var(--schem-guide);
+  stroke-width: 0.8;
+  stroke-dasharray: 2 3;
+}
+.lab-schem-glow {
+  stroke: var(--schem-glow);
+  stroke-width: 5;
+}
+.lab-schem-line {
+  stroke: var(--schem-line);
+  stroke-width: 1.6;
+}
+.lab-schem-hot {
+  fill: var(--schem-hot);
+  stroke: var(--schem-hot);
+  stroke-width: 1.6;
+}
+
+/* ---------- State line under a machine or a catalyst ---------- */
+
+.lab-state {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--fg-soft);
+}
+.lab-state--ok {
+  color: var(--ok);
+}
+
+/* ---------- Catalyst rack: tanks on a shelf rail ----------
+   Phone: one catalyst per row, the tank (96 × 112 px on a short rail) left of its text and state.
+   From 768 px: four slots side by side; the rails of neighbouring slots meet, so they read as one shelf. */
+
+.lab-rack-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4px 16px;
+}
+.lab-slot {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 96px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  grid-template-areas: 'bay text' 'bay foot';
+  gap: 4px 16px;
+  padding: 14px 0;
+}
+.lab-slot + .lab-slot {
+  border-top: 1px solid var(--line);
+}
+.lab-slot-bay {
+  grid-area: bay;
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+}
+.lab-slot-tank {
+  display: block;
+  width: 96px;
+  height: 112px;
+}
+/* The shelf rail under the tank: brushed steel with a thin lit edge in the accent. */
+.lab-slot-bay::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: 0;
+  height: 8px;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 100%, 0 100%);
+  background:
+    linear-gradient(90deg, rgb(var(--hud-rgb) / 0.15), rgb(var(--hud-rgb) / 0.7) 50%, rgb(var(--hud-rgb) / 0.15)) top / 100% 1.5px no-repeat,
+    linear-gradient(180deg, #3b4a5b, #1c2632);
+}
+.lab-slot-light {
+  position: absolute;
+  top: 4px;
+  right: 0;
+}
+.lab-slot-text {
+  grid-area: text;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.lab-slot-foot {
+  grid-area: foot;
+  display: flex;
+  align-items: center;
+}
+
+@media (min-width: 768px) {
+  .lab-rack-in {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 16px 16px 18px;
+  }
+  .lab-slot {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: 'bay' 'text' 'foot';
+    gap: 10px;
+    padding: 0 8px;
+    text-align: center;
+  }
+  .lab-slot + .lab-slot {
+    border-top: 0;
+  }
+  /* One shelf across the rack: each rail reaches the slot's edges, so neighbouring rails meet. */
+  .lab-slot-bay::after {
+    left: -8px;
+    right: -8px;
+    clip-path: none;
+  }
+  .lab-slot:first-child .lab-slot-bay::after {
+    left: 0;
+    clip-path: polygon(4px 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .lab-slot:last-child .lab-slot-bay::after {
+    right: 0;
+    clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 100%, 0 100%);
+  }
+  .lab-slot-light {
+    right: calc(50% - 60px);
+  }
+  .lab-slot-text {
+    justify-content: flex-start;
+  }
+  .lab-slot-foot {
+    justify-content: center;
+  }
+  /* Four slots share 672 px at 768: the label stays on one line. */
+  .lab-slot .lab-state {
+    white-space: nowrap;
+    font-size: 0.95rem;
+  }
+}
+
+/* The buy button: at least 148 px wide beside nothing else; on a phone it takes the whole row. */
+.lab-buy {
+  min-width: 148px;
+}
+@media (max-width: 639px) {
+  .lab-buy {
+    flex: 1;
+  }
+}

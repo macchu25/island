@@ -657,7 +657,8 @@
   display: grid;
   place-items: center;
 }
-.hud-sealed > img {
+.hud-sealed > img,
+.hud-sealed > svg {
   filter: grayscale(1) brightness(0.42);
 }
 .hud-sealed::after {
@@ -714,5 +715,131 @@
   .hud-foot-act {
     flex-basis: auto;
     min-width: 148px;
+  }
+}
+
+/* ---------- Status light: a small indicator lamp (StatusLight) ----------
+   Decorative (the state is written beside it). ok: mint with a soft glow; standby: a dim accent ring; off: an unlit
+   steel ring. No motion. */
+
+.hud-light {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: rgb(var(--well-rgb));
+  box-shadow: inset 0 0 0 1.5px rgb(var(--steel-rgb) / 0.45);
+}
+.hud-light--ok {
+  background: radial-gradient(circle at 40% 35%, rgb(255 255 255 / 0.85), var(--ok) 45%);
+  box-shadow: 0 0 0 1.5px rgb(var(--ok-rgb) / 0.45), 0 0 10px 1px rgb(var(--ok-rgb) / 0.7);
+}
+.hud-light--standby {
+  background: rgb(var(--hud-rgb) / 0.22);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--hud-rgb) / 0.7);
+}
+
+/* ---------- Device bay: a machine on a blueprint screen, its text and a foot row (DeviceBay) ----------
+   The bay is its own size container. From 320 px wide: the screen (112 px square) left of the text, the foot row below
+   both. Narrower: the screen spans the width on top (170 px tall), then the text, then the foot row.
+   The screen is a dark well with a faint blueprint grid in the accent; on: a glow rises from its floor. */
+
+.hud-device {
+  container: hud-device / inline-size;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.hud-device-in {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  grid-template-areas: 'screen body' 'foot foot';
+  gap: 12px 16px;
+  padding: 14px 16px 16px;
+}
+.hud-device-screen {
+  grid-area: screen;
+  position: relative;
+  display: grid;
+  width: 112px;
+  height: 112px;
+  place-items: center;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  background:
+    linear-gradient(rgb(var(--hud-rgb) / 0.07) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgb(var(--hud-rgb) / 0.07) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.3);
+}
+.hud-device[data-power='on'] .hud-device-screen {
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 100%, rgb(var(--hud-rgb) / 0.22), transparent),
+    linear-gradient(rgb(var(--hud-rgb) / 0.09) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgb(var(--hud-rgb) / 0.09) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.5);
+}
+.hud-device[data-power='off'] .hud-device-screen {
+  background:
+    linear-gradient(rgb(var(--steel-rgb) / 0.05) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgb(var(--steel-rgb) / 0.05) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.22);
+}
+.hud-device-pic {
+  display: grid;
+  width: 96px;
+  height: 96px;
+  place-items: center;
+}
+.hud-device-pic > *,
+.hud-device-pic svg {
+  width: 100%;
+  height: 100%;
+}
+.hud-device-light {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.hud-device-body {
+  grid-area: body;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.hud-device-foot {
+  grid-area: foot;
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.hud-panel--muted .hud-device-foot {
+  border-top-color: rgb(var(--steel-rgb) / 0.22);
+}
+@container hud-device (max-width: 319px) {
+  .hud-device-in {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: 'screen' 'body' 'foot';
+  }
+  .hud-device-screen {
+    width: 100%;
+    height: 170px;
+  }
+  .hud-device-pic {
+    width: 160px;
+    height: 160px;
+  }
+  .hud-device-body {
+    justify-content: flex-start;
   }
 }
