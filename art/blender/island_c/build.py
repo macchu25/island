@@ -1848,6 +1848,8 @@ def glow_target(gl):
     for key, p in PLACES.items():
         if math.hypot(a[0] - p['x'], a[1] - p['y']) < p['r']:
             return key
+    if in_any_plot(a):
+        return 'drop'           # its lantern was left out with the same test (target_of)
     return 'base'
 
 
@@ -2013,6 +2015,10 @@ def export_modules(out_dir):
     glows = {'base': [], 'breeding': [], 'metal': []}
     for gl in GLOWS:
         key = glow_target(gl)
+        if key == 'drop':
+            dropped.append('glow %s at %s in plot %s' % (gl['kind'], tuple(round(v, 2) for v in gl['pos']),
+                                                         in_any_plot(gl['anchor'] or gl['pos'][:2])))
+            continue
         x, y, z = gl['pos']
         if key in PLACES:
             x, y = x - PLACES[key]['x'], y - PLACES[key]['y']
@@ -2054,7 +2060,7 @@ def export_modules(out_dir):
     sidecar = dict(glows=glows, scatter=kinds)
     json.dump(sidecar, open(os.path.join(out_dir, 'glows.json'), 'w'), indent=1)
     report.update(files=stats, scatter_kinds={k: dict(count=v['count'], tris=v['tris']) for k, v in kinds.items()},
-                  glows=glows, texture_bytes=sum(tex.values()), textures=tex, texture_sources=T.USED)
+                  glows=glows, texture_bytes=sum(tex.values()), textures=tex, texture_sources={k: os.path.relpath(v, ROOT) for k, v in T.USED.items()})
     json.dump(report, open(os.path.join(OUT, 'modules-report.json'), 'w'), indent=2)
     print('MODULES', json.dumps(stats))
     print('MODULES_EXTENT', {k: v for k, v in report.items() if k.endswith('_extent')})
@@ -2094,6 +2100,8 @@ def glb_stats(path):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
+    if arg('--modules', None) and not ffmpeg_path():      # fail before the build, not after it
+        raise RuntimeError('--modules needs ffmpeg for the WebP textures (--ffmpeg PATH)')
     quick = bool(arg('--quick', False))
     T.set_texture_dir(arg('--textures-dir', None))
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -2120,8 +2128,6 @@ def main():
     modules = arg('--modules', None)
     if modules:
         print('GROUPS', groups)
-        if not ffmpeg_path():
-            raise RuntimeError('--modules needs ffmpeg for the WebP textures (--ffmpeg PATH)')
         export_modules(modules)
         print('BUILD_OK (modules; no corner.glb, no render)')
         return

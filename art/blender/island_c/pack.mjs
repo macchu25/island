@@ -9,7 +9,7 @@
 // Run the Blender export again before packing again: glows.json is gone after a successful pack.
 import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { Logger, NodeIO } from '@gltf-transform/core';
+import { Logger, MathUtils, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
@@ -60,14 +60,40 @@ function measure(doc, file) {
   return { tris, drawCalls };
 }
 
-/** Instance rotations of every instanced node, by node name (order check across compression). */
-function instanceRotations(doc) {
-  const rot = new Map();
+/**
+ * World point of every instance of every instanced node, by node name: instance matrix x the centre of the
+ * mesh bounds. quantize() moves the mesh into a unit box and folds that transform into the instance matrices,
+ * so raw translations change; this point does not. Equal lists before and after = same instances, same order.
+ */
+function instancePoints(doc) {
+  const pts = new Map();
   for (const n of doc.getRoot().listNodes()) {
-    const r = n.getExtension('EXT_mesh_gpu_instancing')?.getAttribute('ROTATION');
-    if (r) rot.set(n.getName(), Array.from({ length: r.getCount() }, (_, i) => r.getElement(i, [])));
+    const batch = n.getExtension('EXT_mesh_gpu_instancing');
+    if (!batch) continue;
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (const prim of n.getMesh().listPrimitives()) {
+      const pos = prim.getAttribute('POSITION');
+      for (let i = 0, el = []; i < pos.getCount(); i++) {
+        pos.getElement(i, el);
+        for (let j = 0; j < 3; j++) {
+          lo[j] = Math.min(lo[j], el[j]);
+          hi[j] = Math.max(hi[j], el[j]);
+        }
+      }
+    }
+    const c = lo.map((v, j) => (v + hi[j]) / 2);
+    const [T, R, S] = ['TRANSLATION', 'ROTATION', 'SCALE'].map((k) => batch.getAttribute(k));
+    const count = (T ?? R ?? S).getCount();
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      const m = MathUtils.compose(T ? T.getElement(i, []) : [0, 0, 0], R ? R.getElement(i, []) : [0, 0, 0, 1],
+        S ? S.getElement(i, []) : [1, 1, 1], new Array(16));
+      list.push([0, 1, 2].map((j) => m[j] * c[0] + m[4 + j] * c[1] + m[8 + j] * c[2] + m[12 + j]));
+    }
+    pts.set(n.getName(), list);
   }
-  return rot;
+  return pts;
 }
 
 /** Scatter, before compression: instance order is the shuffled order Blender wrote (first positions). */
@@ -109,7 +135,7 @@ for (const key of ['base', ...PLACES, 'scatter']) {
   const before = statSync(path).size;
   const raw = measure(doc, file);
   if (key === 'scatter') checkOrder(doc);
-  const rotBefore = instanceRotations(doc);
+  const ptsBefore = instancePoints(doc);
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   dropOrphanInstancing(doc);
   await io.write(path, doc);
@@ -120,16 +146,20 @@ for (const key of ['base', ...PLACES, 'scatter']) {
   if (m.tris !== raw.tris || m.drawCalls !== raw.drawCalls) {
     fail(`${file}: compression changed tris ${raw.tris} -> ${m.tris} or draw calls ${raw.drawCalls} -> ${m.drawCalls}`);
   }
-  // quantisation folds the mesh offset into the instance translations; rotations stay, so they prove the order
-  for (const [name, rots] of instanceRotations(back)) {
-    const was = rotBefore.get(name);
-    if (!was || was.length !== rots.length) fail(`${file}: instanced node ${name} changed`);
-    rots.forEach((q, i) => {
-      // q and -q are the same rotation; meshopt stores quaternions with a lossy filter
-      const dot = Math.abs(q.reduce((sum, v, j) => sum + v * was[i][j], 0));
-      if (dot < 0.999) fail(`${file}: ${name} instance ${i} moved in the order (|q.q'| = ${dot.toFixed(4)})`);
+  // every instance at the same world point and in the same order as Blender wrote it
+  const ptsAfter = instancePoints(back);
+  if (ptsAfter.size !== ptsBefore.size) fail(`${file}: ${ptsBefore.size} instanced nodes became ${ptsAfter.size}`);
+  let worst = 0;
+  for (const [name, list] of ptsAfter) {
+    const was = ptsBefore.get(name);
+    if (!was || was.length !== list.length) fail(`${file}: instanced node ${name} changed`);
+    list.forEach((p, i) => {
+      const d = Math.hypot(p[0] - was[i][0], p[1] - was[i][1], p[2] - was[i][2]);
+      worst = Math.max(worst, d);
+      if (d > 5e-3) fail(`${file}: ${name} instance ${i} moved ${d.toFixed(4)} m (order or placement changed)`);
     });
   }
+  if (ptsAfter.size) console.log(`${file}: instance points unchanged by compression (max ${worst.toExponential(2)} m)`);
   out[key] = { file, ...m, bytes, back };
   report.push({ file, tris: m.tris, drawCalls: m.drawCalls, bytesBefore: before, bytes });
 }

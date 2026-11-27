@@ -21,9 +21,14 @@ interface Manifest {
 }
 interface GltfJson {
   images?: unknown[];
+  accessors: { count: number }[];
   materials?: { name?: string }[];
-  meshes?: { primitives: { attributes: Record<string, number>; material?: number }[] }[];
-  nodes?: { name?: string; mesh?: number; extensions?: Record<string, unknown> }[];
+  meshes?: { primitives: { attributes: Record<string, number>; material?: number; indices?: number }[] }[];
+  nodes?: {
+    name?: string;
+    mesh?: number;
+    extensions?: { EXT_mesh_gpu_instancing?: { attributes: Record<string, number> } };
+  }[];
 }
 
 const manifest = (): Manifest => JSON.parse(readFileSync(join(DIR, 'manifest.json'), 'utf8'));
@@ -50,6 +55,24 @@ describe('island C module manifest', () => {
     for (const f of [...Object.values(m.files), m.scatter]) {
       expect(existsSync(join(DIR, f.file)), f.file).toBe(true);
       expect(statSync(join(DIR, f.file)).size, f.file).toBe(f.bytes);
+    }
+  });
+
+  it('states the triangles and draw calls each file really holds', () => {
+    const { files } = manifest();
+    for (const f of Object.values(files)) {
+      const g = glbJson(f.file);
+      let prims = 0;
+      let tris = 0;
+      for (const mesh of g.meshes ?? []) {
+        for (const pr of mesh.primitives) {
+          prims += 1;
+          const ai = pr.indices ?? pr.attributes.POSITION;
+          tris += (g.accessors[ai as number]?.count ?? NaN) / 3;
+        }
+      }
+      expect(prims, `${f.file} primitives`).toBe(f.drawCalls);
+      expect(tris, `${f.file} triangles`).toBe(f.tris);
     }
   });
 
@@ -105,7 +128,14 @@ describe('island C module manifest', () => {
     const g = glbJson(scatter.file);
     const instanced = (g.nodes ?? []).filter((n) => n.extensions?.EXT_mesh_gpu_instancing);
     expect(scatter.kinds.length).toBeGreaterThan(0);
+    expect(instanced.length).toBe(scatter.kinds.length);
     expect(instanced.map((n) => n.name).sort()).toEqual(scatter.kinds.map((k) => k.name).sort());
-    for (const k of scatter.kinds) expect(k.count, k.name).toBeGreaterThan(1);
+    for (const k of scatter.kinds) {
+      expect(k.count, k.name).toBeGreaterThan(1);
+      const node = instanced.find((n) => n.name === k.name);
+      const t = node?.extensions?.EXT_mesh_gpu_instancing?.attributes.TRANSLATION;
+      expect(t, `${k.name} TRANSLATION`).toBeDefined();
+      expect(g.accessors[t as number]?.count, `${k.name} instances`).toBe(k.count);
+    }
   });
 });

@@ -260,15 +260,15 @@
     "slate-roof_mr.webp": 12624
   },
   "texture_sources": {
-    "grass": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/grass.png",
-    "cobblestone": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/cobblestone.png",
-    "stone-slabs": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/stone-slabs.png",
-    "rock": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/rock.png",
-    "sandstone": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/sandstone.png",
-    "brass": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/brass.png",
-    "brick": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/brick.png",
-    "timber": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/timber.png",
-    "plaster": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/plaster.png",
-    "slate-roof": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/slate-roof.png"
+    "grass": "art/blender/island_c/standin/grass.png",
+    "cobblestone": "art/blender/island_c/standin/cobblestone.png",
+    "stone-slabs": "art/blender/island_c/standin/stone-slabs.png",
+    "rock": "art/blender/island_c/standin/rock.png",
+    "sandstone": "art/blender/island_c/standin/sandstone.png",
+    "brass": "art/blender/island_c/standin/brass.png",
+    "brick": "art/blender/island_c/standin/brick.png",
+    "timber": "art/blender/island_c/standin/timber.png",
+    "plaster": "art/blender/island_c/standin/plaster.png",
+    "slate-roof": "art/blender/island_c/standin/slate-roof.png"
   }
 }
