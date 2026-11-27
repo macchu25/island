@@ -8,6 +8,7 @@ export { HexFrame } from './HexFrame';
 export { PriceTag } from './PriceTag';
 export { ProgressRing } from './ProgressRing';
 export { ROOM_ACCENTS, RoomShell, type AccentPalette, type RoomAccent, type RoomShellProps, type RoomTab } from './RoomShell';
+export { useRoomOpen } from './roomPresence';
 export { Silhouette } from './Silhouette';
 export { SpecimenTank, type SpecimenTankProps } from './SpecimenTank';
 export { StatusLine, type StatusNote } from './StatusLine';

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -10,8 +10,15 @@ import { fileURLToPath } from 'node:url';
 export const OUT = fileURLToPath(new URL('../../test-results/rooms/', import.meta.url));
 
 export const SHOTS = { tag: '@shots' } as const;
-/** Per-test budget of a screenshot test: each takes about 8 shots at one viewport size. */
+/** Per-test budget of a screenshot test: each takes about 8 shots at one viewport size. Assertion tests keep the default. */
 export const SHOT_TIMEOUT = 120_000;
+
+/** Give the @shots tests of this spec file the screenshot budget (call once at the top of the file). */
+export function shotTimeouts() {
+  test.beforeEach(({}, info) => {
+    if (info.tags.includes(SHOTS.tag)) info.setTimeout(SHOT_TIMEOUT);
+  });
+}
 
 export interface Size {
   name: string;
@@ -34,15 +41,10 @@ const ROOMS = {
   workshop: { dialog: 'Xưởng chế tạo', opener: 'Xưởng' },
 } as const;
 
-/* The 3D island keeps drawing behind an open room. Headless Chromium draws WebGL in software (SwiftShader), so at
-   1920x1080 on a loaded machine one frame can take seconds, and a screenshot waits for a frame (8 to 34 s per shot were
-   measured). Rooms cover the whole screen with an opaque layer, so the room specs shrink the island's canvas to 1 px:
-   no pixel of a room changes, and each frame is nearly free. */
-const SMALL_ISLAND_CSS = `[data-testid="island"] { width: 1px !important; height: 1px !important; }`;
-
 /**
- * Register a fresh player through the API (the page shares the session cookie), then open the island at this size,
- * with the island's canvas shrunk (see above). Motion is reduced unless a test turns it back on.
+ * Register a fresh player through the API (the page shares the session cookie), then open the island at this size.
+ * The island stops drawing while a room is open (PauseBehindRooms), so room shots do not wait on WebGL frames.
+ * Motion is reduced unless a test turns it back on.
  */
 export async function newPlayer(page: Page, size: Size, prefix: string) {
   mkdirSync(OUT, { recursive: true });
@@ -55,7 +57,6 @@ export async function newPlayer(page: Page, size: Size, prefix: string) {
   await page.setViewportSize({ width: size.width, height: size.height });
   await page.goto('/');
   await expect(page.getByRole('banner').getByLabel('Số Xu')).toHaveText('200 Xu');
-  await page.addStyleTag({ content: SMALL_ISLAND_CSS });
 }
 
 export const roomDialog = (page: Page, room: Room) => page.getByRole('dialog', { name: ROOMS[room].dialog });
@@ -200,6 +201,38 @@ export async function expectFocusRing(el: Locator, label: string) {
   });
   expect(ring.style, `${label}: outline style`).not.toBe('none');
   expect(ring.width, `${label}: outline width`).toBeGreaterThanOrEqual(2);
+}
+
+/**
+ * A disabled button looks exactly as the kit draws it, in this room: the label colour is the kit's --fg-soft as this
+ * room resolves it, the plate is the kit's hatch (compared with a kit button made in the same room), and nothing on the
+ * way up to the page dims it (effective opacity 1). Run with reduced motion, so the room's slide-in is not mid-fade.
+ */
+export async function expectKitDisabled(dialog: Locator, button: Locator, label: string) {
+  await expect(button, label).toBeDisabled();
+  const got = await button.evaluate((b) => {
+    const frame = b.closest('.room-frame')!;
+    const probe = document.createElement('button');
+    probe.className = 'hud-btn hud-btn--primary';
+    probe.disabled = true;
+    probe.textContent = 'x';
+    frame.appendChild(probe);
+    const kit = { color: getComputedStyle(probe).color, plate: getComputedStyle(probe, '::before').backgroundImage };
+    const soft = document.createElement('span');
+    soft.style.color = 'var(--fg-soft)';
+    frame.appendChild(soft);
+    const fgSoft = getComputedStyle(soft).color;
+    probe.remove();
+    soft.remove();
+    let opacity = 1;
+    for (let el: Element | null = b; el; el = el.parentElement) opacity *= Number(getComputedStyle(el).opacity);
+    const s = getComputedStyle(b);
+    return { color: s.color, plate: getComputedStyle(b, '::before').backgroundImage, opacity, kit, fgSoft };
+  });
+  expect(got.color, `${label}: label colour`).toBe(got.fgSoft);
+  expect(got.color, `${label}: label colour of a kit button`).toBe(got.kit.color);
+  expect(got.plate, `${label}: hatch plate`).toBe(got.kit.plate);
+  expect(got.opacity, `${label}: effective opacity`).toBe(1);
 }
 
 /** Focus a control from the keyboard (so :focus-visible applies): focus it, step back and forward again. */

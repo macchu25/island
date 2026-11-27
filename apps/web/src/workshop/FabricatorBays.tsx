@@ -10,7 +10,7 @@ import { useJobs } from './useJobs';
  * pad below, and the job's copy on dark glass beside it:
  * - idle: the chamber is powered down (steel, empty pad); no text;
  * - running: the product on the pad under the amber emitter, a static time mark and "Đang làm X, còn N phút";
- * - done: the pad turns lime, "X đã xong" and "Nhận".
+ * - done: the pad turns mint (done), "X đã xong" and "Nhận".
  * After a collect, "Nhận về: …" shows under the bays until it is hidden.
  */
 export function FabricatorBays() {
@@ -60,7 +60,7 @@ export function FabricatorBays() {
       {result && (
         <div data-testid="job-result" className="hud-note hud-note--ok ws-result">
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" className="shrink-0">
-            <path d="M3 9.5l4 4 8-9" fill="none" strokeWidth="2.4" strokeLinecap="square" style={{ stroke: 'var(--xu)' }} />
+            <path d="M3 9.5l4 4 8-9" fill="none" strokeWidth="2.4" strokeLinecap="square" style={{ stroke: 'var(--ok)' }} />
           </svg>
           <p className="min-w-0 flex-1 break-words font-semibold text-fg">{result}</p>
           <button type="button" aria-label="Ẩn kết quả" onClick={hideResult} className="hud-step ws-result-hide">

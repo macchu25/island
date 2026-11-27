@@ -1,5 +1,6 @@
 /* Room design system, style 4 "Khoa học viễn tưởng" (spec §3b): dark glass, cut corners, thin glowing edges, corner
-   brackets, a neon accent for actions and progress (cyan in the market), lime for Xu and buying, mint for "enough",
+   brackets, a neon accent for actions and progress (cyan in the market), lime for Xu, prices, rewards and the buy action,
+   mint for enough / ready / done / success,
    magenta only for errors. CSS variables, with Tailwind aliases (bg-abyss, text-fg, text-hud, font-display, ...).
    Colours with an alpha are written from a channel token: rgb(var(--hud-rgb) / 0.3), never as a literal triplet.
    Paint rule (R4): no element carries both a transform and a filter, and no filter sits on anything that holds text.
@@ -36,7 +37,8 @@
   --xu-deep: #6fa012;
   --xu-light: #e4ff9a;
   --xu-core: #f4ffd0;
-  /* Enough of something (a stock count that covers what a recipe or an order needs): mint, so it never reads as Xu.
+  /* Enough, ready, done, success (a stock count that covers a need, an order that can be filled, a finished job, a
+     result notice): mint, so it never reads as Xu.
      11.0:1 on the notice well, 9.1:1 on hull. */
   --ok: rgb(var(--ok-rgb));
   --alert: rgb(var(--alert-rgb));
@@ -502,7 +504,7 @@
   box-shadow: inset 0 0 0 1px rgb(var(--note-rgb) / 0.55), 0 0 18px -6px rgb(var(--note-rgb) / 0.6);
 }
 .hud-note--ok {
-  --note-rgb: var(--xu-rgb);
+  --note-rgb: var(--ok-rgb);
 }
 .hud-note--err {
   --note-rgb: var(--alert-rgb);

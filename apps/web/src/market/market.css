@@ -151,7 +151,7 @@
   }
 }
 
-/* Buyer status light: lime when the order can be filled now. */
+/* Buyer status light: mint (ready) when the order can be filled now. */
 .market-dot {
   width: 8px;
   height: 8px;
@@ -160,8 +160,8 @@
   background: var(--fg-dim);
 }
 .market-dot--ready {
-  background: var(--xu);
-  box-shadow: 0 0 8px var(--xu);
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
 }
 
 /* Powered-down bay: a closed shutter of dark slats and the standby plate. */

@@ -7,6 +7,7 @@ import type { NdcRect } from './camera';
 import { IslandControls } from './IslandControls';
 import { IslandMonsters } from './IslandMonsters';
 import { LAYOUT } from './layout';
+import { PauseBehindRooms } from './PauseBehindRooms';
 import { Terrain } from './Terrain';
 
 /** Horizon colour: the bottom of the sky gradient and the fog colour, so the sea fades into the sky. */
@@ -68,6 +69,7 @@ export function IslandScene({ running = false, hudRects }: { running?: boolean; 
       <Buildings running={running} />
       <IslandMonsters />
       <IslandControls onStartDistance={setStartDistance} avoid={hudRects} />
+      <PauseBehindRooms />
       {e2eProbeEnabled() && <E2EProbe />}
     </>
   );

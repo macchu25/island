@@ -19,9 +19,9 @@ export default defineConfig({
   retries: 0,
   forbidOnly: !!process.env.CI,
   // Screenshot tests (tag @shots) only make pictures for people to look at, and a slow machine can time them out, so
-  // the gate leaves them out: `pnpm e2e` runs everything else, `pnpm e2e:shots` (E2E_SHOTS=1) runs only them.
-  grep: process.env.E2E_SHOTS ? /@shots/ : undefined,
-  grepInvert: process.env.E2E_SHOTS ? undefined : /@shots/,
+  // the gate leaves them out: `pnpm e2e` runs everything else, `pnpm e2e:shots` (E2E_SHOTS=1; any other value, 0 included, means no) runs only them.
+  grep: process.env.E2E_SHOTS === '1' ? /@shots/ : undefined,
+  grepInvert: process.env.E2E_SHOTS === '1' ? undefined : /@shots/,
   timeout: 60_000,
   reporter: [['list']],
   outputDir: '../test-results',

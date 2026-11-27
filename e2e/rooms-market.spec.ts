@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
-  DESKTOP, PHONE, SHORT, SHOTS, SHOT_TIMEOUT, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets,
-  keyboardFocus, mockMarket, motionSettled, newPlayer, reopenRoom, shoot, shootEl, shootTall, stallsA, stallsB,
+  DESKTOP, PHONE, SHORT, SHOTS, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets,
+  expectKitDisabled, keyboardFocus, shotTimeouts, mockMarket, motionSettled, newPlayer, reopenRoom, shoot, shootEl, shootTall, stallsA, stallsB,
   type MarketMock, type Size,
 } from './helpers/rooms';
 
@@ -13,7 +13,7 @@ import {
  * Assertion tests guard what a picture cannot show. The @shots tests write test-results/rooms/market-*.png for people
  * to look at (`pnpm e2e:shots`): per viewport size one test for fresh + set A and one for set B, so each stays small.
  */
-test.describe.configure({ timeout: SHOT_TIMEOUT });
+shotTimeouts();
 
 type State = 'fresh' | 'A' | 'B';
 type Tab = 'sell' | 'orders';
@@ -128,6 +128,8 @@ test('Chợ: keyboard focus draws a visible ring on a tab, "Đóng", "Giao" and 
     await keyboardFocus(page, el);
     await expectFocusRing(el, label);
   }
+  // Set B: Quán phở's order is one the player cannot fill, so its "Giao" is disabled.
+  await expectKitDisabled(market, market.getByRole('group', { name: 'Phố ẩm thực' }).getByRole('button', { name: 'Giao' }), 'disabled Giao');
   market = await showTab(market, 'B', 'sell');
   const step = market.getByLabel('Tăng h2');
   await keyboardFocus(page, step);

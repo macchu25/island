@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
-  DESKTOP, PHONE, SHORT, SHOTS, SHOT_TIMEOUT, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets, jobsFull,
-  jobsOne, keyboardFocus, mockWorkshop, motionSettled, newPlayer, reopenRoom, shoot, shootEl, shootTall,
+  DESKTOP, PHONE, SHORT, SHOTS, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets, jobsFull,
+  jobsOne, expectKitDisabled, keyboardFocus, shotTimeouts, mockWorkshop, motionSettled, newPlayer, reopenRoom, shoot, shootEl, shootTall,
   type Size, type WorkshopMock,
 } from './helpers/rooms';
 
@@ -13,7 +13,7 @@ import {
  * Assertion tests guard what a picture cannot show. The @shots tests write test-results/rooms/workshop-*.png for people
  * to look at, one viewport size per test (`pnpm e2e:shots`).
  */
-test.describe.configure({ timeout: SHOT_TIMEOUT });
+shotTimeouts();
 
 type State = 'fresh' | 'one' | 'full';
 const STATES: State[] = ['fresh', 'one', 'full'];
@@ -75,6 +75,8 @@ test('Xưởng chế tạo: keyboard focus draws a visible ring on "Chế tạo"
     await keyboardFocus(page, el);
     await expectFocusRing(el, label);
   }
+  // "Cuộn dây điện" is short of an ingredient in this state, so its "Chế tạo" is disabled.
+  await expectKitDisabled(shop, shop.getByRole('group', { name: 'Cuộn dây điện' }).getByRole('button', { name: 'Chế tạo' }), 'disabled Chế tạo');
 });
 
 /* ---------- Screenshots (@shots, `pnpm e2e:shots`) ---------- */

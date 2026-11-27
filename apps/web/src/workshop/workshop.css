@@ -1,6 +1,6 @@
 /* Xưởng chế tạo room, style 4: fabricator bays (the job slots) and the recipe bank. Colours and the shared parts (panel,
    button, price tag, hex frame, count chip, silhouette, card footer, notices) come from ui/tokens.css; the room's accent
-   is amber (ROOM_ACCENTS.workshop); lime stays the colour of Xu. Text always sits on dark glass, never on the scene.
+   is amber (ROOM_ACCENTS.workshop); lime stays the colour of Xu, mint means done. Text always sits on dark glass, never on the scene.
    Paint rule (R4): no filter here; the only transform is the finished product's bob, which carries no filter. */
 
 /* ---------- Fabricator bays ---------- */
@@ -72,7 +72,7 @@
   }
 }
 .ws-chamber[data-state='done'] {
-  --pad-rgb: var(--xu-rgb);
+  --pad-rgb: var(--ok-rgb);
 }
 .ws-chamber[data-state='idle'] {
   --pad-rgb: var(--steel-rgb);

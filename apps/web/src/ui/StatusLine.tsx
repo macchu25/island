@@ -7,7 +7,7 @@ export interface StatusNote {
 
 /**
  * The result of the player's last action (a sale, a delivery), pinned at the top of the room's scrolling body so it
- * stays in view after a tap low in the list. Lime edge and a coin when it worked, magenta edge and "!" when it did not.
+ * stays in view after a tap low in the list. Mint edge (success) and a coin (Xu) when it worked, magenta edge and "!" when it did not.
  * The status role holds only the sentence (e2e reads it word for word).
  */
 export function StatusLine({ note }: { note: StatusNote | null }) {

@@ -57,8 +57,9 @@ it('the workshop has its own accent, distinct from the market', () => {
 /* ---------- Colours read from tokens.css, resolved for a room's palette ---------- */
 
 const CSS = read('ui/tokens.css');
+/** The body of the rule for `selector` (a selector list may be written with any spacing or line breaks). */
 const ruleBody = (selector: string) => {
-  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const esc = selector.split(',').map((part) => part.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*,\\s*');
   const body = CSS.match(new RegExp(`(^|\\n)${esc}\\s*\\{([^}]*)\\}`))?.[2];
   if (body === undefined) throw new Error(`no rule ${selector} in tokens.css`);
   return body;
@@ -69,7 +70,7 @@ function roomTokens(p: (typeof ROOM_ACCENTS)[keyof typeof ROOM_ACCENTS]): Record
   return {
     ...decls(ruleBody(':root')),
     '--hud-rgb': p.rgb, '--hud-bright-rgb': p.bright, '--hud-pale-rgb': p.pale, '--hud-ink': p.ink, '--title': p.title,
-    ...decls(ruleBody(':root,\n.room-frame')),
+    ...decls(ruleBody(':root, .room-frame')),
   };
 }
 const resolve = (v: string, t: Record<string, string>): string => {
@@ -130,4 +131,52 @@ it('"enough" has its own colour: 4.5:1 on the well and on hull, and at least 30�
   expect(ratio(ok, HULL)).toBeGreaterThanOrEqual(4.5);
   expect(hueGap(ok, t['--xu-rgb']!)).toBeGreaterThanOrEqual(30);
   for (const p of Object.values(ROOM_ACCENTS)) expect(hueGap(ok, p.rgb)).toBeGreaterThanOrEqual(30);
+});
+
+/*
+ * The price inside a disabled buy button: the lime number on its own dark chip, which lies on the hatch. Nothing in the
+ * disabled styles dims it, so it must hold 4.5:1 on the chip over both stripes.
+ */
+it.each(Object.entries(ROOM_ACCENTS))('%s: the lime price chip inside a disabled buy button holds 4.5:1 on both stripes', (_room, p) => {
+  const t = roomTokens(p);
+  const plate = resolve(decls(ruleBody('.hud-btn:disabled::before')).background!, t);
+  const base = parse(plate.match(/,\s*(rgb\([^()]*\)|#[0-9a-f]{6})\s*$/i)![1]!);
+  const stripes = [...plate.slice(0, plate.lastIndexOf(',')).matchAll(/rgb\([^()]*\)/g)].map((m) => parse(m[0]));
+  const text = parse(resolve(decls(ruleBody('.hud-tag')).color!, t));
+  expect(decls(ruleBody('.hud-tag--chip')).color, 'the chip keeps the price tag colour').toBeUndefined();
+  expect(text.slice(0, 3).join(' ')).toBe(decls(ruleBody(':root'))['--xu-rgb']);
+  const chip = parse(resolve(decls(ruleBody('.hud-tag--chip')).background!, t));
+  for (const s of stripes) {
+    const under = parse(`rgb(${over(s, base)})`);
+    expect(ratio(text.slice(0, 3).join(' '), over(chip, under))).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+/* Colour meaning: lime is Xu (prices, rewards, the buy action); mint is enough / ready / done / success. */
+it('status marks use mint, Xu marks keep lime', () => {
+  const market = read('market/market.css');
+  const workshop = read('workshop/workshop.css');
+  const ready = market.match(/\.market-dot--ready\s*\{([^}]*)\}/)![1]!;
+  expect(ready).toContain('var(--ok)');
+  expect(ready).not.toContain('--xu');
+  expect(workshop.match(/\.ws-chamber\[data-state='done'\]\s*\{([^}]*)\}/)![1]).toContain('--pad-rgb: var(--ok-rgb)');
+  expect(decls(ruleBody('.hud-note--ok'))['--note-rgb']).toBe('var(--ok-rgb)');
+  expect(read('workshop/FabricatorBays.tsx')).toMatch(/d="M3 9\.5l4 4 8-9"[^>]*stroke: 'var\(--ok\)'/);
+  // Lime stays: price tag, buy button, coin, reward text.
+  expect(decls(ruleBody('.hud-tag')).color).toBe('var(--xu)');
+  expect(decls(ruleBody('.hud-btn--buy'))['--btn-face']).toBe('var(--xu)');
+  expect(read('ui/Coin.tsx')).toContain('text-xu');
+  expect(read('market/StallCard.tsx')).toMatch(/text-xu hud-xu-glow">\s*<CoinIcon/);
+});
+
+it('mint text ("(bạn có N)" on an order card) holds 4.5:1 on the accent panel fill, even over a white pixel', () => {
+  const t = roomTokens(ROOM_ACCENTS.market);
+  const ok = decls(ruleBody(':root'))['--ok-rgb']!;
+  const fill = resolve(decls(ruleBody('.hud-panel--accent'))['--fill']!, t);
+  const layers = [...fill.matchAll(/rgb\([^()]*\)/g)].map((m) => parse(m[0]));
+  expect(layers.length).toBeGreaterThanOrEqual(2);
+  for (const l of layers) {
+    expect(ratio(ok, over(l, [255, 255, 255, 1]))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(ok, over(l, [0, 0, 0, 1]))).toBeGreaterThanOrEqual(4.5);
+  }
 });

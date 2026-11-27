@@ -164,7 +164,18 @@ test('a running session shows on the breeding building; the camera cannot leave 
   expect(errors, 'uncaught page errors').toEqual([]);
 });
 
-test('the workshop building opens the workshop panel', async ({ page }) => {
+/** Frames the island draws over `ticks` animation frames of the page. */
+async function framesOver(page: Page, ticks: number) {
+  const before = await islandProbe(page, (pr: Probe) => pr.frames());
+  await page.evaluate((n) => new Promise<void>((done) => {
+    let left = n;
+    const step = () => (--left <= 0 ? done() : requestAnimationFrame(step));
+    requestAnimationFrame(step);
+  }), ticks);
+  return (await islandProbe(page, (pr: Probe) => pr.frames())) - before;
+}
+
+test('the workshop building opens the workshop panel; the island draws no frames behind the open room', async ({ page }) => {
   test.setTimeout(120_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -172,11 +183,23 @@ test('the workshop building opens the workshop panel', async ({ page }) => {
   await openIsland(page, 6); // the starter kit: 6 species
   await centreOn(page, 'building-workshop');
   await page.screenshot({ path: `${OUT}island-workshop.png` });
+  expect(await framesOver(page, 10), 'the island draws while no room is open').toBeGreaterThan(0);
+  const camera = await islandProbe(page, (pr: Probe) => pr.camera());
   const pt = await pointAt(page, 'building-workshop', 1.5);
   await page.mouse.click(pt.x, pt.y);
   const dialog = page.getByRole('dialog', { name: 'Xưởng chế tạo' });
   await expect(dialog).toBeVisible();
+  // The pause lands within a frame of the room opening (a store update reaches the island's own React root).
+  await framesOver(page, 2);
+  expect(await framesOver(page, 30), 'frames drawn behind the open room').toBe(0);
   await dialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(dialog).toHaveCount(0);
+  expect(await framesOver(page, 10), 'the island draws again after the room closes').toBeGreaterThan(0);
+  // The view is where it was (the last of the drag's damping may still move it by a few hundredths).
+  const after = await islandProbe(page, (pr: Probe) => pr.camera());
+  expect(after.distance, 'camera distance after the room').toBeCloseTo(camera.distance, 1);
+  expect(after.target.x, 'camera target x after the room').toBeCloseTo(camera.target.x, 1);
+  expect(after.target.z, 'camera target z after the room').toBeCloseTo(camera.target.z, 1);
+  await page.screenshot({ path: `${OUT}island-workshop-after-room.png` });
   expect(errors, 'uncaught page errors').toEqual([]);
 });

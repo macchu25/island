@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { ErrorStrip } from './ErrorStrip';
+import { enterRoom } from './roomPresence';
 
 /**
  * A room's accent. The three channels are "R G B" (CSS adds the alpha): the main accent (edges, primary buttons, rings),
@@ -68,6 +69,9 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+
+  // The room covers the whole screen: what is behind it (the island) may stop drawing while it is open.
+  useEffect(() => enterRoom(), []);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current(); };

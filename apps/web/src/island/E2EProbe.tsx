@@ -18,6 +18,8 @@ export interface IslandProbe {
   /** CSS pixels, relative to the canvas, of a node's world position raised by `lift` units. Null if absent. */
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
   camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
+  /** How many frames the renderer has drawn since the page opened (three's gl.info.render.frame). */
+  frames(): number;
   limits: { island: typeof LAYOUT.island; targetFraction: number; maxDistance: number; monsterScale: number };
 }
 
@@ -40,6 +42,7 @@ export function E2EProbe() {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
   const controls = useThree((s) => s.controls) as unknown as OrbitLike | null;
+  const gl = useThree((s) => s.gl);
   useEffect(() => {
     const islandMonsters = (): Object3D[] => scene.getObjectByName('island-monsters')?.children ?? [];
     const v = new Vector3();
@@ -60,12 +63,13 @@ export function E2EProbe() {
         const t = controls?.target ?? new Vector3();
         return { target: { x: t.x, z: t.z }, distance: camera.position.distanceTo(t), maxDistance: controls?.maxDistance ?? NaN };
       },
+      frames: () => gl.info.render.frame,
       limits: { island: LAYOUT.island, targetFraction: CAMERA_LIMITS.targetFraction, maxDistance: CAMERA_LIMITS.maxDistance, monsterScale: MONSTER_ISLAND_SCALE },
     };
     return () => {
       delete window.__island;
     };
-  }, [scene, camera, size, controls]);
+  }, [scene, camera, size, controls, gl]);
   return null;
 }
 
