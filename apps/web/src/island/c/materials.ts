@@ -29,6 +29,8 @@ interface Entry {
   noColor: MeshStandardMaterial | null;
   fallback: Color;
   fallbackSet: boolean;
+  fbRoughness: number;
+  fbMetalness: number;
 }
 
 /**
@@ -47,7 +49,7 @@ export class MaterialLibrary {
   private entry(slot: Slot): Entry {
     let e = this.entries.get(slot);
     if (!e) {
-      e = { withColor: this.make(true, DEFAULT_FALLBACK), noColor: null, fallback: new Color(DEFAULT_FALLBACK), fallbackSet: false };
+      e = { withColor: this.make(true, DEFAULT_FALLBACK), noColor: null, fallback: new Color(DEFAULT_FALLBACK), fallbackSet: false, fbRoughness: 0.9, fbMetalness: 0 };
       this.entries.set(slot, e);
     }
     return e;
@@ -96,6 +98,9 @@ export class MaterialLibrary {
         if (!e.fallbackSet) {
           const c = (orig as MeshStandardMaterial).color;
           if (c) e.fallback.copy(c);
+          const o = orig as MeshStandardMaterial;
+          if (typeof o.roughness === 'number') e.fbRoughness = o.roughness;
+          if (typeof o.metalness === 'number') e.fbMetalness = o.metalness;
           e.fallbackSet = true;
           this.refreshColor(e);
         }
@@ -111,6 +116,13 @@ export class MaterialLibrary {
       if (!m) continue;
       if (m.map) m.color.set(0xffffff);
       else m.color.copy(e.fallback);
+      if (m.roughnessMap) {
+        m.roughness = 1;
+        m.metalness = 1;
+      } else {
+        m.roughness = e.fbRoughness;
+        m.metalness = e.fbMetalness;
+      }
     }
   }
 
@@ -154,8 +166,6 @@ export class MaterialLibrary {
         m.normalMap = normalMap;
         m.roughnessMap = mr;
         m.metalnessMap = mr;
-        m.roughness = mr ? 1 : 0.9;
-        m.metalness = mr ? 1 : 0;
         m.needsUpdate = true;
       }
       this.refreshColor(e);

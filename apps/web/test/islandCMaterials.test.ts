@@ -100,6 +100,31 @@ describe('island C material library', () => {
     expect(m.color.getHex()).toBe(new Color(0x123456).getHex());
     expect(load.mock.calls.filter(([u]) => u.endsWith('/rock.webp'))).toHaveLength(1);
   });
+  it('keeps original roughness/metalness when mr fails, factors 1 when it loads', async () => {
+    const mk = () => {
+      const root = new Group();
+      const m = meshNamed('slot:brass', 0xaa8833, true);
+      Object.assign(m.material as MeshStandardMaterial, { metalness: 1, roughness: 0.32 });
+      root.add(m);
+      return root;
+    };
+    const bad = new MaterialLibrary(async (u) => {
+      if (u.endsWith('brass_mr.webp')) throw new Error('404');
+      return new Texture();
+    });
+    bad.apply(mk());
+    expect(bad.material('brass').metalness).toBe(1);
+    await bad.setTier('high');
+    expect(bad.material('brass').roughnessMap).toBeNull();
+    expect(bad.material('brass').metalness).toBe(1);
+    expect(bad.material('brass').roughness).toBe(0.32);
+    const ok = new MaterialLibrary(async () => new Texture());
+    ok.apply(mk());
+    await ok.setTier('high');
+    expect(ok.material('brass').roughnessMap).toBeInstanceOf(Texture);
+    expect(ok.material('brass').metalness).toBe(1);
+    expect(ok.material('brass').roughness).toBe(1);
+  });
   it('covers every slot', () => {
     expect(SLOTS).toHaveLength(10);
   });
