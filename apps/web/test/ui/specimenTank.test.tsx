@@ -20,7 +20,7 @@ it.each(['h2', 'o2', 'nacl', 'solar', 'c6h12o6', 'x'])('bubbles of %s stay insid
   for (const size of ['md', 'sm'] as const) {
     const bs = bubblesFor(seed, size);
     expect(bs.length).toBeGreaterThanOrEqual(9);
-    expect(bs.length).toBeLessThanOrEqual(11);
+    expect(bs.length).toBeLessThanOrEqual(10);
     const [smin, smax] = BUBBLE_LIMITS.size[size];
     for (const b of bs) {
       expect(b.size).toBeGreaterThanOrEqual(smin);
@@ -52,7 +52,8 @@ it('renders the seeded bubbles, the item and the plate; at most 12 animated part
   );
   const bubbles = container.querySelectorAll('.hud-tank-bubble');
   expect(bubbles).toHaveLength(bubblesFor('h2').length);
-  expect(container.querySelectorAll('.hud-tank-bubble, .hud-tank-float').length).toBeLessThanOrEqual(12);
+  // With the sway sprite (one more), at most 12.
+  expect(container.querySelectorAll('.hud-tank-bubble, .hud-tank-float').length).toBeLessThanOrEqual(11);
   expect((bubbles[0] as HTMLElement).style.getPropertyValue('--b-dur')).toBe(`${bubblesFor('h2')[0]!.duration}s`);
   expect((container.firstChild as HTMLElement).style.getPropertyValue('--tank-tint')).toBe('#88ccff');
   expect(container.querySelector('.hud-tank-item img')).not.toBeNull();

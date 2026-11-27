@@ -40,7 +40,7 @@ export interface SpecimenTankProps {
 /**
  * A glass specimen tank from a science-fiction lab: a metal cap, dark glass round a liquid tinted by the item's colour
  * with a lit surface line, a vertical glass highlight, a base plate with an emitter glow in the room accent, and the item
- * floating in the middle while 9 to 11 bubbles rise from the base (about half in a stream from the emitter) and fade
+ * floating in the middle while 9 or 10 bubbles rise from the base (about half in a stream from the emitter) and fade
  * at the surface.
  * Motion is CSS only (transform and opacity), seeded by `seed`. Under reduced motion the bubbles stand still at fixed
  * heights and the item does not float. Decorative: the tank is hidden from assistive tech except its plate.

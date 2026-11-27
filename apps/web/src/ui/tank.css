@@ -1,7 +1,7 @@
 /* ---------- Specimen tank (SpecimenTank): a glass capsule from a science-fiction lab ----------
    Layers, back to front: the metal cap, the glass (liquid with its bubbles, the floating item, the glass highlight), the
    base plate with the emitter glow, and the plate text (an opaque chip). The tank fills its box.
-   Motion: transform and opacity only, at most 12 animated elements per tank (11 bubbles and the float). Every animation is
+   Motion: transform and opacity only, at most 12 animated elements per tank (10 bubbles, the float and the sway sprite). Every animation is
    paused until the tank is near the viewport (SpecimenTank sets data-run). R4: nothing here has a filter. */
 
 .hud-tank {

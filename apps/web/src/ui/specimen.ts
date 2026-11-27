@@ -50,8 +50,8 @@ export interface Float {
 }
 
 export const BUBBLE_LIMITS = {
-  /** With the float, at most 12 animated elements per tank. */
-  count: [9, 11],
+  /** With the float and the sway sprite, at most 12 animated elements per tank. */
+  count: [9, 10],
   size: { md: [3, 9], sm: [2, 5] },
   duration: [2.5, 6],
   drift: 6,
@@ -61,7 +61,7 @@ const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 const between = (r: () => number, lo: number, hi: number) => lo + r() * (hi - lo);
 
 /**
- * 9 to 11 bubbles for an item: sizes 3 to 9 px (2 to 5 px in a small tank), 2.5 to 6 s per rise. About half rise in a
+ * 9 or 10 bubbles for an item: sizes 3 to 9 px (2 to 5 px in a small tank), 2.5 to 6 s per rise. About half rise in a
  * loose stream from the base emitter, a little off the middle (the side and offset come from the seed), spaced evenly in
  * time so they read as a chain; the rest are scattered across the width.
  */
