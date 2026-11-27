@@ -1,0 +1,290 @@
+import { loadCatalog } from '@chemimon/content';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { useThree } from '@react-three/fiber';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, type ReactNode } from 'react';
+import {
+  AgXToneMapping,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Group,
+  InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  Texture,
+  TextureLoader,
+  type DirectionalLight,
+  type Object3D,
+  type WebGLRenderer,
+} from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
+// MapControls and the PMREM studio need real DOM events and a real GL context; the scene contract does not.
+vi.mock('../src/island/IslandControls', () => ({ IslandControls: () => null }));
+vi.mock('../src/three/LocalEnvironment', () => ({ LocalEnvironment: () => null }));
+
+const gltfUrls: string[] = [];
+const failing = new Set<string>();
+const scenes = new Map<string, Group>();
+let makers: Record<string, () => Group> = {};
+vi.mock('@react-three/drei', async (orig) => ({
+  ...(await orig<typeof import('@react-three/drei')>()),
+  // Same object per URL, like the real loader cache.
+  useGLTF: (url: string) => {
+    gltfUrls.push(url);
+    if (failing.has(url)) throw new Error(`404 ${url}`);
+    let s = scenes.get(url);
+    if (!s) {
+      s = makers[url.split('/').pop()!.replace('.glb', '')]?.() ?? new Group();
+      scenes.set(url, s);
+    }
+    return { scene: s };
+  },
+}));
+
+import { IslandView } from '../src/island/IslandView';
+import { IslandCWorld } from '../src/island/c/IslandCScene';
+import { Glow, type GlowPoint } from '../src/island/c/Glow';
+import { parseIslandCManifest, type IslandCManifest } from '../src/island/c/manifest';
+import { LAYOUT } from '../src/island/layout';
+
+const MANIFEST_TEXT = readFileSync(join(__dirname, '../public/assets/island-c/manifest.json'), 'utf8');
+const MANIFEST = parseIslandCManifest(JSON.parse(MANIFEST_TEXT))!;
+const catalog = loadCatalog();
+
+function tri(height = 1, color = true): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, height, 0], 3));
+  g.setAttribute('uv', new Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+  if (color) g.setAttribute('color', new Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+  return g;
+}
+function mesh(name: string, material: string, height = 1): Mesh {
+  const m = new Mesh(tri(height), new MeshStandardMaterial({ name: material }));
+  m.name = name;
+  return m;
+}
+function group(...children: Object3D[]): Group {
+  const g = new Group();
+  g.add(...children);
+  return g;
+}
+const defaultMakers = (scatterCount = 500): Record<string, () => Group> => ({
+  base: () => group(mesh('base-land', 'slot:grass'), mesh('sea', 'water'), mesh('base-lamps', 'glow:lantern')),
+  breeding: () => group(mesh('breeding', 'slot:sandstone', 6.47), mesh('breeding-glass', 'glass', 2)),
+  metal: () => group(mesh('metal', 'slot:stone-slabs')),
+  scatter: () => {
+    const im = new InstancedMesh(tri(), new MeshStandardMaterial({ name: 'slot:grass' }), scatterCount);
+    im.name = 'tuft-a';
+    return group(im);
+  },
+});
+
+type Instance = ReturnType<Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>['scene']['findAll']>[number];
+type Root = { findAll: (f: (n: Instance) => boolean) => Instance[] };
+const named = (root: Root, name: string) => root.findAll((n) => (n.instance as Object3D).name === name).map((n) => n.instance as Object3D);
+
+let fetched: string[] = [];
+let manifestStatus = 200;
+let textureUrls: string[] = [];
+
+function client() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  qc.setQueryData(['me'], { player: { id: 'p', email: 'e', displayName: 'a' }, coins: 0, inventory: [{ chemicalId: 'fe', count: 1 }], products: [], sessions: [], extractor: { nextClaimAt: null } });
+  qc.setQueryData(['catalog'], catalog);
+  return (children: ReactNode) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+let grabbed: WebGLRenderer | null = null;
+function GrabGl() {
+  grabbed = useThree((s) => s.gl);
+  return null;
+}
+
+const swallow = (e: ErrorEvent) => e.preventDefault();
+beforeEach(() => {
+  gltfUrls.length = 0;
+  failing.clear();
+  scenes.clear();
+  makers = defaultMakers();
+  fetched = [];
+  textureUrls = [];
+  manifestStatus = 200;
+  grabbed = null;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      fetched.push(url);
+      if (url.includes('/assets/island-c/manifest.json')) return manifestStatus === 200 ? new Response(MANIFEST_TEXT) : new Response('not found', { status: 404 });
+      return new Response(JSON.stringify({ available: [] }));
+    }),
+  );
+  vi.spyOn(TextureLoader.prototype, 'loadAsync').mockImplementation(async (url: string) => {
+    textureUrls.push(url);
+    return new Texture();
+  });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  window.addEventListener('error', swallow);
+});
+afterEach(() => {
+  window.removeEventListener('error', swallow);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const directionalColors = (root: Root) =>
+  root.findAll((n) => (n.instance as DirectionalLight).isDirectionalLight === true).map((n) => (n.instance as DirectionalLight).color.getHexString());
+
+describe('island C scene', () => {
+  it('classic variant fetches no island-c file', async () => {
+    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="" /></>));
+    await vi.waitFor(() => expect(named(r.scene, 'island-fallback')).toHaveLength(1));
+    await act(async () => { await r.advanceFrames(3, 0.016); });
+    const all = [...fetched, ...gltfUrls, ...textureUrls];
+    expect(all.filter((u) => u.includes('/assets/island-c/'))).toEqual([]);
+    expect(directionalColors(r.scene)).toEqual(['fff4e0']);
+    expect(grabbed!.toneMapping).not.toBe(AgXToneMapping);
+    expect(named(r.scene, 'sea')).toHaveLength(1);
+  });
+
+  it('missing manifest falls back to classic', async () => {
+    manifestStatus = 404;
+    const r = await ReactThreeTestRenderer.create(client()(<IslandView search="?island=c" />));
+    await vi.waitFor(() => expect(named(r.scene, 'island-fallback')).toHaveLength(1));
+    expect(directionalColors(r.scene)).toEqual(['fff4e0']);
+    expect(gltfUrls.filter((u) => u.includes('/assets/island-c/'))).toEqual([]);
+    // A malformed manifest is a failure too.
+    expect(parseIslandCManifest({ version: 2, files: { base: { file: 'base.glb' } } })).toBeNull();
+    expect(parseIslandCManifest({ version: 1, files: {} })).toBeNull();
+    expect(parseIslandCManifest('nope')).toBeNull();
+  });
+
+  it('variant c renders the contract nodes', async () => {
+    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=c" /></>));
+    await vi.waitFor(() => {
+      for (const n of ['terrain', 'sea', 'building-breeding', 'hit-breeding', 'sign-metal', 'breeding', 'metal', 'tuft-a']) expect(named(r.scene, n), n).toHaveLength(1);
+    });
+    // The classic sea and classic models are not rendered: the only `sea` is the one from base.glb.
+    expect((named(r.scene, 'sea')[0] as Mesh).geometry.type).not.toBe('CircleGeometry');
+    expect(named(r.scene, 'island-fallback')).toHaveLength(0);
+    expect(named(r.scene, 'breeding-machine')).toHaveLength(0);
+    expect(fetched.some((u) => u.includes('/assets/island/manifest.json'))).toBe(false);
+    // The breeding click volume is sized from the model top (6.47).
+    expect(named(r.scene, 'hit-breeding')[0]!.scale.y).toBeCloseTo(6.47, 5);
+    // The habitat place file stands on its plot; the building one inside its building group.
+    const metal = named(r.scene, 'metal')[0]!;
+    expect([metal.parent!.position.x, metal.parent!.position.z]).toEqual([LAYOUT.habitats.metal.x, LAYOUT.habitats.metal.z]);
+    expect(named(r.scene, 'building-breeding')[0]!.getObjectByName('breeding')).toBeTruthy();
+    // Island C lighting and tone mapping while mounted, restored on unmount.
+    expect(directionalColors(r.scene)).not.toContain('fff4e0');
+    expect(grabbed!.toneMapping).toBe(AgXToneMapping);
+    expect(grabbed!.toneMappingExposure).toBe(1);
+    // No file is loaded from another origin.
+    expect([...gltfUrls, ...textureUrls].every((u) => u.startsWith('/assets/island-c/'))).toBe(true);
+    const gl = grabbed!;
+    gl.toneMapping = AgXToneMapping;
+    await act(async () => { await r.update(client()(<IslandView search="" />)); });
+    expect(gl.toneMapping).not.toBe(AgXToneMapping);
+  });
+
+  it('a failed module leaves the rest loaded', async () => {
+    failing.add('/assets/island-c/metal.glb');
+    const onReady = vi.fn();
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} />));
+    await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+    expect(named(r.scene, 'breeding')).toHaveLength(1);
+    expect(named(r.scene, 'metal')).toHaveLength(0);
+    expect(named(r.scene, 'tuft-a')).toHaveLength(1);
+    for (const id of ['breeding', 'extractor', 'codex', 'market', 'dock', 'workshop']) expect(named(r.scene, `hit-${id}`), id).toHaveLength(1);
+    await act(async () => { await r.advanceFrames(2, 0.016); });
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads base and textures first, then places by distance from the start view, then scatter', async () => {
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={() => {}} />));
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    const order = [...new Set(gltfUrls.map((u) => u.split('/').pop()))];
+    expect(order[0]).toBe('base.glb');
+    expect(order[order.length - 1]).toBe('scatter.glb');
+    expect(order.slice(1, -1).sort()).toEqual(['breeding.glb', 'metal.glb']);
+    expect(textureUrls.length).toBeGreaterThan(0);
+  });
+
+  it('scatter count follows the tier', async () => {
+    const onReady = vi.fn();
+    const wrap = client();
+    const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} tier="low" onReady={onReady} />));
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    const tuft = () => named(r.scene, 'tuft-a')[0] as InstancedMesh;
+    expect(tuft().count).toBe(200);
+    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} />)); });
+    expect(tuft().count).toBe(500);
+    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} tier="low" onReady={onReady} />)); });
+    expect(tuft().count).toBe(200);
+    // Geometry is not reloaded by a tier change.
+    expect(gltfUrls.filter((u) => u.endsWith('scatter.glb')).length).toBeGreaterThan(0);
+    expect(scenes.size).toBe(4);
+  });
+
+  it('tier change re-renders the shadow once', async () => {
+    const onReady = vi.fn();
+    const wrap = client();
+    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} /></>));
+    await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
+    await act(async () => { await r.advanceFrames(2, 0.016); });
+    const sun = r.scene.findAll((n) => (n.instance as DirectionalLight).castShadow === true && (n.instance as DirectionalLight).isDirectionalLight === true);
+    expect(sun).toHaveLength(1);
+    const light = sun[0]!.instance as DirectionalLight;
+    expect(light.shadow.mapSize.x).toBe(2048);
+    let sets = 0;
+    let value = false;
+    Object.defineProperty(grabbed!.shadowMap, 'needsUpdate', {
+      configurable: true,
+      get: () => value,
+      set: (v: boolean) => {
+        if (v) sets += 1;
+        value = v;
+      },
+    });
+    await act(async () => { await r.update(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} tier="low" onReady={onReady} /></>)); });
+    expect(sets).toBe(1);
+    expect(light.shadow.mapSize.x).toBe(1024);
+    expect(light.shadow.mapSize.y).toBe(1024);
+  });
+
+  it('glow uses two instanced batches', async () => {
+    const pts = (n: number): GlowPoint[] => Array.from({ length: n }, (_, i) => ({ kind: (['lantern', 'fire', 'lab'] as const)[i % 3]!, x: i, y: 1.7, z: -i }));
+    for (const n of [0, 1, 9]) {
+      const r = await ReactThreeTestRenderer.create(<Glow points={pts(n)} />);
+      const glow = named(r.scene, 'glow')[0]!;
+      const batches: InstancedMesh[] = [];
+      glow.traverse((o) => {
+        if ((o as InstancedMesh).isInstancedMesh) batches.push(o as InstancedMesh);
+      });
+      expect(batches, `${n} points`).toHaveLength(2);
+      const lanterns = pts(n).filter((p) => p.kind === 'lantern').length;
+      expect(batches.map((b) => b.count).sort((a, b) => a - b)).toEqual([lanterns, n].sort((a, b) => a - b));
+      for (const b of batches) {
+        expect(b.castShadow).toBe(false);
+        expect((b.material as MeshStandardMaterial).depthWrite).toBe(false);
+      }
+      await r.unmount();
+    }
+  });
+});
+
+describe('island C manifest', () => {
+  it('parses the shipped manifest', () => {
+    const m: IslandCManifest = MANIFEST;
+    expect(m.version).toBe(1);
+    expect(m.files.base.file).toBe('base.glb');
+    expect(Object.keys(m.files).sort()).toEqual(['base', 'breeding', 'metal']);
+    expect(m.scatter?.file).toBe('scatter.glb');
+  });
+});

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { HABITAT_IDS, type HabitatId } from './habitats';
 import { IslandAsset } from './IslandAsset';
 import { LAYOUT } from './layout';
@@ -42,14 +43,19 @@ function FallbackIsland() {
   );
 }
 
-export function Terrain() {
+/** model: replaces the classic sea and island model (island C supplies its own files); signs always render. */
+export function Terrain({ model }: { model?: ReactNode }) {
   return (
     <group name="terrain">
-      <mesh name="sea" rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.9, cz]}>
-        <circleGeometry args={[160, 48]} />
-        <meshStandardMaterial color="#4fb3d9" roughness={0.35} metalness={0.05} />
-      </mesh>
-      <IslandAsset assetKey="island" fallback={<FallbackIsland />} />
+      {model ?? (
+        <>
+          <mesh name="sea" rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.9, cz]}>
+            <circleGeometry args={[160, 48]} />
+            <meshStandardMaterial color="#4fb3d9" roughness={0.35} metalness={0.05} />
+          </mesh>
+          <IslandAsset assetKey="island" fallback={<FallbackIsland />} />
+        </>
+      )}
       {HABITAT_IDS.map((h) => {
         const p = LAYOUT.habitats[h];
         // Hangs below the rim on the camera side, so the board never covers the monsters on the plot.

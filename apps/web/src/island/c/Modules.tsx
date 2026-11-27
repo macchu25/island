@@ -1,0 +1,308 @@
+import { useGLTF } from '@react-three/drei';
+import { useThree } from '@react-three/fiber';
+import { Component, createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Box3,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  TextureLoader,
+  type InstancedMesh,
+  type Material,
+  type Mesh,
+  type Object3D,
+} from 'three';
+import { startView } from '../camera';
+import { LAYOUT, type BuildingId } from '../layout';
+import { GLOW_MATERIAL, WATER } from './look';
+import { ISLAND_C_DIR, type GlowKind, type IslandCManifest } from './manifest';
+import { MaterialLibrary } from './materials';
+import type { Tier } from './slots';
+import { TIER } from './tier';
+
+/** Load keys: `base`, one per place file (a LAYOUT plot id), `scatter`. */
+export type ModuleKey = string;
+
+const BUILDINGS = LAYOUT.buildings as Record<string, { x: number; z: number } | undefined>;
+const HABITATS = LAYOUT.habitats as Record<string, { x: number; z: number } | undefined>;
+
+/** Plot centre of a place key (building or habitat), or null when LAYOUT has no such plot. */
+export function plotOf(key: string): { x: number; z: number; building: boolean } | null {
+  const b = BUILDINGS[key];
+  if (b) return { x: b.x, z: b.z, building: true };
+  const h = HABITATS[key];
+  return h ? { x: h.x, z: h.z, building: false } : null;
+}
+
+/** Load order: base, then place files nearest the start view target first, then scatter. */
+export function loadOrder(manifest: IslandCManifest, target: { x: number; z: number }): ModuleKey[] {
+  const places = Object.keys(manifest.files)
+    .filter((k) => k !== 'base' && plotOf(k))
+    .map((k) => ({ k, d: Math.hypot(plotOf(k)!.x - target.x, plotOf(k)!.z - target.z) }))
+    .sort((a, b) => a.d - b.d || a.k.localeCompare(b.k))
+    .map((p) => p.k);
+  return ['base', ...places, ...(manifest.scatter ? ['scatter'] : [])];
+}
+
+const urlOf = (manifest: IslandCManifest, key: ModuleKey) =>
+  `${ISLAND_C_DIR}/${key === 'scatter' ? manifest.scatter!.file : manifest.files[key]!.file}`;
+
+/**
+ * Code-defined looks for the non-slot materials. One derived material per exported material, so the
+ * loader's cached original stays untouched.
+ */
+class Looks {
+  private made = new Map<Material, Material>();
+  get(orig: Material): Material {
+    const name = orig.name;
+    if (name !== 'glass' && name !== 'water' && !name.startsWith('glow:')) return orig;
+    let m = this.made.get(orig);
+    if (!m) {
+      m = make(orig);
+      this.made.set(orig, m);
+    }
+    return m;
+  }
+  dispose() {
+    for (const m of this.made.values()) m.dispose();
+    this.made.clear();
+  }
+}
+
+function make(orig: Material): Material {
+  const std = orig as MeshStandardMaterial;
+  if (orig.name === 'glass') {
+    const m = std.clone();
+    m.transparent = true;
+    m.depthWrite = false;
+    return m;
+  }
+  if (orig.name === 'water') {
+    // The file's COLOR_0 holds the deep-teal gradient and the foam ring; no ripple normal map ships yet.
+    const m = std.clone();
+    m.roughness = Math.min(m.roughness, WATER.maxRoughness);
+    m.metalness = 0;
+    m.envMapIntensity = WATER.envMapIntensity;
+    return m;
+  }
+  const kind = orig.name.slice('glow:'.length) as GlowKind;
+  const color = (std.emissive ?? std.color).clone().multiplyScalar(GLOW_MATERIAL[kind] ?? 0.7);
+  return new MeshBasicMaterial({ name: orig.name, color });
+}
+
+/** Shadow flags, code-defined looks, then the shared slot materials. Works on a clone of the cached scene. */
+function prepare(root: Object3D, library: MaterialLibrary, looks: Looks): Object3D {
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    const im = o as InstancedMesh;
+    if (im.isInstancedMesh) im.userData.total = im.instanceMatrix.count;
+    const name = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)?.name ?? '';
+    const glass = name === 'glass';
+    mesh.castShadow = !glass && name !== 'water' && !name.startsWith('glow:');
+    mesh.receiveShadow = !glass;
+    if (glass) mesh.renderOrder = 2;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => looks.get(m)) : looks.get(mesh.material);
+  });
+  library.apply(root);
+  return root;
+}
+
+interface Loader {
+  manifest: IslandCManifest;
+  tier: Tier;
+  library: MaterialLibrary;
+  looks: Looks;
+  active: (key: ModuleKey) => boolean;
+  failed: (key: ModuleKey) => boolean;
+  settle: (key: ModuleKey, ok: boolean) => void;
+}
+const LoaderContext = createContext<Loader | null>(null);
+
+/**
+ * Owns the material library and the load queue. Order: the tier's textures and `base` together, then
+ * place files one at a time (nearest the start view first), then scatter. A file that fails is skipped.
+ * `onReady` fires once, when every listed file has loaded or failed.
+ */
+export function ModuleLoader({
+  manifest,
+  tier,
+  onReady,
+  onFile,
+  children,
+}: {
+  manifest: IslandCManifest;
+  tier: Tier;
+  onReady?: () => void;
+  onFile?: (key: ModuleKey, ok: boolean) => void;
+  children: ReactNode;
+}) {
+  const camera = useThree((s) => s.camera) as { fov?: number };
+  const size = useThree((s) => s.size);
+  const [order] = useState(() => {
+    const aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9;
+    const t = startView(aspect, camera.fov ?? 45).target;
+    return loadOrder(manifest, { x: t[0], z: t[2] });
+  });
+  // Created in an effect so StrictMode's mount, unmount, mount ends with one live library.
+  const [own, setOwn] = useState<{ library: MaterialLibrary; looks: Looks } | null>(null);
+  useEffect(() => {
+    const loader = new TextureLoader();
+    const o = { library: new MaterialLibrary((url) => loader.loadAsync(url)), looks: new Looks() };
+    setOwn(o);
+    return () => {
+      o.library.dispose();
+      o.looks.dispose();
+    };
+  }, []);
+  const [texturesDone, setTexturesDone] = useState(false);
+  useEffect(() => {
+    if (!own) return;
+    let live = true;
+    // A texture that fails leaves its slot on the flat fallback colour; it never blocks the geometry.
+    void own.library
+      .setTier(tier)
+      .catch(() => {})
+      .then(() => {
+        if (live) setTexturesDone(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [own, tier]);
+
+  const [settled, setSettled] = useState<Record<ModuleKey, boolean>>({});
+  const onFileRef = useRef(onFile);
+  onFileRef.current = onFile;
+  const settle = useCallback((key: ModuleKey, ok: boolean) => {
+    setSettled((s) => (key in s ? s : { ...s, [key]: ok }));
+  }, []);
+  const reported = useRef(new Set<ModuleKey>());
+  useEffect(() => {
+    for (const [k, ok] of Object.entries(settled)) {
+      if (reported.current.has(k)) continue;
+      reported.current.add(k);
+      onFileRef.current?.(k, ok);
+    }
+  }, [settled]);
+  const readyFired = useRef(false);
+  useEffect(() => {
+    if (readyFired.current || !order.every((k) => k in settled)) return;
+    readyFired.current = true;
+    onReady?.();
+  }, [order, settled, onReady]);
+
+  const value = useMemo<Loader | null>(() => {
+    if (!own) return null;
+    return {
+      manifest,
+      tier,
+      library: own.library,
+      looks: own.looks,
+      settle,
+      failed: (k) => settled[k] === false,
+      active: (k) => {
+        const i = order.indexOf(k);
+        if (i < 0) return false;
+        if (i === 0) return true;
+        return texturesDone && order.slice(0, i).every((p) => p in settled);
+      },
+    };
+  }, [own, manifest, tier, settle, settled, order, texturesDone]);
+  if (!value) return null;
+  return <LoaderContext.Provider value={value}>{children}</LoaderContext.Provider>;
+}
+
+const useLoaderContext = () => {
+  const c = useContext(LoaderContext);
+  if (!c) throw new Error('island C modules need a ModuleLoader');
+  return c;
+};
+
+class FileBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; position?: [number, number, number]; onTop?: (top: number) => void }) {
+  const { library, looks, settle, tier } = useLoaderContext();
+  const gl = useThree((s) => s.gl);
+  // No Draco loader (nothing is Draco-compressed, and its decoder lives on a CDN); meshopt decodes from inlined wasm.
+  const gltf = useGLTF(url, false, true);
+  const scene = useMemo(() => prepare(gltf.scene.clone(true), library, looks), [gltf.scene, library, looks]);
+  useEffect(() => {
+    settle(k, true);
+    gl.shadowMap.needsUpdate = true;
+  }, [scene, k, settle, gl]);
+  useEffect(() => {
+    if (!onTop) return;
+    const box = new Box3().setFromObject(scene);
+    if (!box.isEmpty()) onTop(box.max.y);
+  }, [scene, onTop]);
+  // Scatter: draw the first share of each kind (the export shuffled instance order, so any prefix is spread out).
+  // The shadow refresh for a tier change belongs to the sun (one refresh per change).
+  useEffect(() => {
+    if (k !== 'scatter') return;
+    scene.traverse((o) => {
+      const im = o as InstancedMesh;
+      if (im.isInstancedMesh) im.count = Math.ceil((im.userData.total as number) * TIER[tier].scatterFraction);
+    });
+  }, [scene, k, tier]);
+  return <primitive object={scene} position={position ?? [0, 0, 0]} />;
+}
+
+/** One file of the queue: nothing until its turn, nothing if it fails. */
+function ModuleFile({ k, position, onTop }: { k: ModuleKey; position?: [number, number, number]; onTop?: (top: number) => void }) {
+  const ctx = useLoaderContext();
+  const onError = useCallback(() => ctx.settle(k, false), [ctx, k]);
+  if (!ctx.active(k)) return null;
+  return (
+    <FileBoundary onError={onError}>
+      <Suspense fallback={null}>
+        <LoadedFile k={k} url={urlOf(ctx.manifest, k)} position={position} onTop={onTop} />
+      </Suspense>
+    </FileBoundary>
+  );
+}
+
+/** Flat sea used only when base.glb fails, so the island never floats in the sky. Same name as the real one. */
+function FallbackSea() {
+  const { cx, cz } = LAYOUT.island;
+  return (
+    <mesh name="sea" rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.9, cz]}>
+      <circleGeometry args={[160, 48]} />
+      <meshStandardMaterial color="#1f5f66" roughness={0.15} />
+    </mesh>
+  );
+}
+
+/** World-space files and habitat place files (they belong in the `terrain` group). */
+export function Modules() {
+  const ctx = useLoaderContext();
+  const habitats = Object.keys(ctx.manifest.files).filter((k) => k !== 'base' && plotOf(k) && !plotOf(k)!.building);
+  return (
+    <group name="island-c">
+      <ModuleFile k="base" />
+      {ctx.failed('base') && <FallbackSea />}
+      {habitats.map((k) => {
+        const p = plotOf(k)!;
+        return <ModuleFile key={k} k={k} position={[p.x, 0, p.z]} />;
+      })}
+      {ctx.manifest.scatter && <ModuleFile k="scatter" />}
+    </group>
+  );
+}
+
+/** A building's place file, drawn inside its `building-<id>` group (already at the plot). Null when not in the manifest. */
+export function ModulePlace({ id, onTop }: { id: BuildingId; onTop: (top: number) => void }) {
+  const ctx = useLoaderContext();
+  if (!ctx.manifest.files[id]) return null;
+  return <ModuleFile k={id} onTop={onTop} />;
+}

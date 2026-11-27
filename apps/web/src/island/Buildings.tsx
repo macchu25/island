@@ -1,5 +1,5 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CylinderGeometry, MeshBasicMaterial, type Mesh } from 'three';
 import { useUi } from '../state/ui';
 import { BreedingMachine } from './BreedingMachine';
@@ -143,7 +143,10 @@ function RunningGlow({ r }: { r: number }) {
 // Heights of the primitive fallbacks (the breeding machine is drawn at 1.5x: dome top 2.2 * 1.5).
 const FALLBACK_TOP: Record<BuildingId, number> = { breeding: 3.3, extractor: 2.1, codex: 2.5, market: 2.6, dock: 2.4, workshop: 3.0 };
 
-function Building({ id, running }: { id: BuildingId; running: boolean }) {
+/** Replaces a building's classic model: receives `onTop` so the hit volume follows the model height. */
+export type BuildingModel = (id: BuildingId, onTop: (top: number) => void) => ReactNode;
+
+function Building({ id, running, model }: { id: BuildingId; running: boolean; model?: BuildingModel }) {
   const plot = LAYOUT.buildings[id];
   const open = useUi((s) => s.open);
   const pulseHud = useUi((s) => s.pulseHud);
@@ -167,7 +170,7 @@ function Building({ id, running }: { id: BuildingId; running: boolean }) {
     ) : id === 'extractor' ? <FallbackExtractor /> : id === 'codex' ? <FallbackCodex /> : id === 'dock' ? <FallbackDock /> : id === 'workshop' ? <FallbackWorkshop /> : <FallbackMarket />;
   return (
     <group name={`building-${id}`} position={[plot.x, 0, plot.z]}>
-      <IslandAsset assetKey={id} fallback={fallback} onTop={onTop} />
+      {model ? model(id, onTop) : <IslandAsset assetKey={id} fallback={fallback} onTop={onTop} />}
       {id === 'breeding' && running && <RunningGlow r={plot.r} />}
       {/* Hangs below the front edge of the plot, like the habitat boards: never collides with a tall roof. */}
       <Sign name={`sign-${id}`} text={plot.label} hang="below" position={[plot.sign?.x ?? 0, 0.1, plot.sign?.z ?? plot.r]} />
@@ -184,10 +187,11 @@ function Building({ id, running }: { id: BuildingId; running: boolean }) {
   );
 }
 
-export function Buildings({ running = false }: { running?: boolean }) {
+/** model: optional model source (island C supplies its own files); without it, the classic models and fallbacks. */
+export function Buildings({ running = false, model }: { running?: boolean; model?: BuildingModel }) {
   return (
     <group name="buildings">
-      {BUILDING_IDS.map((id) => <Building key={id} id={id} running={running} />)}
+      {BUILDING_IDS.map((id) => <Building key={id} id={id} running={running} model={model} />)}
     </group>
   );
 }

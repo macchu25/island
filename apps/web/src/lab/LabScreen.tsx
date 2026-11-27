@@ -12,7 +12,7 @@ import { MonsterDetail } from '../codex/MonsterDetail';
 import { PeriodicTable } from '../codex/PeriodicTable';
 import { ExtractorButton } from '../extractor/ExtractorButton';
 import type { NdcRect } from '../island/camera';
-import { IslandScene } from '../island/IslandScene';
+import { CLASSIC_DPR_MAX, IslandView } from '../island/IslandView';
 import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
 import { TripList } from '../expeditions/TripList';
 import { WorkshopPanel } from '../workshop/WorkshopPanel';
@@ -22,6 +22,9 @@ import { CoinCounter } from './CoinCounter';
 import { LabsPanel } from '../labs/LabsPanel';
 import { QuestPanel } from '../quests/QuestPanel';
 
+// One object for the Canvas lifetime; island C sets its own tone mapping while mounted and restores this one.
+const GL = { toneMapping: NeutralToneMapping };
+
 export function LabScreen() {
   const me = useMe().data;
   const logout = useLogout();
@@ -30,6 +33,10 @@ export function LabScreen() {
   const [result, setResult] = useState<CollectResponse | null>(null);
   const running = (me?.sessions ?? []).some((s) => s.status === 'running');
   const root = useRef<HTMLDivElement>(null);
+  // Read once: the island variant is fixed for the page (?island=c).
+  const [search] = useState(() => (typeof window === 'undefined' ? '' : window.location.search));
+  // Pixel-ratio cap: classic is fixed; island C reports its tier's cap. A change never remounts the Canvas.
+  const [dprMax, setDprMax] = useState(CLASSIC_DPR_MAX);
   // Screen areas the HUD covers, in canvas NDC; the island start view keeps habitats out of them.
   const hudRects = useCallback((): NdcRect[] => {
     const box = root.current?.getBoundingClientRect();
@@ -49,17 +56,17 @@ export function LabScreen() {
       <Canvas
         data-testid="island"
         shadows
-        dpr={[1, 1.75]}
+        dpr={[1, dprMax]}
         // near 1 (the closest zoom is 7 away) doubles depth precision for the island's 0.003-apart surfaces.
         camera={{ position: [0, 30, 30], fov: 45, near: 1, far: 400 }}
-        gl={{ toneMapping: NeutralToneMapping }}
+        gl={GL}
         onCreated={({ gl }) => {
           // Static scenery and a fixed sun: render the shadow map only when an asset loads.
           gl.shadowMap.autoUpdate = false;
           gl.shadowMap.needsUpdate = true;
         }}
       >
-        <IslandScene running={running} hudRects={hudRects} />
+        <IslandView search={search} running={running} hudRects={hudRects} onDprMax={setDprMax} />
       </Canvas>
       <header data-hud className="absolute inset-x-0 top-0 flex items-center gap-3 bg-black/40 px-4 py-2 text-white">
         <h1 className="font-bold">CHEMIMON</h1>

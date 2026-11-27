@@ -1,0 +1,242 @@
+import { useThree } from '@react-three/fiber';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import {
+  BackSide,
+  Fog,
+  Mesh,
+  Object3D,
+  PMREMGenerator,
+  Scene,
+  ShaderMaterial,
+  SphereGeometry,
+  type DirectionalLight,
+} from 'three';
+import { Buildings } from '../Buildings';
+import type { NdcRect } from '../camera';
+import { E2EProbe, e2eProbeEnabled } from '../E2EProbe';
+import { IslandControls } from '../IslandControls';
+import { IslandMonsters } from '../IslandMonsters';
+import type { BuildingId } from '../layout';
+import { Terrain } from '../Terrain';
+import { Glow, type GlowPoint } from './Glow';
+import { dirFrom, ENV_INTENSITY, FILL, FOG, HEMI, ISLAND_CENTRE, lin, MONSTER_FILL, SKY, SUN, TONE } from './look';
+import { useIslandCManifest, type IslandCManifest } from './manifest';
+import { ModuleLoader, ModulePlace, Modules, plotOf, type ModuleKey } from './Modules';
+import type { Tier } from './slots';
+import { TIER } from './tier';
+import { useTier } from './useTier';
+
+/** Sunset gradient by view elevation (the viewer's sky shader), with a warm halo around the sun. */
+function skyMaterial(strength: number): ShaderMaterial {
+  return new ShaderMaterial({
+    side: BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      cH: { value: lin(SKY.horizon) },
+      cL: { value: lin(SKY.low) },
+      cM: { value: lin(SKY.mid) },
+      cT: { value: lin(SKY.top) },
+      k: { value: strength },
+      sunDir: { value: dirFrom(SUN.azimuth, SUN.elevation) },
+    },
+    vertexShader: /* glsl */ `varying vec3 vDir;
+      void main() {
+        vDir = normalize((modelMatrix * vec4(position, 0.0)).xyz);
+        gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+        gl_Position.z = gl_Position.w; // on the far plane: behind everything, never clipped
+      }`,
+    fragmentShader: /* glsl */ `uniform vec3 cH, cL, cM, cT, sunDir; uniform float k; varying vec3 vDir;
+      void main() {
+        float h = clamp(normalize(vDir).y, 0.0, 1.0);
+        vec3 c = mix(cH, cL, smoothstep(0.0, ${SKY.stops.low}, h));
+        c = mix(c, cM, smoothstep(${SKY.stops.low}, ${SKY.stops.mid}, h));
+        c = mix(c, cT, smoothstep(${SKY.stops.mid}, ${SKY.stops.top}, h));
+        float s = max(dot(normalize(vDir), sunDir), 0.0);
+        c += cH * (pow(s, 48.0) * 1.5 + pow(s, 6.0) * 0.25);
+        gl_FragColor = vec4(c * k, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** Sky dome, fog, AgX tone mapping and the sky as environment, all restored when variant C unmounts. */
+function Atmosphere() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const sky = useMemo(() => {
+    const m = new Mesh(new SphereGeometry(500, 32, 16), skyMaterial(SKY.strength));
+    m.name = 'sky';
+    m.frustumCulled = false;
+    m.renderOrder = -1;
+    return m;
+  }, []);
+  useEffect(
+    () => () => {
+      sky.geometry.dispose();
+      (sky.material as ShaderMaterial).dispose();
+    },
+    [sky],
+  );
+  // Before the first frame, so nothing is drawn with the classic tone mapping.
+  useLayoutEffect(() => {
+    const prev = { toneMapping: gl.toneMapping, exposure: gl.toneMappingExposure, fog: scene.fog, env: scene.environment, envI: scene.environmentIntensity };
+    gl.toneMapping = TONE.mapping;
+    gl.toneMappingExposure = TONE.exposure;
+    scene.fog = new Fog(lin(SKY.horizon).multiplyScalar(FOG.factor), FOG.near, FOG.far);
+    let dispose = () => {};
+    try {
+      const pmrem = new PMREMGenerator(gl);
+      const envScene = new Scene();
+      const dome = new Mesh(new SphereGeometry(50, 32, 16), skyMaterial(SKY.strength));
+      envScene.add(dome);
+      const rt = pmrem.fromScene(envScene, 0.02, 0.1, 200);
+      scene.environment = rt.texture;
+      scene.environmentIntensity = ENV_INTENSITY;
+      dispose = () => {
+        rt.dispose();
+        pmrem.dispose();
+        dome.geometry.dispose();
+        (dome.material as ShaderMaterial).dispose();
+      };
+    } catch {
+      // No environment on a context that cannot render to a cube target: lights alone still work.
+    }
+    return () => {
+      gl.toneMapping = prev.toneMapping;
+      gl.toneMappingExposure = prev.exposure;
+      scene.fog = prev.fog;
+      scene.environment = prev.env;
+      scene.environmentIntensity = prev.envI;
+      dispose();
+    };
+  }, [gl, scene]);
+  return <primitive object={sky} />;
+}
+
+/**
+ * The low golden-hour sun with the island's one static shadow map. A tier change sets the map size and asks
+ * for exactly one shadow re-render (the scatter count changes in the same commit, before the next frame).
+ */
+export function SunLight({ tier }: { tier: Tier }) {
+  const gl = useThree((s) => s.gl);
+  const [light, setLight] = useState<DirectionalLight | null>(null);
+  const target = useMemo(() => new Object3D(), []);
+  const position = useMemo(() => ISLAND_CENTRE.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), SUN.distance).toArray(), []);
+  const color = useMemo(() => lin(SUN.color), []);
+  useEffect(() => {
+    if (!light) return;
+    const n = TIER[tier].shadowMap;
+    light.shadow.mapSize.set(n, n);
+    gl.shadowMap.needsUpdate = true;
+  }, [light, tier, gl]);
+  const { left, right, top, bottom, near, far } = SUN.box;
+  return (
+    <>
+      <primitive object={target} position={ISLAND_CENTRE.toArray()} />
+      <directionalLight
+        ref={setLight}
+        name="sun"
+        target={target}
+        position={position}
+        intensity={SUN.intensity}
+        color={color}
+        castShadow
+        shadow-bias={SUN.bias}
+        shadow-normalBias={SUN.normalBias}
+        shadow-radius={SUN.radius}
+        shadow-camera-left={left}
+        shadow-camera-right={right}
+        shadow-camera-top={top}
+        shadow-camera-bottom={bottom}
+        shadow-camera-near={near}
+        shadow-camera-far={far}
+      />
+    </>
+  );
+}
+
+function FillLights() {
+  const target = useMemo(() => new Object3D(), []);
+  const l = useMemo(
+    () => ({
+      fillPos: ISLAND_CENTRE.clone().addScaledVector(dirFrom(FILL.azimuth, FILL.elevation), 60).toArray(),
+      fillColor: lin(FILL.color),
+      // From the start camera's side (+Z), high: lights the faces the player sees.
+      monsterPos: ISLAND_CENTRE.clone().addScaledVector(dirFrom(270, MONSTER_FILL.elevation), 60).toArray(),
+      monsterColor: lin(MONSTER_FILL.color),
+      hemiSky: lin(HEMI.sky),
+      hemiGround: lin(HEMI.ground),
+    }),
+    [],
+  );
+  return (
+    <>
+      <primitive object={target} position={ISLAND_CENTRE.toArray()} />
+      <directionalLight name="fill" target={target} position={l.fillPos} intensity={FILL.intensity} color={l.fillColor} />
+      <directionalLight name="monster-fill" target={target} position={l.monsterPos} intensity={MONSTER_FILL.intensity} color={l.monsterColor} />
+      <hemisphereLight args={[l.hemiSky, l.hemiGround, HEMI.intensity]} />
+    </>
+  );
+}
+
+/** Glow points of the files that loaded, in world space (place files are plot-centred). */
+export function glowPoints(manifest: IslandCManifest, loaded: ReadonlySet<ModuleKey>): GlowPoint[] {
+  const out: GlowPoint[] = [];
+  for (const [key, f] of Object.entries(manifest.files)) {
+    if (!loaded.has(key)) continue;
+    const p = key === 'base' ? { x: 0, z: 0 } : plotOf(key);
+    if (!p) continue;
+    for (const g of f.glows) out.push({ kind: g.kind, x: g.x + p.x, y: g.y, z: g.z + p.z });
+  }
+  return out;
+}
+
+/**
+ * Everything of island C that depends on the tier: lights, shadow, files, glow, terrain group and buildings.
+ * `tier` comes from the caller so the tier can be driven directly.
+ */
+export function IslandCWorld({ manifest, tier, running = false, onReady }: { manifest: IslandCManifest; tier: Tier; running?: boolean; onReady?: () => void }) {
+  const [loaded, setLoaded] = useState<ReadonlySet<ModuleKey>>(new Set());
+  const onFile = useCallback((key: ModuleKey, ok: boolean) => {
+    if (ok) setLoaded((s) => new Set(s).add(key));
+  }, []);
+  const points = useMemo(() => glowPoints(manifest, loaded), [manifest, loaded]);
+  const model = useCallback((id: BuildingId, onTop: (top: number) => void) => <ModulePlace id={id} onTop={onTop} />, []);
+  return (
+    <>
+      <SunLight tier={tier} />
+      <FillLights />
+      <ModuleLoader manifest={manifest} tier={tier} onReady={onReady} onFile={onFile}>
+        <Terrain model={<Modules />} />
+        <Buildings running={running} model={model} />
+      </ModuleLoader>
+      <Glow points={points} />
+    </>
+  );
+}
+
+/**
+ * Island C (behind `?island=c`): same props and scene contract as IslandScene. The tier is measured once
+ * every file has settled; `onDprMax` reports the tier's pixel-ratio cap to the Canvas owner.
+ */
+export function IslandCScene({ running = false, hudRects, onDprMax }: { running?: boolean; hudRects?: () => NdcRect[]; onDprMax?: (max: number) => void }) {
+  const manifest = useIslandCManifest().data;
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  const tier = useTier(ready);
+  useEffect(() => {
+    onDprMax?.(TIER[tier].dprMax);
+  }, [tier, onDprMax]);
+  if (!manifest) return null;
+  return (
+    <>
+      <Atmosphere />
+      <IslandCWorld manifest={manifest} tier={tier} running={running} onReady={onReady} />
+      <IslandMonsters />
+      <IslandControls avoid={hudRects} />
+      {e2eProbeEnabled() && <E2EProbe />}
+    </>
+  );
+}
