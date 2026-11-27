@@ -88,11 +88,18 @@ export async function reopenRoom(page: Page, room: Room): Promise<Locator> {
   return openRoom(page, room);
 }
 
-/** Wait until the fonts, the room's scene pictures and every picture in the room are decoded, then two frames. */
-export async function settle(page: Page, room: Room) {
-  await page.evaluate(async (scene) => {
+/**
+ * Wait until the fonts, the scene pictures the open rooms show at this size and every picture in a dialog are decoded,
+ * then two frames. The scene pictures are read from the painted styles (the frame's backdrop from 640 px, the phone
+ * band below it; a hidden band has no box), so settle never asks for a picture the product did not ask for itself:
+ * rooms-lazy.spec.ts counts the product's requests.
+ */
+export async function settle(page: Page, _room: Room) {
+  await page.evaluate(async () => {
     await document.fonts.ready;
-    const pictures = [`/assets/rooms/${scene}/backdrop.webp`, `/assets/rooms/${scene}/band.webp`].map((u) => {
+    const shown = Array.from(document.querySelectorAll<HTMLElement>('.room-frame, .room-band')).filter((el) => el.getClientRects().length > 0);
+    const urls = new Set(shown.flatMap((el) => [...getComputedStyle(el).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)].map((m) => m[1]!)));
+    const pictures = [...urls].map((u) => {
       const i = new Image();
       i.src = u;
       return i.decode().catch(() => undefined);
@@ -105,7 +112,7 @@ export async function settle(page: Page, room: Room) {
     };
     await Promise.all([...pictures, ...imgs.map(decoded)]);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  }, ROOMS[room].scene);
+  });
 }
 
 const SHOT = { animations: 'disabled', caret: 'hide' } as const;

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   DESKTOP, PHONE, SHORT, SHOTS, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets, keyboardFocus, mockCodex,
-  newPlayer, openRoom, reopenRoom, roomDialog, shoot, shotTimeouts, type CodexMock, type Size,
+  motionSettled, newPlayer, openRoom, reopenRoom, roomDialog, shoot, shotTimeouts, type CodexMock, type Size,
 } from './helpers/rooms';
 import { islandProbe, openIsland, type Probe } from './probe';
 
@@ -306,4 +306,22 @@ test('archive at 390x844: also the detail over the island', SHOTS, async ({ page
   const pt = await pointAt(page, 'island-monster-o2', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   await shootDetail(page, 'codex-390x844-island-detail');
+  // Motion on (as most players see it): the room slides in. The slide is a transform on the room frame, which holds
+  // filtered children (silhouettes), so text must stay painted through it: one picture half way (the slide paused at
+  // 100 of its 200 ms) and one after it has finished.
+  await page.keyboard.press('Escape');
+  await expect(detailOf(page)).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const room = await openRoom(page, 'codex');
+  const sliding = await room.evaluate((d) => d.getAnimations().map((a) => {
+    a.pause();
+    a.currentTime = 100;
+    return (a as CSSAnimation).animationName;
+  }));
+  expect(sliding, 'the room-in slide runs on the frame').toContain('room-in');
+  await expect(room.getByText('???', { exact: true })).toHaveCount(40);
+  await shoot(page, 'codex', 'codex-390x844-motion-mid', { animations: 'allow' });
+  await room.evaluate((d) => d.getAnimations().forEach((a) => a.play()));
+  await motionSettled(room);
+  await shoot(page, 'codex', 'codex-390x844-motion', { animations: 'allow' });
 });
