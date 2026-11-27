@@ -15,13 +15,15 @@ export interface AccentPalette {
 }
 
 const CYAN: AccentPalette = { rgb: '34 227 245', bright: '125 242 252', pale: '160 248 255', ink: '#03202a', title: '#bff8ff' };
+/* Industrial amber (#FF9F43): ink 8.6:1 on it, 7.7:1 on hull; title 12.7:1 on hull. */
+const AMBER: AccentPalette = { rgb: '255 159 67', bright: '255 196 122', pale: '255 216 168', ink: '#2a1300', title: '#ffe2c0' };
 
-/** Accent of each room. Codex and the periodic table share 'codex'. Style 4: every room glows cyan for now; a room
- * gets its own palette here when it moves to this style. */
+/** Accent of each room. Codex and the periodic table share 'codex'. Style 4: a room that has not moved to this style
+ * yet glows cyan; it gets its own palette here when it moves. Lime stays the colour of Xu in every room. */
 export const ROOM_ACCENTS = {
   market: CYAN,
   expedition: CYAN,
-  workshop: CYAN,
+  workshop: AMBER,
   labs: CYAN,
   breeding: CYAN,
   codex: CYAN,

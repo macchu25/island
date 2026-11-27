@@ -1,0 +1,350 @@
+/* Xưởng chế tạo room, style 4: fabricator bays (the job slots) and the recipe bank. Colours and the shared parts (panel,
+   button, price tag, hex frame, notices) come from ui/tokens.css; the room's accent is amber (ROOM_ACCENTS.workshop);
+   lime stays the colour of Xu and of a count that is enough. Text always sits on dark glass, never on the scene.
+   Paint rule (R4): the only filter here is on a locked blueprint's picture, which is not transformed; the only
+   transform is the finished product's bob, which carries no filter. */
+
+/* ---------- Fabricator bays ---------- */
+
+.ws-bays-wrap {
+  margin-bottom: 18px;
+}
+.ws-bays {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+@media (min-width: 768px) {
+  .ws-bays {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+.ws-bay {
+  --cut: 14px;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px 8px 8px;
+}
+.ws-bay-info {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.ws-bay-info > p {
+  flex-basis: 10rem;
+}
+/* "Nhận" sits beside the text when there is room, else on its own row at full width. */
+.ws-bay-collect {
+  min-width: 120px;
+  flex-grow: 1;
+}
+@media (min-width: 768px) {
+  .ws-bay-collect {
+    flex-grow: 0;
+  }
+}
+
+/* The chamber: a dark well between two steel rails, an emitter strip on top and a lit pad below. */
+.ws-chamber {
+  --pad-rgb: var(--hud-rgb);
+  position: relative;
+  display: block;
+  width: 104px;
+  height: 88px;
+  flex-shrink: 0;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  background:
+    linear-gradient(90deg, rgb(var(--steel-rgb) / 0.32) 0 3px, transparent 3px calc(100% - 3px), rgb(var(--steel-rgb) / 0.32) calc(100% - 3px)),
+    linear-gradient(rgb(var(--hud-rgb) / 0.05) 1px, transparent 1px) 0 0 / 100% 8px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.28);
+}
+@media (min-width: 640px) {
+  .ws-chamber {
+    width: 128px;
+    height: 100px;
+  }
+}
+.ws-chamber[data-state='done'] {
+  --pad-rgb: var(--xu-rgb);
+}
+.ws-chamber[data-state='idle'] {
+  --pad-rgb: var(--steel-rgb);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.24);
+}
+.ws-chamber-emitter {
+  position: absolute;
+  top: 6px;
+  left: 16%;
+  right: 16%;
+  height: 4px;
+  background: var(--hud);
+  box-shadow: 0 0 12px 1px rgb(var(--hud-rgb) / 0.6);
+}
+.ws-chamber[data-state='idle'] .ws-chamber-emitter {
+  background: rgb(var(--steel-rgb) / 0.35);
+  box-shadow: none;
+}
+/* Running: a soft beam from the emitter down to the pad. */
+.ws-chamber-beam {
+  position: absolute;
+  top: 10px;
+  bottom: 14px;
+  left: 18%;
+  right: 18%;
+  clip-path: polygon(8% 0, 92% 0, 100% 100%, 0 100%);
+  background: linear-gradient(180deg, rgb(var(--hud-rgb) / 0.34), rgb(var(--hud-rgb) / 0.06));
+  display: none;
+}
+.ws-chamber[data-state='running'] .ws-chamber-beam {
+  display: block;
+}
+.ws-chamber-pad {
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  bottom: 8px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--pad-rgb) / 0.7), rgb(var(--pad-rgb) / 0.2) 60%, transparent);
+  box-shadow: 0 0 0 1.5px rgb(var(--pad-rgb) / 0.8), 0 0 14px rgb(var(--pad-rgb) / 0.45);
+}
+.ws-chamber[data-state='idle'] .ws-chamber-pad {
+  background: rgb(var(--steel-rgb) / 0.1);
+  box-shadow: 0 0 0 1.5px rgb(var(--steel-rgb) / 0.35);
+}
+.ws-chamber-item {
+  position: absolute;
+  inset: 12px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* The slot number, small, in the chamber's lower left corner (decorative; 6.9:1 on the well). */
+.ws-chamber-slot {
+  position: absolute;
+  left: 8px;
+  bottom: 3px;
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--fg-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Finished: the product bobs on its pad. */
+  .ws-chamber[data-state='done'] .ws-chamber-item {
+    animation: ws-bob 1.8s ease-in-out infinite;
+  }
+  .ws-chamber[data-state='running'] .ws-chamber-beam {
+    animation: ws-hum 2.4s ease-in-out infinite;
+  }
+}
+@keyframes ws-bob {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes ws-hum {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* Idle bay: a standby mark and two empty readout bars where the job would be (no text). */
+.ws-bay-standby {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  color: rgb(var(--steel-rgb) / 0.6);
+}
+.ws-bay-standby-bars {
+  display: flex;
+  flex: 1;
+  max-width: 260px;
+  flex-direction: column;
+  gap: 8px;
+}
+.ws-bay-standby-bars > span {
+  height: 6px;
+  background: repeating-linear-gradient(90deg, rgb(var(--steel-rgb) / 0.22) 0 10px, transparent 10px 14px);
+}
+.ws-bay-standby-bars > span:last-child {
+  width: 60%;
+}
+
+/* The collect result and a refused collect: a notice under the bays. */
+.ws-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 4px 4px 4px 14px;
+}
+.ws-result-hide {
+  color: var(--fg-soft);
+}
+
+/* ---------- Recipe bank ---------- */
+
+.ws-recipes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  .ws-recipes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+@media (min-width: 1100px) {
+  .ws-recipes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ws-recipe {
+  --cut: 14px;
+  container-type: inline-size;
+  padding: 12px 14px 12px 10px;
+}
+/* A locked blueprint: steel edge (hud-panel--muted) over a faint blueprint grid. */
+.ws-recipe[data-locked] {
+  --fill:
+    linear-gradient(rgb(var(--steel-rgb) / 0.07) 1px, transparent 1px) 0 0 / 14px 14px,
+    linear-gradient(90deg, rgb(var(--steel-rgb) / 0.07) 1px, transparent 1px) 0 0 / 14px 14px,
+    linear-gradient(180deg, rgb(20 28 40 / 0.95), rgb(12 18 27 / 0.97));
+}
+
+.ws-recipe-main {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+}
+/* The product's pod: the hex on a lit pad, the floor price on the pod's base. */
+.ws-recipe-pod {
+  position: relative;
+  display: flex;
+  height: 128px;
+  justify-content: center;
+}
+.ws-recipe-pad {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 92px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--hud-pale-rgb) / 0.5), rgb(var(--hud-rgb) / 0.18) 60%, transparent);
+  box-shadow: 0 0 0 1.5px rgb(var(--hud-rgb) / 0.65), 0 0 14px rgb(var(--hud-rgb) / 0.35);
+}
+.ws-recipe[data-locked] .ws-recipe-pad {
+  background: rgb(var(--steel-rgb) / 0.1);
+  box-shadow: 0 0 0 1.5px rgb(var(--steel-rgb) / 0.35);
+}
+.ws-recipe-pod > .hud-hex {
+  position: relative;
+}
+.ws-recipe-tag {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+}
+.ws-recipe-pic {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+/* Encrypted: the picture darkened to a silhouette under scan lines. */
+.ws-recipe-pic--locked > img {
+  filter: grayscale(1) brightness(0.42);
+}
+.ws-recipe-pic--locked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgb(var(--steel-rgb) / 0.16) 0 1px, transparent 1px 4px);
+}
+.ws-lock {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  margin-left: -15px;
+  place-items: center;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  background: rgb(var(--well-rgb) / 0.92);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.55);
+}
+
+/* An ingredient: the monster in a small hex and have/need on a dark chip. */
+.ws-ing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 3px;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.3);
+}
+.ws-ing-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--xu);
+}
+.ws-ing--short {
+  box-shadow: inset 0 0 0 1px rgb(var(--alert-rgb) / 0.7);
+}
+.ws-ing--short .ws-ing-count {
+  color: var(--alert-text);
+}
+.ws-ing-mark {
+  width: 16px;
+  height: 16px;
+  font-size: 0.7rem;
+}
+.ws-ing-mark::before {
+  inset: 2px;
+}
+
+/* Footer: the craft time and the action; below 360 px of card width the action takes its own row. */
+.ws-recipe-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.ws-recipe[data-locked] .ws-recipe-foot {
+  border-top-color: rgb(var(--steel-rgb) / 0.22);
+}
+.ws-recipe-act {
+  flex-basis: 100%;
+}
+@container (min-width: 360px) {
+  .ws-recipe-act {
+    flex-basis: auto;
+    min-width: 148px;
+  }
+}

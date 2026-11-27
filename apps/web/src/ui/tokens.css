@@ -585,6 +585,21 @@
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
   background: radial-gradient(circle at 50% 60%, #1d3346, #101c29 70%);
 }
+.hud-hex--sm {
+  width: 40px;
+  height: 44px;
+}
+.hud-hex--lg {
+  width: 92px;
+  height: 102px;
+  padding: 2px;
+}
+.hud-hex--muted {
+  background: linear-gradient(180deg, rgb(var(--steel-rgb) / 0.7), rgb(var(--steel-rgb) / 0.18));
+}
+.hud-hex--alert {
+  background: linear-gradient(180deg, var(--alert), rgb(var(--alert-rgb) / 0.3));
+}
 
 /* Soft lime glow for Xu amounts. */
 .hud-xu-glow {

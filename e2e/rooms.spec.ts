@@ -49,14 +49,14 @@ async function openMarket(page: Page) {
 }
 
 /** Wait until fonts, the room's <img>s and its CSS scene pictures have loaded, so a shot never catches a half-drawn room. */
-async function settle(page: Page) {
-  await page.evaluate(async () => {
+async function settle(page: Page, room = 'market') {
+  await page.evaluate(async (room) => {
     await document.fonts.ready;
-    const urls = ['/assets/rooms/market/backdrop.webp', '/assets/rooms/market/band.webp'];
+    const urls = [`/assets/rooms/${room}/backdrop.webp`, `/assets/rooms/${room}/band.webp`];
     await Promise.all(urls.map((u) => new Promise((r) => { const i = new Image(); i.onload = r; i.onerror = r; i.src = u; })));
     const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('[role="dialog"] img'));
     await Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r; }))));
-  });
+  }, room);
   // Two frames and a pause: after a viewport change Chromium can paint text one frame late.
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.waitForTimeout(400);
@@ -275,4 +275,142 @@ test('Chợ room: both tabs at 1280x720, 1920x1080 and 390x844, real and mocked 
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}market-orders-390x844-motion.png` });
   await m.getByTestId('stall').first().screenshot({ path: `${OUT}market-orders-390x844-motion-stall1.png` });
+});
+
+/* ---------- Xưởng chế tạo ---------- */
+
+const WORKSHOP_SIZES = [
+  { name: '1280x720', width: 1280, height: 720 },
+  { name: '1280x600', width: 1280, height: 600 },
+  { name: '1920x1080', width: 1920, height: 1080 },
+  { name: '390x844', width: 390, height: 844 },
+] as const;
+
+async function openWorkshop(page: Page) {
+  const shop = page.getByRole('dialog', { name: 'Xưởng chế tạo' });
+  if (await shop.count() === 0) await page.getByRole('banner').getByRole('button', { name: 'Xưởng', exact: true }).click();
+  await expect(shop).toBeVisible();
+  await expect(shop.getByTestId('product').first()).toBeVisible();
+  return shop;
+}
+
+/** Viewport shot, a tall shot of the whole scrolled body, and the sideways-scroll check, at every workshop size. */
+async function shootWorkshop(page: Page, suffix: string) {
+  for (const size of WORKSHOP_SIZES) {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const open = page.getByRole('dialog', { name: 'Xưởng chế tạo' });
+    if (await open.count() > 0) await open.getByRole('button', { name: 'Đóng' }).click();
+    const shop = await openWorkshop(page);
+    await expect(shop.getByTestId('product')).toHaveCount(9);
+    await settle(page, 'workshop');
+    const px = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(px, `sideways scroll at ${size.name}${suffix}`).toBeLessThanOrEqual(0);
+    const name = `workshop-${size.name}${suffix}`;
+    await page.screenshot({ path: `${OUT}${name}.png` });
+    const hidden = await shop.evaluate((d) => {
+      const body = Array.from(d.querySelectorAll<HTMLElement>('div')).find((el) => getComputedStyle(el).overflowY === 'auto');
+      return body ? body.scrollHeight - body.clientHeight : 0;
+    });
+    if (hidden > 0 && size.name !== '1280x600') {
+      await page.setViewportSize({ width: size.width, height: size.height + hidden });
+      await settle(page, 'workshop');
+      await page.screenshot({ path: `${OUT}${name}-tall.png` });
+      await page.setViewportSize({ width: size.width, height: size.height });
+    }
+  }
+}
+
+test('Xưởng chế tạo room: bays and recipes at 1280x720, 1280x600, 1920x1080 and 390x844, real and mocked data', async ({ page }) => {
+  test.setTimeout(480_000);
+  mkdirSync(OUT, { recursive: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  const reg = await page.request.post('/api/auth/register', {
+    data: { email: `room-ws-${suffix}@example.com`, displayName: `roomws_${suffix}`, password: 'password123' },
+  });
+  expect(reg.status()).toBe(201);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await expect(page.getByRole('banner').getByLabel('Số Xu')).toHaveText('200 Xu');
+
+  // Round 1: a fresh player's real data (two free recipes, seven blueprints, nothing in the bays).
+  await shootWorkshop(page, '-fresh');
+
+  // Round 2 (mocked): one bay running, one idle; enough, short and half-short recipes; locked and unlocked.
+  const MIN = 60_000;
+  let jobs: unknown[] = [];
+  const unlocked = new Set(['can', 'wire', 'glass', 'roof', 'solar']);
+  await page.route('**/api/workshop', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch();
+    const body = (await res.json()) as { products: { id: string; unlocked: boolean }[]; jobs: unknown[] };
+    body.products = body.products.map((p) => ({ ...p, unlocked: unlocked.has(p.id) }));
+    body.jobs = jobs;
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.route('**/api/me', async (route) => {
+    const res = await route.fetch();
+    const me = (await res.json()) as { inventory: { chemicalId: string; count: number }[] };
+    const stock: Record<string, number> = { al: 4, cu: 1, sio2: 3, na2o: 0, fe: 2, zn: 1, si: 2, ag: 0 };
+    me.inventory = [...me.inventory.filter((s) => !(s.chemicalId in stock)), ...Object.entries(stock).map(([chemicalId, count]) => ({ chemicalId, count }))];
+    await route.fulfill({ response: res, json: me });
+  });
+  await page.route('**/api/workshop/jobs/*/collect', (route) => route.fulfill({ json: { product: { productId: 'steel', count: 1 } } }));
+  jobs = [{ id: 'm1', productId: 'solar', status: 'running', startedAt: iso(-5 * MIN), readyAt: iso(25 * MIN) }];
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.reload();
+  await shootWorkshop(page, '-one');
+
+  // Round 3 (mocked): both bays busy, one done ("Nhận"); every "Chế tạo" says "Hết chỗ".
+  jobs = [
+    { id: 'm1', productId: 'solar', status: 'running', startedAt: iso(-5 * MIN), readyAt: iso(25 * MIN) },
+    { id: 'm2', productId: 'steel', status: 'running', startedAt: iso(-20 * MIN), readyAt: iso(-MIN) },
+  ];
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.reload();
+  await shootWorkshop(page, '-full');
+
+  // Touch targets on the phone: every control in the room is at least 48 px tall.
+  await page.setViewportSize({ width: 390, height: 844 });
+  let shop = await openWorkshop(page);
+  const small = await shop.evaluate((d) => Array.from(d.querySelectorAll('button'))
+    .map((b) => ({ name: b.getAttribute('aria-label') ?? b.textContent, h: b.getBoundingClientRect().height }))
+    .filter((b) => b.h < 47.5));
+  expect(small, 'controls under 48 px').toEqual([]);
+
+  // Collect the done job (collect mocked): the result note under the bays, at phone and desktop size.
+  await shop.getByTestId('job').getByRole('button', { name: 'Nhận' }).click();
+  await expect(shop.getByTestId('job-result')).toContainText('Nhận về: 1 Thanh thép');
+  await settle(page, 'workshop');
+  await page.screenshot({ path: `${OUT}workshop-390x844-result.png` });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await settle(page, 'workshop');
+  await page.screenshot({ path: `${OUT}workshop-1280x720-result.png` });
+
+  // Close-ups: a done bay, an unlocked recipe with a short ingredient, a locked blueprint, with focus and hover.
+  await shop.getByRole('button', { name: 'Ẩn kết quả' }).click();
+  const bays = shop.getByRole('region', { name: 'Việc đang làm' });
+  await bays.screenshot({ path: `${OUT}workshop-state-bays.png` });
+  const wire = shop.getByRole('group', { name: 'Cuộn dây điện' });
+  await wire.screenshot({ path: `${OUT}workshop-state-short.png` });
+  const chip = shop.getByRole('group', { name: 'Chip điện tử' });
+  const buy = chip.getByRole('button', { name: 'Mua bản vẽ (150 Xu)' });
+  await buy.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(buy).toBeFocused();
+  await chip.screenshot({ path: `${OUT}workshop-state-locked-focus.png` });
+  await buy.hover();
+  await page.waitForTimeout(250);
+  await chip.screenshot({ path: `${OUT}workshop-state-locked-hover.png` });
+  await page.mouse.move(2, 700);
+
+  // Motion on: the room slides in, the finished product bobs; once settled every card is fully painted.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shop.getByRole('button', { name: 'Đóng' }).click();
+  shop = await openWorkshop(page);
+  await settle(page, 'workshop');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${OUT}workshop-390x844-motion.png` });
 });
