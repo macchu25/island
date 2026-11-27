@@ -177,8 +177,10 @@ Measured 2026-11-27 with `?island=c&rehearsal=1`: the finished corner repeated o
 
 | Tier | Island triangles | Total triangles | Draw calls: total / island | Pixel ratio cap |
 |---|---|---|---|---|
-| High | 357,998 | 483,886 | 619 / 192 | 1.75 |
-| Low | 268,566 | 394,454 | 619 / 192 | 1.5 |
+| High | 354,902 | 480,790 | 613 / 186 | 1.75 |
+| Low | 265,470 | 391,358 | 613 / 186 | 1.5 |
+
+Re-measured after the final fix wave (same method): glass is now single-sided, so each of the 6 breeding copies drops its second glass pass (516 triangles, 1 call). Before: high 357,998 / 483,886 / 619 / 192, low 268,566 / 394,454 / 619 / 192.
 
 Monsters alone: 125,888 triangles and 427 draw calls for 46 species (each monster has up to 8 materials, plus its label, badge and blob shadow).
 
@@ -190,9 +192,9 @@ Frame rate:
 | Owner's phone (model to be named) | | | | to be measured by the owner |
 
 Findings so far:
-- The low tier in this rehearsal is 268,566 island triangles, above the 250,000 starting budget in 6.2: unique geometry is 225,000-class already, so the low tier needs either fewer scatter instances than 40 % or lighter place modules.
-- Island draw calls are 192 in the rehearsal because base and scatter are each drawn 4 times; a real island draws them once (about 110 expected). 
-- Draw calls are dominated by the monsters (427 of 619), not by the island. If the phone misses 30 fps, the first thing to reduce is the number of materials per monster, not island detail.
-- The breeding file draws about 10,234 triangles and 7 calls at run time (its glass is drawn in two passes), against 9,718 and 6 in the manifest.
+- The low tier in this rehearsal is 265,470 island triangles, above the 250,000 starting budget in 6.2: unique geometry is 225,000-class already, so the low tier needs either fewer scatter instances than 40 % or lighter place modules.
+- Island draw calls are 186 in the rehearsal because base and scatter are each drawn 4 times; a real island draws them once (about 110 expected). 
+- Draw calls are dominated by the monsters (427 of 613), not by the island. If the phone misses 30 fps, the first thing to reduce is the number of materials per monster, not island detail.
+- The breeding file draws 9,718 triangles and 6 calls at run time, as in the manifest (its glass was drawn in two passes, 10,234 and 7, until it became single-sided).
 
 The budgets in 6.2 stay provisional until the phone row above is filled in.
