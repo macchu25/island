@@ -1,16 +1,62 @@
 {
-  "tris": 34184,
-  "groups": {
+  "tris_drawn": 82493,
+  "tris_unique_meshes": 38752,
+  "tris_instanced_drawn": 43741,
+  "tris_instanced_shared_meshes": 3303,
+  "groups_unique": {
     "ground": 4772,
-    "water": 72,
-    "path": 1768,
+    "water": 4640,
+    "path": 760,
     "conservatory": 9718,
-    "forge": 6738,
-    "shore": 3540,
-    "props": 1740,
-    "pines": 4068,
-    "lanterns": 768,
-    "boulders": 1000
+    "forge": 7932,
+    "shore": 8138,
+    "lanterns": 1152,
+    "boulders": 720,
+    "props": 920
+  },
+  "groups_instanced": {
+    "pines": {
+      "kinds": 3,
+      "copies": 14,
+      "mesh_tris": 2478,
+      "drawn_tris": 11364
+    },
+    "bushes": {
+      "kinds": 3,
+      "copies": 13,
+      "mesh_tris": 576,
+      "drawn_tris": 2240
+    },
+    "tufts": {
+      "kinds": 3,
+      "copies": 1500,
+      "mesh_tris": 24,
+      "drawn_tris": 12009
+    },
+    "flowers": {
+      "kinds": 3,
+      "copies": 130,
+      "mesh_tris": 57,
+      "drawn_tris": 2470
+    },
+    "pebbles": {
+      "kinds": 2,
+      "copies": 140,
+      "mesh_tris": 40,
+      "drawn_tris": 2800
+    },
+    "cobbles": {
+      "kinds": 2,
+      "copies": 372,
+      "mesh_tris": 44,
+      "drawn_tris": 8112
+    },
+    "moss": {
+      "kinds": 2,
+      "copies": 113,
+      "mesh_tris": 84,
+      "drawn_tris": 4746
+    }
   },
   "textures": {
     "grass": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/grass.png",
@@ -20,10 +66,25 @@
     "sandstone": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/sandstone.png",
     "brass": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/brass.png",
     "brick": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/brick.png",
-    "timber": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/timber.png"
+    "timber": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/timber.png",
+    "plaster": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/plaster.png"
   },
   "texture_dir": "/home/huy/dev/chemimon/.worktrees/island-c/art/gemini/textures",
-  "glb_bytes": 2781956,
+  "glb_bytes": 3631536,
+  "glb": {
+    "stored_tris": 42055,
+    "drawn_tris": 82493,
+    "instanced_nodes": 18,
+    "instanced_copies": 2282,
+    "extensions": [
+      "KHR_materials_emissive_strength",
+      "KHR_materials_specular",
+      "KHR_lights_punctual",
+      "EXT_mesh_gpu_instancing"
+    ],
+    "images": 28,
+    "materials": 33
+  },
   "projection": {
     "breeding": {
       "render": [

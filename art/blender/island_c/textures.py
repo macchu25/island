@@ -504,3 +504,48 @@ def tex_mat(name, tint=None, label=None):
     nt.links.new(nmap.outputs['Normal'], b.inputs['Normal'])
     _MATS[key] = (m, SPEC[name]['tile'])
     return _MATS[key]
+
+
+# ---------------------------------------------------------------- water ripple normal map (not a slot)
+
+def ripple_normal(size=512):
+    """Tileable small-wave normal map for the sea (procedural; painted textures do not replace it).
+    Height = a few periodic directional waves with integer frequencies plus fine noise."""
+    os.makedirs(DERIVED_DIR, exist_ok=True)
+    path = os.path.join(DERIVED_DIR, 'water_ripple_n.png')
+    if os.path.exists(path):
+        return path
+    ys, xs = np.mgrid[0:size, 0:size].astype(np.float32) / size
+    warp = (fbm(201, beta=2.4, n=size, lo=1, hi=6) - 0.5) * 0.35
+    h = np.zeros((size, size), np.float32)
+    for (kx, ky, a) in ((3, 1, 1.0), (-2, 4, 0.7), (5, -3, 0.5), (1, 7, 0.35), (-7, -2, 0.3), (9, 5, 0.2)):
+        h += a * np.sin(2 * np.pi * (kx * (xs + warp) + ky * (ys - warp)))
+    h = h / 3.0 + (fbm(202, beta=1.6, n=size, lo=10, hi=80) - 0.5) * 0.8
+    k = 2.2
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * k
+    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k
+    nx, ny, nz = -dx, dy, np.ones_like(dx)
+    ln = np.sqrt(nx * nx + ny * ny + nz * nz)
+    save_png(np.stack([nx / ln, ny / ln, nz / ln], -1) * 0.5 + 0.5, path, linear=True)
+    return path
+
+
+def water_mat(normal_strength=0.55, rough=0.12):
+    """Sea material: base colour from the mesh colour attribute (shore gradient and foam band, exported as
+    glTF COLOR_0) and the ripple normal map. Returns (material, None) like plain()."""
+    m = bpy.data.materials.new('water')
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    ca = nt.nodes.new('ShaderNodeVertexColor')
+    ca.layer_name = 'Col'
+    nt.links.new(ca.outputs['Color'], b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = 0.0
+    tn = nt.nodes.new('ShaderNodeTexImage')
+    tn.image = _img(ripple_normal(), True)
+    nmap = nt.nodes.new('ShaderNodeNormalMap')
+    nmap.inputs['Strength'].default_value = normal_strength
+    nt.links.new(tn.outputs['Color'], nmap.inputs['Color'])
+    nt.links.new(nmap.outputs['Normal'], b.inputs['Normal'])
+    return m

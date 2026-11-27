@@ -8,7 +8,9 @@ rocky shore, pines, lanterns and props, all with image-texture slots.
                   missing there falls back to the stand-in in art/blender/island_c/standin/
   --standins      regenerate the procedural stand-in textures first (they are made when missing anyway)
   --quick         half-resolution, low-sample renders (for iteration)
-  --site DIR      also copy corner.glb, compare.jpg and the render JPEGs into DIR (the viewer page folder)
+  --site DIR      also copy corner.glb, compare.jpg, before-after.jpg, the render JPEGs and viewer/index.html
+                  into DIR (the viewer page folder; DIR/lib must hold three.js)
+  --only guide|beauty   render just one of the two shots (iteration)
   --ffmpeg PATH   ffmpeg binary for the painting crop and compare.jpg (default: the repo's ffmpeg-static)
 
 Writes art/blender/island_c/out/: corner.glb, render_guide.png (canonical guide camera zoomed to the
@@ -39,7 +41,7 @@ OUT = os.path.join(HERE, 'out')
 LAYOUT = json.load(open(os.path.join(ROOT, 'apps', 'web', 'src', 'island', 'layout.json')))
 GUIDE = json.load(open(os.path.join(ROOT, 'art', 'reference', 'island-guide.json')))
 
-MAX_TRIS = 60000
+MAX_TRIS = 90000      # rendered triangles (instanced copies counted every time)
 MAX_GLB = 6_000_000
 # 16:9 crop of the 1920x1080 painting / guide frame that holds the corner (pixels, top-left origin)
 CROP = dict(x=220, y=200, w=928, h=522)
@@ -79,6 +81,8 @@ rnd = random.Random(7)
 PARTS = []          # every mesh object built (for UVs, joining, counts)
 GROUP = {}          # object name -> report group
 LIGHTS = []
+OCC = []            # (x, y, r) footprints of props: scatter keeps off them
+ROCKS = []          # (x, y, r) rocks on the grass: scatter gathers around them
 
 
 # ---------------------------------------------------------------- materials
@@ -119,16 +123,31 @@ def make_materials():
     M['timber'] = T.tex_mat('timber')
     M['timber_dark'] = T.tex_mat('timber', tint=(0.45, 0.38, 0.34), label='t_timber_dark')
     M['iron'] = T.tex_mat('rock', tint=(0.16, 0.16, 0.17), label='t_iron')
-    M['pine'] = T.tex_mat('grass', tint=(0.34, 0.58, 0.46), label='t_pine')
+    M['pine'] = T.tex_mat('grass', tint=(0.27, 0.5, 0.38), label='t_pine')
     M['leaf'] = T.tex_mat('grass', tint=(0.55, 0.85, 0.55), label='t_leaf')
     M['bush'] = T.tex_mat('grass', tint=(0.42, 0.62, 0.45), label='t_bush')
     M['trunk'] = T.tex_mat('timber', tint=(0.32, 0.27, 0.24), label='t_trunk')
     M['earth'] = T.tex_mat('rock', tint=(0.55, 0.42, 0.30), label='t_earth')
-    M['glass'] = plain('glass', (0.62, 0.55, 0.38), rough=0.05, alpha=0.42)
-    M['water'] = plain('water', (0.2, 0.28, 0.32), rough=0.28)
-    M['lamp'] = plain('lamp_glow', (1.0, 0.33, 0.02), emit=0.5)
-    M['fire'] = plain('fire_glow', (1.0, 0.16, 0.0), emit=0.6)
-    M['potion'] = plain('potion_glow', (1.0, 0.55, 0.12), emit=1.2)
+    M['rock_wet'] = T.tex_mat('rock', tint=(0.34, 0.36, 0.34), label='t_rock_wet')
+    M['shore'] = T.tex_mat('rock', tint=(0.95, 0.9, 0.84), label='t_rock_shore')
+    M['moss'] = T.tex_mat('grass', tint=(0.62, 0.9, 0.42), label='t_moss')
+    M['tuft'] = T.tex_mat('grass', tint=(0.95, 1.0, 0.62), label='t_tuft')
+    M['pebble'] = T.tex_mat('rock', tint=(1.0, 0.97, 0.92), label='t_pebble')
+    M['sack'] = T.tex_mat('plaster', tint=(0.82, 0.68, 0.48), label='t_sack')
+    M['flower_w'] = plain('flower_white', (0.92, 0.9, 0.8), rough=0.7)
+    M['flower_y'] = plain('flower_yellow', (0.95, 0.7, 0.16), rough=0.7)
+    M['flower_p'] = plain('flower_pink', (0.85, 0.42, 0.55), rough=0.7)
+    gm = plain('glass', (0.55, 0.46, 0.28), rough=0.05, alpha=0.32)
+    b = gm[0].node_tree.nodes['Principled BSDF']
+    b.inputs['Emission Color'].default_value = (1.0, 0.62, 0.3, 1)   # lit from inside at dusk
+    b.inputs['Emission Strength'].default_value = 0.06
+    M['glass'] = gm
+    M['water'] = (T.water_mat(), None)
+    M['smoke'] = plain('smoke', (0.78, 0.7, 0.68), rough=1.0, alpha=0.15)
+    M['smoke_thin'] = plain('smoke_thin', (0.8, 0.74, 0.74), rough=1.0, alpha=0.08)
+    M['lamp'] = plain('lamp_glow', (1.0, 0.3, 0.03), emit=1.1)
+    M['fire'] = plain('fire_glow', (1.0, 0.18, 0.0), emit=0.75)
+    M['potion'] = plain('potion_glow', (1.0, 0.55, 0.12), emit=4.0)
 
 
 # ---------------------------------------------------------------- object helpers
@@ -253,6 +272,68 @@ def lumpy(o, amount, scale, seed):
         k = noise.noise(v.co * scale + off)
         v.co += d * (k * amount)
     o.data.update()
+    return o
+
+
+# ---------------------------------------------------------------- instancing
+# Small repeated things (tufts, flowers, pebbles, moss, bushes, pines) are built once as a shared mesh
+# ("proto") and placed as linked copies under one Empty per kind. The glTF exporter turns each Empty into
+# one EXT_mesh_gpu_instancing node: the mesh is stored once, three.js draws it as one InstancedMesh.
+
+INST = {}           # kind -> dict(mesh, group, tris, n, root)
+INST_OBJS = []
+
+
+def bake(objs):
+    """Apply modifiers and transforms of objs (mesh data becomes world/proto space)."""
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.convert(target='MESH')
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+
+def proto(kind, group, build):
+    """Run build() (which makes parts at the origin with the usual helpers), bake and UV them, join them
+    into one shared mesh. Materials stay per face, so a pine keeps trunk and needles."""
+    mark = len(PARTS)
+    build()
+    parts = PARTS[mark:]
+    del PARTS[mark:]
+    bake(parts)
+    for o in parts:
+        box_uv(o)
+        GROUP.pop(o.name, None)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    o = _active()
+    me = o.data
+    me.name = 'proto_' + kind
+    me.use_fake_user = True
+    tris = tri_count([o])
+    bpy.data.objects.remove(o)
+    root = bpy.data.objects.new('inst_' + kind, None)
+    bpy.context.collection.objects.link(root)
+    INST[kind] = dict(mesh=me, group=group, tris=tris, n=0, root=root)
+    return kind
+
+
+def inst(kind, loc, rot=(0, 0, 0), scale=1.0, shadow=True):
+    P = INST[kind]
+    o = bpy.data.objects.new('i_' + kind, P['mesh'])
+    bpy.context.collection.objects.link(o)
+    o.parent = P['root']
+    o.location = loc
+    o.rotation_euler = rot
+    o.scale = (scale, scale, scale) if isinstance(scale, (int, float)) else scale
+    o.visible_shadow = shadow
+    P['n'] += 1
+    INST_OBJS.append(o)
     return o
 
 
@@ -422,16 +503,60 @@ def build_ground():
     return o
 
 
+def water_colour(f, th):
+    """Linear RGB of the sea by island-relative radius f (1 = shoreline): pale foam band just off the
+    rocks, shallow teal, then deep teal. Foam strength wanders along the shore."""
+    foam = math.exp(-((f - 1.062) / 0.014) ** 2) * (0.55 + 0.45 * noise.noise(Vector((math.cos(th) * 9,
+                                                                                    math.sin(th) * 9, 3.3))))
+    stops = [(0.0, (0.12, 0.2, 0.2)), (1.03, (0.16, 0.26, 0.26)), (1.08, (0.12, 0.23, 0.25)),
+             (1.16, (0.07, 0.17, 0.2)), (1.4, (0.05, 0.12, 0.15)), (3.0, (0.055, 0.12, 0.15)),
+             (9.0, (0.055, 0.12, 0.15))]
+    for (fa, ca), (fb, cb) in zip(stops, stops[1:]):
+        if f <= fb:
+            t = smoothstep(fa, fb, f)
+            c = [ca[i] + (cb[i] - ca[i]) * t for i in range(3)]
+            break
+    foam = max(0.0, min(1.0, foam * 1.25))
+    if f > 0 and not in_box(*outline_pt(th), -1.0):
+        foam = 0.0                       # no foam where the corner has no rocks (beyond the cut sides)
+    return [c[i] + ((0.62, 0.68, 0.64)[i] - c[i]) * foam for i in range(3)]
+
+
+RIPPLE_TILE = 6.0
+
+
 def build_water():
-    verts, faces = [], []
-    n = 72
-    verts.append((-11.0, 4.0, WATER_Z))
-    for k in range(n):
-        a = 2 * math.pi * k / n
-        verts.append((-11.0 + 30 * math.cos(a), 4.0 + 26 * math.sin(a), WATER_Z))
+    """Sea: polar grid around the island whose rings follow the island outline (so the foam band hugs
+    the shore), out to about 4.5 island radii. Colour per vertex, ripples from a normal map."""
+    rings = [0.9, 0.99, 1.02, 1.04, 1.055, 1.07, 1.09, 1.12, 1.17, 1.26, 1.42, 1.75, 2.4, 3.4, 4.6]
+    n = 160
+    verts, cols, faces = [(ISL['cx'], ISL['cy'], WATER_Z)], [water_colour(0.0, 0.0)], []
+    for f in rings:
+        for k in range(n):
+            th = 2 * math.pi * k / n
+            x, y = outline_pt(th, f)
+            verts.append((x, y, WATER_Z))
+            cols.append(water_colour(f, th))
     for k in range(n):
         faces.append((0, 1 + k, 1 + (k + 1) % n))
-    o = mesh('water', verts, faces, 'water', 'water', smooth=False)
+    for r in range(len(rings) - 1):
+        for k in range(n):
+            a, b = 1 + r * n + k, 1 + r * n + (k + 1) % n
+            faces.append((a, a + n, b + n, b))
+    me = bpy.data.meshes.new('water')
+    me.from_pydata(verts, [], faces)
+    me.validate()
+    ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+    for i, c in enumerate(cols):
+        ca.data[i].color = (*c, 1.0)
+    uv = me.uv_layers.new(name='UVMap').data
+    for p in me.polygons:
+        for li in p.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            uv[li].uv = (co.x / RIPPLE_TILE, co.y / RIPPLE_TILE)
+    o = bpy.data.objects.new('water', me)
+    bpy.context.collection.objects.link(o)
+    reg(o, 'water', 'water', smooth=False)
     o.visible_shadow = False
     return o
 
@@ -463,37 +588,39 @@ def build_paths(runs):
                 tx, ty = b[0] - a[0], b[1] - a[1]
                 d = math.hypot(tx, ty) or 1
                 nx_, ny_ = -ty / d, tx / d
-                wl = PATH_W / 2 * (1 + 0.16 * noise.noise(Vector((q[0] * 0.9, q[1] * 0.9, 1.3 + ri))))
-                wr = PATH_W / 2 * (1 + 0.16 * noise.noise(Vector((q[0] * 0.9, q[1] * 0.9, 7.1 + ri))))
+                wl = path_half(q, 1.3 + ri)
+                wr = path_half(q, 7.1 + ri)
                 z = PATH_TOP + 0.0015 * ri
                 # three verts across (centre slightly crowned)
                 verts.append((q[0] + nx_ * wl, q[1] + ny_ * wl, z - 0.008))
                 verts.append((q[0], q[1], z + 0.012))
                 verts.append((q[0] - nx_ * wr, q[1] - ny_ * wr, z - 0.008))
+                # loose cobbles spill past both edges, thinning out into the grass
+                for side, w in ((1, wl), (-1, wr)):
+                    for j in range(3):
+                        off = w + rnd.uniform(-0.15, 0.25 + 0.3 * j)
+                        if rnd.random() > (0.55, 0.35, 0.18)[j]:
+                            continue
+                        along = rnd.uniform(-0.17, 0.17)
+                        x = q[0] + side * nx_ * off + tx / d * along
+                        y = q[1] + side * ny_ * off + ty / d * along
+                        if inside_plot(x, y, 0.05) or not in_box(x, y, 0.3) or island_f(x, y) > 0.95:
+                            continue
+                        s_ = rnd.uniform(0.75, 1.25) * (1.0 - 0.15 * j)
+                        inst(rnd.choice(('cobble_a', 'cobble_b')), (x, y, max(ground_h(x, y), PATH_TOP) - 0.01),
+                             rot=(0, 0, rnd.uniform(0, 6.3)), scale=(s_, s_ * rnd.uniform(0.8, 1.1), s_))
             for i in range(n - 1):
                 a = i * 3
                 faces.append((a + 1, a + 4, a + 3, a))
                 faces.append((a + 2, a + 5, a + 4, a + 1))
             mesh('path', verts, faces, 'cobble', 'path')
-            # loose stones along the edges break the straight ribbon outline
-            for i in range(0, n, 2):
-                if rnd.random() < 0.45:
-                    continue
-                q = pc[i]
-                a = pc[max(i - 1, 0)]
-                b = pc[min(i + 1, n - 1)]
-                tx, ty = b[0] - a[0], b[1] - a[1]
-                d = math.hypot(tx, ty) or 1
-                side = rnd.choice((-1, 1))
-                off = PATH_W / 2 + rnd.uniform(-0.05, 0.25)
-                x = q[0] + side * (-ty / d) * off
-                y = q[1] + side * (tx / d) * off
-                if inside_plot(x, y, 0.1) or not in_box(x, y, 0.3):
-                    continue
-                s = rnd.uniform(0.13, 0.22)
-                o = sphere((x, y, 0.0), s, 'cobble', 'path', segs=7, rings=4,
-                           scale=(rnd.uniform(1.0, 1.4), 1.0, 0.35), rot=(0, 0, rnd.uniform(0, 3.14)))
-                lumpy(o, 0.03, 4.0, i + ri * 31)
+
+
+def path_half(q, seed):
+    """Half width of the cobble ribbon: two noise octaves so the edge bites in and bulges out."""
+    k = (0.86 + 0.2 * noise.noise(Vector((q[0] * 0.8, q[1] * 0.8, seed)))
+         + 0.12 * noise.noise(Vector((q[0] * 2.7, q[1] * 2.7, seed + 9.0))))
+    return PATH_W / 2 * k
 
 
 def apron(cx, cy, r_in, width, amp, seed, z):
@@ -507,6 +634,17 @@ def apron(cx, cy, r_in, width, amp, seed, z):
         ca, sa = math.cos(a), math.sin(a)
         verts.append((cx + r_in * ca, cy + r_in * sa, z))
         verts.append((cx + (r_in + w) * ca, cy + (r_in + w) * sa, z - 0.006))
+        for j in range(2):                       # loose cobbles past the outer edge
+            if rnd.random() > (0.7, 0.35)[j]:
+                continue
+            rr_ = r_in + w + rnd.uniform(-0.1, 0.3 + 0.35 * j)
+            aa = a + rnd.uniform(-0.03, 0.03)
+            x, y = cx + rr_ * math.cos(aa), cy + rr_ * math.sin(aa)
+            if not in_box(x, y, 0.3) or path_dist(x, y) < 0.7 or island_f(x, y) > 0.95:
+                continue
+            s_ = rnd.uniform(0.75, 1.2)
+            inst(rnd.choice(('cobble_a', 'cobble_b')), (x, y, max(ground_h(x, y), PATH_TOP) - 0.01),
+                 rot=(0, 0, rnd.uniform(0, 6.3)), scale=(s_, s_ * rnd.uniform(0.8, 1.1), s_))
     for k in range(n):
         a, b = 2 * k, 2 * ((k + 1) % n)
         faces.append((a, a + 1, b + 1, b))
@@ -606,7 +744,7 @@ def build_conservatory():
         o = sphere((px, py, zb + 0.75), 0.5, 'leaf', G, segs=10, rings=6, scale=(1, 1, 1.3))
         lumpy(o, 0.12, 3.0, k)
     # warm light inside
-    light('lab_inner', (x0, y0, zb + 1.6), 260, (1.0, 0.72, 0.42), 0.6)
+    light('lab_inner', (x0, y0, zb + 2.2), 320, (1.0, 0.62, 0.32), 0.8)
 
 
 # ---------------------------------------------------------------- forge yard (metal habitat)
@@ -656,15 +794,18 @@ def build_forge():
     for side in (-1, 1):
         sv = Vector((-dvec.y, dvec.x, 0)) * (0.48 * side)
         cyl((mouth.x + sv.x, mouth.y + sv.y, 0.33), 0.1, 0.32, 'sand', G, verts=8)
+    # dark sooty opening inside the arch, with the fire bed glowing low in it
+    o = cyl((0, 0, 0), 0.42, 0.06, 'iron', G, verts=16, rot=(math.pi / 2, 0, 0))
+    cut_below(o, -0.2, axis=1)
+    place(o, (mouth.x + dvec.x * 0.03, mouth.y + dvec.y * 0.03, 0.5), rot=(math.pi / 2, 0, face + math.pi / 2))
     o = sphere((mouth.x - dvec.x * 0.12, mouth.y - dvec.y * 0.12, 0.5), 0.46, 'fire', G, segs=12, rings=8,
                scale=(0.55, 0.55, 0.8))
-    o.rotation_euler = (0, 0, face)
     # chimney pipe with a collar and rain cap
     cx_, cy_ = fx - dvec.x * 0.2, fy - dvec.y * 0.2
     cyl((cx_, cy_, 0.18 + FH + 0.25), 0.2, 1.0, 'iron', G, verts=12)
     torus((cx_, cy_, 0.18 + FH - 0.05), 0.24, 0.06, 'iron', G, maj=12, mn=4)
     cyl((cx_, cy_, 0.18 + FH + 0.85), 0.34, 0.22, 'iron', G, verts=12, r_top=0.08)
-    light('furnace', (mouth.x + dvec.x * 0.9, mouth.y + dvec.y * 0.9, 0.6), 220, (1.0, 0.45, 0.12), 0.3)
+    light('furnace', (mouth.x + dvec.x * 1.8, mouth.y + dvec.y * 1.8, 1.5), 380, (1.0, 0.36, 0.08), 0.8)
     # coal bin + bellows next to the furnace
     bx, by = fx + 1.35 * math.cos(fa - 1.2), fy + 1.35 * math.sin(fa - 1.2)
     box((bx, by, 0.22), (0.7, 0.5, 0.44), 'timber_dark', G, rot=(0, 0, fa), bevel=0.03)
@@ -696,10 +837,69 @@ def build_forge():
     for k, (dx, dz) in enumerate(((-0.2, 0.2), (0.2, 0.2), (0.0, 0.34))):
         box((px + dx * math.cos(a + 1.57), py + dx * math.sin(a + 1.57), dz), (0.36, 0.18, 0.12), 'brass', G,
             rot=(0, 0, a), bevel=0.03)
+    OCC.append((px, py, 0.6))
+    # chimney smoke: a few soft puffs rising and drifting with the evening breeze (+x, +y)
+    zc = 0.18 + FH + 1.05
+    srr = random.Random(900)
+    for k, (dz, dx, dy, rad) in enumerate(((0.15, 0.0, 0.0, 0.24), (0.6, 0.12, 0.08, 0.32), (1.15, 0.35, 0.2, 0.42),
+                                           (1.75, 0.7, 0.38, 0.52), (2.4, 1.15, 0.6, 0.62))):
+        for j in range(3):                       # each puff: three overlapping translucent blobs
+            jr = rad * srr.uniform(0.55, 0.9)
+            jx, jy, jz = (srr.uniform(-0.5, 0.5) * rad for _ in range(3))
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=jr,
+                                                  location=(cx_ + dx + jx, cy_ + dy + jy, zc + dz + jz * 0.6))
+            o = reg(_active(), 'smoke' if k < 2 else 'smoke_thin', 'forge')
+            lumpy(o, 0.25 * jr, 2.0 / jr, 900 + k * 3 + j)
+            o.scale = (1.0, 1.0, 0.8)
+            o.visible_shadow = False
+    # tool rack with hanging tools (front-left of the rim, clear of the dock path gap)
+    a = math.radians(262)
+    tx_, ty_ = x0 + (r + 1.35) * math.cos(a), y0 + (r + 1.35) * math.sin(a)
+    yaw = a + math.pi / 2
+    tv = Vector((math.cos(yaw), math.sin(yaw), 0))
+    for side in (-1, 1):
+        box((tx_ + tv.x * 0.6 * side, ty_ + tv.y * 0.6 * side, 0.6), (0.1, 0.1, 1.2), 'timber_dark', G)
+    box((tx_, ty_, 1.12), (1.45, 0.08, 0.1), 'timber_dark', G, rot=(0, 0, yaw))
+    box((tx_, ty_, 0.35), (1.45, 0.06, 0.08), 'timber_dark', G, rot=(0, 0, yaw))
+    for k, (u, L) in enumerate(((-0.38, 0.75), (-0.12, 0.62), (0.14, 0.8), (0.4, 0.55))):
+        hx, hy = tx_ + tv.x * u, ty_ + tv.y * u
+        box((hx, hy, 1.1 - L / 2), (0.04, 0.04, L), 'timber', G)                 # handle
+        box((hx, hy, 1.1 - L - 0.05), (0.16 if k % 2 else 0.09, 0.05, 0.12), 'iron', G, rot=(0, 0, yaw))
+    OCC.append((tx_, ty_, 0.9))
+    # wheelbarrow with ore, left of the rim
+    a = math.radians(206)
+    wx, wy = x0 + (r + 2.1) * math.cos(a), y0 + (r + 2.1) * math.sin(a)
+    yaw = a + 0.9
+    wv = Vector((math.cos(yaw), math.sin(yaw), 0))
+    box((wx, wy, 0.42), (0.9, 0.6, 0.28), 'timber', G, rot=(0.0, 0.12, yaw), bevel=0.03)
+    o = sphere((wx, wy, 0.56), 0.3, 'iron', G, segs=8, rings=4, scale=(1.3, 0.9, 0.35))
+    lumpy(o, 0.06, 6, 7)
+    torus((wx + wv.x * 0.55, wy + wv.y * 0.55, 0.2), 0.18, 0.04, 'iron', G, rot=(math.pi / 2, 0, yaw), maj=12, mn=4)
+    for side in (-1, 1):
+        sv = Vector((-wv.y, wv.x, 0)) * 0.24 * side
+        box((wx - wv.x * 0.55 + sv.x, wy - wv.y * 0.55 + sv.y, 0.4), (0.7, 0.05, 0.05), 'timber_dark', G,
+            rot=(0, -0.25, yaw))
+        box((wx - wv.x * 0.25 + sv.x, wy - wv.y * 0.25 + sv.y, 0.15), (0.05, 0.05, 0.3), 'timber_dark', G)
+    OCC.append((wx, wy, 0.8))
+    # sacks of charcoal by the furnace and a log pile behind the barrels
+    for k, (ang, d, z) in enumerate(((166, 1.45, 0.0), (172, 1.75, 0.0), (169, 1.6, 0.32))):
+        a = math.radians(ang)
+        sx_, sy_ = x0 + (r + d) * math.cos(a), y0 + (r + d) * math.sin(a)
+        o = sphere((sx_, sy_, z + 0.24), 0.3, 'sack', G, segs=10, rings=6, scale=(1.0, 0.8, 0.85),
+                   rot=(0, 0, a + k))
+        lumpy(o, 0.05, 4, 950 + k)
+        OCC.append((sx_, sy_, 0.4))
+    a = math.radians(98)
+    lx, ly = x0 + (r + 1.7) * math.cos(a), y0 + (r + 1.7) * math.sin(a)
+    for k, (u, z) in enumerate(((-0.22, 0.13), (0.0, 0.13), (0.22, 0.13), (-0.11, 0.34), (0.11, 0.34), (0.0, 0.54))):
+        cyl((lx + u * math.cos(a), ly + u * math.sin(a), z), 0.12, 1.1, 'trunk', G, verts=8,
+            rot=(math.pi / 2, 0, a))
+    OCC.append((lx, ly, 0.8))
 
 
 def crate(loc, s, yaw, G):
     x, y, z = loc
+    OCC.append((x, y, s * 0.8))
     box((x, y, z + s / 2), (s, s, s), 'timber', G, rot=(0, 0, yaw), bevel=0.04)
     for d in (-1, 1):   # dark corner battens on the faces
         box((x, y, z + s / 2), (s + 0.02, s * 0.12, s + 0.02), 'timber_dark', G, rot=(0, 0, yaw + d * 0.0))
@@ -708,6 +908,7 @@ def crate(loc, s, yaw, G):
 
 def barrel(xy, G, h=0.8, r=0.3):
     x, y = xy
+    OCC.append((x, y, r + 0.15))
     o = cyl((x, y, h / 2), r, h, 'timber', G, verts=14)
     for v in o.data.vertices:
         t = v.co.z / (h / 2)
@@ -719,33 +920,32 @@ def barrel(xy, G, h=0.8, r=0.3):
         torus((x, y, z), r * 1.1, 0.025, 'iron', G, maj=14, mn=3)
 
 
-# ---------------------------------------------------------------- props
+# ---------------------------------------------------------------- shared meshes (instanced kinds)
 
-def pine(x, y, s, seed):
+def pine_geom(seed, tiers, width, height):
+    """Layered pine at the origin: drooping star-shaped tiers, each a little off-centre, uneven tips."""
     G = 'pines'
-    z0 = ground_h(x, y)
     rr = random.Random(seed)
-    trunk_h = 0.7 * s
-    cyl((x, y, z0 + trunk_h / 2), 0.16 * s, trunk_h + 0.1, 'trunk', G, verts=8, r_top=0.11 * s)
-    tiers = 8
-    H = 4.9 * s
+    trunk_h = 0.75
+    cyl((0, 0, trunk_h / 2), 0.17, trunk_h + 0.1, 'trunk', G, verts=7, r_top=0.11)
+    H = 5.2 * height
     for t in range(tiers):
         u = t / (tiers - 1)
-        rb = (1.05 - 0.8 * u) * s                  # bottom radius of this tier
-        zb = z0 + trunk_h * 0.7 + u * (H - trunk_h - 0.9 * s)
-        th = (1.0 - 0.3 * u) * s                   # tier height
-        k = 10
+        rb = (1.12 - 0.86 * u) * width * rr.uniform(0.9, 1.1)
+        zb = trunk_h * 0.55 + u * (H - trunk_h - 0.8)
+        th = (0.95 - 0.35 * u) * rr.uniform(0.9, 1.1)
+        k = rr.choice((8, 9, 9, 10))
         verts = [(0, 0, th)]
         mid = []
         for i in range(2 * k):
-            a = math.pi * i / k + rr.uniform(-0.08, 0.08)
+            a = math.pi * i / k + rr.uniform(-0.1, 0.1)
             tip = i % 2 == 0
-            rad = rb * (1.0 if tip else 0.74) * rr.uniform(0.9, 1.08)
-            zz = (-0.2 * s if tip else 0.04 * s) + rr.uniform(-0.06, 0.06) * s
-            mid.append((0.55 * rad * math.cos(a), 0.55 * rad * math.sin(a), th * 0.5))
+            rad = rb * (rr.uniform(0.85, 1.15) if tip else rr.uniform(0.62, 0.74))
+            zz = (-0.3 if tip else 0.02) + rr.uniform(-0.07, 0.07)
+            mid.append((0.52 * rad * math.cos(a), 0.52 * rad * math.sin(a), th * 0.52))
             verts.append((rad * math.cos(a), rad * math.sin(a), zz))
         verts += mid
-        verts.append((0, 0, 0.12 * s))              # underside centre
+        verts.append((0, 0, 0.1))
         faces = []
         n = 2 * k
         o_outer, o_mid, o_bot = 1, 1 + n, 1 + 2 * n
@@ -755,9 +955,98 @@ def pine(x, y, s, seed):
             faces.append((o_mid + i, o_outer + i, o_outer + j, o_mid + j))
             faces.append((o_bot, o_outer + j, o_outer + i))
         o = mesh('pine', verts, faces, 'pine', G)
-        place(o, (x, y, zb), rot=(rr.uniform(-0.05, 0.05), rr.uniform(-0.05, 0.05), rr.uniform(0, 6.3)))
-    # tip
-    cyl((x, y, z0 + H + 0.1 * s), 0.18 * s, 0.6 * s, 'pine', G, verts=6, r_top=0.0)
+        off = 0.06 * width * (1 - u)
+        place(o, (rr.uniform(-off, off), rr.uniform(-off, off), zb),
+              rot=(rr.uniform(-0.07, 0.07), rr.uniform(-0.07, 0.07), rr.uniform(0, 6.3)))
+    cyl((0, 0, H - 0.42), 0.2, 0.75, 'pine', G, verts=6, r_top=0.0)
+
+
+def bush_geom(seed, lobes):
+    rr = random.Random(seed)
+    for k in range(lobes):
+        a = rr.uniform(0, 6.3)
+        d = 0.0 if k == 0 else rr.uniform(0.35, 0.6)
+        s = 0.55 if k == 0 else rr.uniform(0.32, 0.45)
+        o = sphere((d * math.cos(a), d * math.sin(a), s * 0.45), s, 'bush', 'props', segs=8, rings=5,
+                   scale=(1.1, 1.0, 0.8))
+        lumpy(o, 0.22 * s, 2.4 / s, seed * 7 + k)
+
+
+def tuft_geom(seed, blades, h):
+    """Grass tuft: single triangles (rendered double-sided) leaning out from a tight base."""
+    rr = random.Random(seed)
+    verts, faces = [], []
+    for i in range(blades):
+        a = 2 * math.pi * i / blades + rr.uniform(-0.4, 0.4)
+        lean = rr.uniform(0.35, 0.8)
+        hh = h * rr.uniform(0.6, 1.1)
+        w = rr.uniform(0.035, 0.06)
+        ca, sa = math.cos(a), math.sin(a)
+        px, py = -sa, ca
+        b = len(verts)
+        verts += [(px * w + ca * 0.03, py * w + sa * 0.03, 0.0), (-px * w + ca * 0.03, -py * w + sa * 0.03, 0.0),
+                  (ca * lean * hh, sa * lean * hh, hh)]
+        faces.append((b, b + 1, b + 2))
+    mesh('tuft', verts, faces, 'tuft', 'scatter', smooth=False)
+
+
+def flower_geom(seed, mkey):
+    rr = random.Random(seed)
+    tuft_geom(seed + 100, 4, 0.16)
+    for i in range(3):
+        a = rr.uniform(0, 6.3)
+        d = rr.uniform(0.03, 0.12)
+        cx, cy, cz = d * math.cos(a), d * math.sin(a), rr.uniform(0.1, 0.17)
+        r = rr.uniform(0.035, 0.05)
+        verts = [(cx, cy, cz + 0.008)]
+        for k in range(5):
+            b = 2 * math.pi * k / 5
+            verts.append((cx + r * math.cos(b), cy + r * math.sin(b), cz))
+        mesh('flower', verts, [(0, 1 + k, 1 + (k + 1) % 5) for k in range(5)], mkey, 'scatter', smooth=False)
+
+
+def make_protos():
+    for name, seed, tiers, wd, ht in (('pine_a', 301, 11, 1.2, 0.95), ('pine_b', 302, 12, 1.1, 1.05),
+                                      ('pine_c', 303, 10, 1.3, 0.88)):
+        proto(name, 'pines', lambda seed=seed, tiers=tiers, wd=wd, ht=ht: pine_geom(seed, tiers, wd, ht))
+    for name, seed, lobes in (('bush_a', 41, 3), ('bush_b', 42, 2), ('bush_c', 43, 4)):
+        proto(name, 'bushes', lambda seed=seed, lobes=lobes: bush_geom(seed, lobes))
+    for name, seed, blades, h in (('tuft_a', 51, 8, 0.2), ('tuft_b', 52, 7, 0.16), ('tuft_c', 53, 9, 0.24)):
+        proto(name, 'tufts', lambda seed=seed, blades=blades, h=h: tuft_geom(seed, blades, h))
+    for name, seed, mk in (('flowers_w', 61, 'flower_w'), ('flowers_y', 62, 'flower_y'),
+                           ('flowers_p', 63, 'flower_p')):
+        proto(name, 'flowers', lambda seed=seed, mk=mk: flower_geom(seed, mk))
+
+    def pebble(seed):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=1.0)
+        o = reg(_active(), 'pebble', 'scatter')
+        lumpy(o, 0.25, 1.3, seed)
+        o.scale = (1.2, 1.0, 0.55)
+        o.location = (0, 0, 0.2)
+    for name, seed in (('pebble_a', 71), ('pebble_b', 72)):
+        proto(name, 'pebbles', lambda seed=seed: pebble(seed))
+
+    def cobble(seed, verts):
+        o = cyl((0, 0, 0.02), 0.16, 0.07, 'pebble', 'scatter', verts=verts, smooth=False)
+        lumpy(o, 0.02, 9.0, seed)
+    proto('cobble_a', 'cobbles', lambda: cobble(81, 6))
+    proto('cobble_b', 'cobbles', lambda: cobble(82, 7))
+
+    def moss(seed):
+        o = sphere((0, 0, 0), 1.0, 'moss', 'scatter', segs=7, rings=4, scale=(1.0, 0.8, 0.28))
+        lumpy(o, 0.3, 1.6, seed)
+    proto('moss_a', 'moss', lambda: moss(91))
+    proto('moss_b', 'moss', lambda: moss(92))
+
+
+# ---------------------------------------------------------------- props
+
+def pine(x, y, s, seed):
+    rr = random.Random(seed)
+    inst(rr.choice(('pine_a', 'pine_b', 'pine_c')), (x, y, ground_h(x, y) - 0.05),
+         rot=(rr.uniform(-0.06, 0.06), rr.uniform(-0.06, 0.06), rr.uniform(0, 6.3)),
+         scale=(s * rr.uniform(0.92, 1.08), s * rr.uniform(0.92, 1.08), s * rr.uniform(0.9, 1.15)))
+    OCC.append((x, y, 0.9 * s))
 
 
 def lantern(x, y, seed, h=2.3, face=None):
@@ -779,7 +1068,11 @@ def lantern(x, y, seed, h=2.3, face=None):
     box((lx, ly, zc), (0.19, 0.19, 0.3), 'lamp', G)
     box((lx, ly, zc - 0.18), (0.27, 0.27, 0.04), 'iron', G)
     cyl((lx, ly, zc + 0.26), 0.22, 0.18, 'iron', G, verts=4, r_top=0.03, rot=(0, 0, math.pi / 4))
-    light('lantern_%d' % seed, (lx, ly, zc - 0.25), 70, (1.0, 0.58, 0.26), 0.12)
+    light('lantern_%d' % seed, (lx, ly, zc - 0.25), LANTERN_W, (1.0, 0.56, 0.24), 0.12)
+    OCC.append((x, y, 0.35))
+
+
+LANTERN_W = 250
 
 
 def boulder(x, y, s, seed, mkey='rock', G='boulders', z=None, sub=2, flat=0.7):
@@ -790,87 +1083,234 @@ def boulder(x, y, s, seed, mkey='rock', G='boulders', z=None, sub=2, flat=0.7):
     lumpy(o, 0.07 * s, 4.0 / s, seed + 50)
     rr = random.Random(seed)
     place(o, (x, y, z + s * 0.12), rot=(0, 0, rr.uniform(0, 6.3)), scale=(rr.uniform(1.0, 1.35), 1.0, flat))
+    if G != 'shore':
+        ROCKS.append((x, y, s * 1.2))
     return o
+
+
+# ---------------------------------------------------------------- shore: layered rock wall
+
+def shore_block(c, yaw, L, D, H, z_top, seed, tilt=0.0):
+    """Angular stone block: a cube with a tapered, jittered top and chamfered edges (flat shaded)."""
+    rr = random.Random(seed)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co.x *= L
+        v.co.y *= D
+        v.co.z *= H
+        if v.co.z > 0:
+            v.co.x *= rr.uniform(0.74, 0.95)
+            v.co.y *= rr.uniform(0.7, 0.92)
+            v.co.z += rr.uniform(-0.14, 0.1) * H
+        v.co.x += rr.uniform(-0.07, 0.07) * L
+        v.co.y += rr.uniform(-0.07, 0.07) * D
+    bmesh.ops.bevel(bm, geom=bm.edges[:], offset=0.11 * min(L, D, H), segments=1, profile=0.5, affect='EDGES',
+                    clamp_overlap=True)
+    me = bpy.data.meshes.new('shore_block')
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new('shore_block', me)
+    bpy.context.collection.objects.link(o)
+    reg(o, 'shore', 'shore', smooth=False)
+    o.location = (c[0], c[1], z_top - H / 2)
+    o.rotation_euler = (rr.uniform(-0.06, 0.06), tilt + rr.uniform(-0.05, 0.05), yaw)
+    return o
+
+
+def shore_run(step_th=0.002):
+    """Outline samples inside the corner box: list of (x, y, tangent angle, outward normal)."""
+    pts = []
+    th = 0.0
+    while th < 2 * math.pi:
+        x, y = outline_pt(th)
+        if in_box(x, y, -1.0):
+            x2, y2 = outline_pt(th + 0.001)
+            ta = math.atan2(y2 - y, x2 - x)
+            pts.append((x, y, ta, (math.sin(ta), -math.cos(ta))))
+        th += step_th
+    # arc length
+    out, acc = [], 0.0
+    for i, p in enumerate(pts):
+        if i:
+            acc += math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1])
+        out.append((acc,) + p)
+    return out
+
+
+def at_arc(run, s):
+    for a, b in zip(run, run[1:]):
+        if b[0] >= s:
+            t = (s - a[0]) / max(b[0] - a[0], 1e-6)
+            return (a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3], a[4])
+    return run[-1][1:]
+
+
+SHORE_TOPS = []     # (x, y, z) top centres of the upper tier (moss goes here)
 
 
 def build_shore():
-    """Rounded rocks along the island outline wherever it crosses the corner box."""
-    G = 'shore'
-    n = 360
-    last = None
-    seed = 100
-    for k in range(n):
-        th = 2 * math.pi * k / n
-        x, y = outline_pt(th, 0.995)
-        if not in_box(x, y, -0.3):
-            last = None
-            continue
-        if last and math.hypot(x - last[0], y - last[1]) < rnd.uniform(0.6, 0.95):
-            continue
-        last = (x, y)
+    """Layered rock wall stepping down to the water: three tiers of angular blocks (upper tier stands
+    proud of the grass, lower tiers in the water), a few big boulders, sparse low stones offshore.
+    The wet band is cut in after the transforms are applied (wet_band)."""
+    run = shore_run()
+    total = run[-1][0]
+    rr = random.Random(500)
+    seed = 1000
+    # tier: offset from outline (m, + outward), top z range, height, depth, length range, spacing factor
+    tiers = [(-0.8, (0.1, 0.5), 1.15, (0.8, 1.1), (0.9, 1.5), 0.8),
+             (0.05, (-0.35, -0.1), 1.1, (0.8, 1.0), (0.8, 1.3), 0.82),
+             (0.85, (-0.9, -0.68), 1.0, (0.7, 0.95), (0.7, 1.2), 0.85),
+             (1.55, (-1.15, -0.98), 0.6, (0.5, 0.7), (0.5, 0.9), 3.6)]
+    for ti, (d, zr, H, Dr, Lr, gap) in enumerate(tiers):
+        s = rr.uniform(0, 0.6)
+        while s < total:
+            L = rr.uniform(*Lr)
+            x, y, ta, nrm = at_arc(run, s)
+            dd = d + rr.uniform(-0.15, 0.15)
+            c = (x + nrm[0] * dd, y + nrm[1] * dd)
+            seed += 1
+            if in_box(c[0], c[1], -0.4):
+                zt = rr.uniform(*zr)
+                o = shore_block(c, ta, L, rr.uniform(*Dr), H * rr.uniform(0.85, 1.1), zt, seed,
+                                tilt=0.0)
+                if ti == 0:
+                    SHORE_TOPS.append((c[0], c[1], zt))
+            s += L * gap * rr.uniform(0.9, 1.1)
+    # big boulders breaking the rhythm
+    s = 3.0
+    while s < total - 1:
+        x, y, ta, nrm = at_arc(run, s)
+        sz = rr.uniform(0.85, 1.25)
+        dd = rr.uniform(-0.1, 0.5)
         seed += 1
-        rr = random.Random(seed)
-        s = rr.choice((0.35, 0.45, 0.55, 0.65, 0.8)) * rr.uniform(0.9, 1.1)
-        boulder(x + rr.uniform(-0.15, 0.15), y + rr.uniform(-0.15, 0.15), s, seed, G=G,
-                z=-0.55 + rr.uniform(-0.1, 0.15), flat=rr.uniform(0.85, 1.15))
-        if rr.random() < 0.3:
+        if in_box(x, y, -0.4):
+            boulder(x + nrm[0] * dd, y + nrm[1] * dd, sz, seed, mkey='shore', G='shore', z=-0.55,
+                    sub=2, flat=rr.uniform(0.85, 1.0))
+        s += rr.uniform(5.0, 8.0)
+
+
+def wet_band(objs, z=WATER_Z + 0.24):
+    """Cut shore meshes at z and give everything below the darker wet-rock material (after transforms)."""
+    wet = M['rock_wet'][0]
+    for o in objs:
+        me = o.data
+        if me.polygons and min(v.co.z for v in me.vertices) > z:
             continue
-        x2, y2 = outline_pt(th + rr.uniform(-0.012, 0.012), 1.045)
-        boulder(x2, y2, s * rr.uniform(0.75, 1.0), seed + 500, G=G, z=WATER_Z + 0.05, sub=1,
-                flat=rr.uniform(0.8, 1.0))
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z),
+                               plane_no=(0, 0, 1))
+        bm.to_mesh(me)
+        bm.free()
+        if wet.name not in [m.name for m in me.materials if m]:
+            me.materials.append(wet)
+        wi = [m.name for m in me.materials].index(wet.name)
+        for p in me.polygons:
+            if p.center.z < z:
+                p.material_index = wi
 
 
-def bush(x, y, s, seed):
-    o = sphere((x, y, ground_h(x, y) + s * 0.35), s, 'bush', 'props', segs=10, rings=6,
-               scale=(1.15, 1.0, 0.75))
-    lumpy(o, 0.25 * s, 2.2 / s, seed)
-    return o
+# ---------------------------------------------------------------- scatter
+
+def scatter_weight(x, y):
+    """0.2 on open lawn, up to 1 near path edges, plot rims, rocks and the shore."""
+    pd = path_dist(x, y)
+    w = math.exp(-((pd - 1.05) / 0.45) ** 2)
+    w = max(w, math.exp(-((plot_gap(x, y) - 1.2) / 0.7) ** 2))
+    w = max(w, smoothstep(0.86, 0.935, island_f(x, y)))
+    for rx, ry, rr_ in ROCKS:
+        dd = math.hypot(x - rx, y - ry) - rr_
+        if dd < 1.2:
+            w = max(w, math.exp(-(dd / 0.5) ** 2))
+    return 0.2 + 0.8 * w
 
 
-def tufts(n):
-    """Small low grass tufts scattered over open grass (break up the flat ground at close range)."""
-    G = 'props'
-    rr = random.Random(77)
-    placed = 0
-    while placed < n:
-        x = rr.uniform(BOX['x0'] + 1, BOX['x1'] - 0.5)
-        y = rr.uniform(BOX['y0'] + 0.5, BOX['y1'] - 1)
-        if island_f(x, y) > 0.93 or inside_plot(x, y, 0.9) or path_dist(x, y) < 1.3:
+def free_spot(x, y, path_clear, plot_pad=0.4):
+    if island_f(x, y) > 0.95 or not in_box(x, y, 0.3):
+        return False
+    if path_dist(x, y) < path_clear or inside_plot(x, y, plot_pad):
+        return False
+    # conservatory plinth and stairs (radius 3.3 plus the stair run toward -y)
+    if math.hypot(x - LAB['x'], y - LAB['y']) < 3.45:
+        return False
+    if abs(x - LAB['x']) < 1.25 and LAB['y'] - 4.4 < y < LAB['y']:
+        return False
+    return all(math.hypot(x - ox, y - oy) > orr for ox, oy, orr in OCC)
+
+
+def scatter(kinds, n, seed, path_clear, smin, smax, sink=0.02, plot_pad=0.4, tilt=0.12, shadow=True):
+    rr = random.Random(seed)
+    placed = tries = 0
+    while placed < n and tries < n * 60:
+        tries += 1
+        x = rr.uniform(BOX['x0'], BOX['x1'])
+        y = rr.uniform(BOX['y0'], BOX['y1'])
+        if rr.random() > scatter_weight(x, y) or not free_spot(x, y, path_clear, plot_pad):
             continue
-        s = rr.uniform(0.12, 0.22)
-        o = cyl((x, y, ground_h(x, y) + s * 0.5), s, s * 1.3, 'bush', G, verts=5, r_top=0.0,
-                rot=(rr.uniform(-0.2, 0.2), rr.uniform(-0.2, 0.2), rr.uniform(0, 6.3)), caps=False)
+        s = rr.uniform(smin, smax)
+        inst(rr.choice(kinds), (x, y, ground_h(x, y) - sink),
+             rot=(rr.uniform(-tilt, tilt), rr.uniform(-tilt, tilt), rr.uniform(0, 6.3)), scale=s, shadow=shadow)
         placed += 1
+    return placed
+
+
+def ring_moss(cx, cy, r, n, seed, skip=(), smin=0.18, smax=0.34, z=None):
+    """Moss patches around the foot of a round wall or plinth."""
+    rr = random.Random(seed)
+    for k in range(n):
+        a = rr.uniform(0, 2 * math.pi)
+        if any(abs((a - g + math.pi) % (2 * math.pi) - math.pi) < 0.25 for g in skip):
+            continue
+        rad = r + rr.uniform(-0.05, 0.2)
+        x, y = cx + rad * math.cos(a), cy + rad * math.sin(a)
+        s = rr.uniform(smin, smax)
+        inst(rr.choice(('moss_a', 'moss_b')), (x, y, (ground_h(x, y) if z is None else z) + 0.0),
+             rot=(0, 0, a + rr.uniform(-0.4, 0.4)), scale=(s * 1.4, s, s))
+
+
+def build_scatter():
+    fx, fy, fr = FORGE['x'], FORGE['y'], FORGE['r']
+    gaps = [math.atan2(LAB['y'] - fy, LAB['x'] - fx), math.atan2(OTHER['dock']['y'] - fy, OTHER['dock']['x'] - fx)]
+    # moss and ivy at the foot of the forge rim, on a few rim blocks, around the plinth and on shore tops
+    ring_moss(fx, fy, fr + 0.62, 46, 11, skip=gaps)
+    ring_moss(fx, fy, fr + 0.3, 12, 12, skip=gaps, smin=0.12, smax=0.22, z=0.24)
+    ring_moss(LAB['x'], LAB['y'], 3.32, 30, 13, skip=[-math.pi / 2], smin=0.16, smax=0.3)
+    rr = random.Random(14)
+    for (x, y, z) in SHORE_TOPS:
+        if rr.random() < 0.45:
+            s = rr.uniform(0.2, 0.38)
+            inst(rr.choice(('moss_a', 'moss_b')), (x + rr.uniform(-0.2, 0.2), y + rr.uniform(-0.2, 0.2), z - 0.08),
+                 rot=(0, 0, rr.uniform(0, 6.3)), scale=(s * 1.5, s * 1.1, s))
+    for (x, y, r_) in list(ROCKS):
+        if r_ > 0.35:
+            for k in range(2):
+                a = rr.uniform(0, 6.3)
+                inst('moss_a', (x + r_ * 0.8 * math.cos(a), y + r_ * 0.8 * math.sin(a), ground_h(x, y)),
+                     rot=(0, 0, a), scale=(0.3, 0.22, 0.2))
+    # small things on the lawn, denser near paths, walls, rocks and the shore
+    n_tuft = scatter(('tuft_a', 'tuft_b', 'tuft_c'), TUFTS, 21, PATH_W * 0.42, 0.7, 1.25, tilt=0.15)
+    n_fl = scatter(('flowers_w', 'flowers_y', 'flowers_y', 'flowers_p'), 130, 22, 1.0, 0.8, 1.3)
+    n_pb = scatter(('pebble_a', 'pebble_b'), 140, 23, 1.0, 0.07, 0.16, sink=0.03, tilt=0.3)
+    print('SCATTER tufts %d flowers %d pebbles %d' % (n_tuft, n_fl, n_pb))
+
+
+TUFTS = 1500
 
 
 def build_props():
     # cobble aprons around the two plots (the painting surrounds both with loose cobbles)
     apron(FORGE['x'], FORGE['y'], FORGE['r'] + 0.5, 0.75, 0.6, 1.0, PATH_TOP + 0.013)
     apron(LAB['x'], LAB['y'], 3.25, 0.7, 0.55, 4.0, PATH_TOP + 0.014)
-    for i, (x, y, s) in enumerate([(-19.2, -3.6, 0.5), (-15.0, -6.6, 0.55), (-12.0, -7.2, 0.4),
-                                   (-4.6, -5.6, 0.45), (-2.2, 4.4, 0.35), (-8.6, 7.6, 0.5),
-                                   (-20.0, 5.2, 0.45), (-14.2, 12.4, 0.55), (2.8, 4.2, 0.4)]):
-        bush(x, y, s, 400 + i)
-    # pines: the cluster between the forge and the left shore
-    for i, (x, y, s) in enumerate([(-17.4, -1.6, 0.95), (-18.6, 2.6, 1.15), (-16.9, 6.4, 1.05),
-                                   (-15.2, 9.6, 1.2), (-19.0, 8.6, 0.85), (-13.6, -5.4, 0.8)]):
-        pine(x, y, s, 300 + i)
-    # lanterns: along the hero path and at the forge gate
-    for i, (x, y, f) in enumerate([(-5.4, 2.3, 200), (-6.4, -0.6, 160), (-3.6, -3.2, 120), (-16.3, -1.2, 20)]):
+    # lanterns: along the hero path, at the forge gate and by the conservatory stairs
+    for i, (x, y, f) in enumerate([(-5.4, 2.3, 200), (-6.4, -0.6, 160), (-3.6, -3.2, 120), (-16.3, -1.2, 20),
+                                   (1.6, -4.6, 90), (-1.5, 5.2, 0)]):
         lantern(x, y, i, face=math.radians(f))
     # boulders on the grass
     for i, (x, y, s) in enumerate([(-4.2, 4.0, 0.45), (-3.6, 4.6, 0.3), (-8.0, -4.6, 0.55),
-                                   (-7.4, -5.1, 0.32), (3.6, -3.6, 0.4), (-18.2, -5.6, 0.7)]):
+                                   (-7.4, -5.1, 0.32), (3.6, -3.6, 0.4), (-18.2, -5.6, 0.7),
+                                   (-13.0, 9.6, 0.5), (-9.4, 12.6, 0.4), (2.6, 9.6, 0.45)]):
         boulder(x, y, s, 200 + i)
-    # loose stones in the grass
-    rr = random.Random(55)
-    k = 0
-    while k < 26:
-        x, y = rr.uniform(-19, 4), rr.uniform(-8, 12)
-        if island_f(x, y) > 0.92 or inside_plot(x, y, 0.8) or path_dist(x, y) < 1.0:
-            continue
-        boulder(x, y, rr.uniform(0.08, 0.18), 600 + k, sub=1, flat=0.6)
-        k += 1
     # more crates and a barrel stack left of the forge (the painting's supply corner)
     for (x, y, z, yaw) in ((-17.0, 0.9, 0.0, 0.2), (-16.5, 0.2, 0.0, 0.5), (-16.8, 0.6, 0.55, 0.3)):
         crate((x, y, ground_h(x, y) + z), 0.55, yaw, 'props')
@@ -878,7 +1318,28 @@ def build_props():
     barrel((-3.9, 3.0), 'props')
     crate((-3.2, 2.6, ground_h(-3.2, 2.6)), 0.5, 0.4, 'props')
     crate((-9.8, -4.2, ground_h(-9.8, -4.2)), 0.55, 0.9, 'props')
+    crate((-9.3, -4.7, ground_h(-9.3, -4.7)), 0.45, 0.3, 'props')
     barrel((-10.6, -4.6), 'props')
+    # pines: a fuller stand between the forge and the left shore, a back row toward the crystal garden
+    for i, (x, y, s) in enumerate([(-17.4, -1.6, 0.95), (-18.6, 2.6, 1.15), (-16.9, 6.4, 1.05),
+                                   (-15.2, 9.6, 1.2), (-19.0, 8.6, 0.85), (-13.6, -5.4, 0.8),
+                                   (-18.9, -0.2, 0.75), (-17.6, 4.4, 0.9), (-13.4, 12.0, 1.1),
+                                   (-16.8, 11.6, 0.95), (-11.0, 14.6, 1.05), (-15.2, -6.6, 0.7),
+                                   (-19.6, 5.6, 0.8), (-14.8, 7.9, 0.78)]):
+        pine(x, y, s, 300 + i)
+    # bushes: along the shore, at pine feet, by the paths
+    rr = random.Random(400)
+    for i, (x, y, s) in enumerate([(-19.2, -3.6, 0.9), (-15.0, -6.6, 1.0), (-12.0, -7.2, 0.8),
+                                   (-4.6, -5.6, 0.85), (-2.2, 4.4, 0.7), (-8.6, 7.6, 0.9),
+                                   (-20.0, 5.2, 0.85), (-14.2, 12.4, 1.0), (2.8, 4.2, 0.75),
+                                   (-18.0, 10.6, 0.9), (-20.2, 1.0, 0.8), (-6.6, 9.8, 0.8),
+                                   (-1.8, -6.8, 0.75), (-11.4, 10.4, 0.7), (4.4, 7.2, 0.8),
+                                   (-16.0, -4.2, 0.7), (-10.2, -6.6, 0.75)]):
+        if island_f(x, y) > 0.93:
+            continue
+        inst(rr.choice(('bush_a', 'bush_b', 'bush_c')), (x, y, ground_h(x, y) - 0.05),
+             rot=(0, 0, rr.uniform(0, 6.3)), scale=s * rr.uniform(0.85, 1.1))
+        OCC.append((x, y, 0.6 * s))
 
 
 # ---------------------------------------------------------------- lights, UVs, join
@@ -896,12 +1357,7 @@ def light(name, loc, watts, color, radius):
 
 
 def apply_transforms():
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in PARTS:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = PARTS[0]
-    bpy.ops.object.convert(target='MESH')          # applies modifiers (bevels)
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bake(PARTS)
 
 
 def box_uv(o):
@@ -957,7 +1413,13 @@ def g2v(p):
     return Vector(p)
 
 
+# Golden hour. The same numbers drive the viewer page (viewer/index.html): keep them in step.
+SUN_AZ, SUN_EL = 158.0, 17.0          # sun position compass (0 = +x, 90 = +y, Blender axes) and elevation
+SKY = dict(horizon=(1.0, 0.56, 0.3), low=(0.86, 0.52, 0.46), mid=(0.52, 0.45, 0.6), top=(0.26, 0.3, 0.52))
+
+
 def setup_world(sc):
+    """Sunset gradient by view elevation: warm horizon, rose band, soft violet-blue overhead."""
     w = bpy.data.worlds.new('sunset')
     w.use_nodes = True
     nt = w.node_tree
@@ -969,13 +1431,13 @@ def setup_world(sc):
     nt.links.new(sep.outputs['Z'], ramp.inputs['Fac'])
     cr = ramp.color_ramp
     cr.elements[0].position = 0.0
-    cr.elements[0].color = (1.0, 0.6, 0.36, 1)        # warm horizon glow
-    cr.elements[1].position = 0.6
-    cr.elements[1].color = (0.24, 0.32, 0.56, 1)      # blue-lavender sky
-    mid = cr.elements.new(0.2)
-    mid.color = (0.72, 0.52, 0.52, 1)
+    cr.elements[0].color = (*SKY['horizon'], 1)
+    cr.elements[1].position = 0.55
+    cr.elements[1].color = (*SKY['top'], 1)
+    cr.elements.new(0.07).color = (*SKY['low'], 1)
+    cr.elements.new(0.22).color = (*SKY['mid'], 1)
     nt.links.new(ramp.outputs['Color'], bg.inputs['Color'])
-    bg.inputs['Strength'].default_value = 0.9
+    bg.inputs['Strength'].default_value = 0.75
     sc.world = w
 
 
@@ -986,19 +1448,35 @@ def sun_dir(az_deg, el_deg):
     return -src
 
 
-def setup_lights(sc):
-    ld = bpy.data.lights.new('sun', 'SUN')
-    ld.energy = 6.0
-    ld.color = (1.0, 0.7, 0.42)
-    ld.angle = math.radians(6)
-    o = bpy.data.objects.new('sun', ld)
+def add_sun(name, az, el, energy, color, angle, shadow=True):
+    ld = bpy.data.lights.new(name, 'SUN')
+    ld.energy = energy
+    ld.color = color
+    ld.angle = math.radians(angle)
+    ld.use_shadow = shadow
+    o = bpy.data.objects.new(name, ld)
     bpy.context.collection.objects.link(o)
-    o.rotation_euler = sun_dir(158, 30).to_track_quat('-Z', 'Y').to_euler()
+    o.rotation_euler = sun_dir(az, el).to_track_quat('-Z', 'Y').to_euler()
     LIGHTS.append(o)
-    # render-only open sea to the horizon (the glb carries its own smaller water disc)
-    bpy.ops.mesh.primitive_plane_add(size=600, location=(0, 0, WATER_Z - 0.01))
+    return o
+
+
+def setup_lights(sc):
+    # low warm key from the back-left: long soft shadows toward the camera-right, warm rims on edges
+    add_sun('sun', SUN_AZ, SUN_EL, 6.0, (1.0, 0.64, 0.36), 4.0)
+    # cool sky fill from the front-right, no shadows (keeps the shadow side blue-violet, not black)
+    add_sun('fill', SUN_AZ + 160, 38, 0.55, (0.55, 0.62, 1.0), 20.0, shadow=False)
+    # render-only open sea beyond the glb water (same deep colour and ripples)
+    bpy.ops.mesh.primitive_plane_add(size=900, location=(0, 0, WATER_Z - 0.02))
     sea = _active()
     sea.data.materials.append(M['water'][0])
+    me = sea.data
+    ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+    for i in range(len(me.vertices)):
+        ca.data[i].color = (0.055, 0.12, 0.15, 1.0)
+    for li, l in enumerate(me.uv_layers.active.data):
+        co = me.vertices[me.loops[li].vertex_index].co
+        l.uv = (co.x / RIPPLE_TILE, co.y / RIPPLE_TILE)
     sea.visible_shadow = False
 
 
@@ -1023,8 +1501,43 @@ def setup_render(sc, quick):
         sc.view_settings.look = 'AgX - Punchy'
     except TypeError:
         pass
-    sc.view_settings.exposure = 0.55
+    sc.view_settings.exposure = EXPOSURE
     sc.render.film_transparent = False
+    setup_glow(sc)
+
+
+EXPOSURE = 0.6
+
+
+def setup_glow(sc):
+    """Soft bloom on the lantern, furnace and conservatory glows (compositor glare)."""
+    sc.use_nodes = True
+    nt = sc.node_tree
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    rl = nt.nodes.new('CompositorNodeRLayers')
+    comp = nt.nodes.new('CompositorNodeComposite')
+    gl = nt.nodes.new('CompositorNodeGlare')
+    for t in ('BLOOM', 'FOG_GLOW'):
+        try:
+            gl.glare_type = t
+            break
+        except TypeError:
+            continue
+    for key, val in (('Threshold', 0.8), ('Strength', 0.6), ('Size', 0.6)):
+        if key in gl.inputs:
+            try:
+                gl.inputs[key].default_value = val
+            except Exception:
+                pass
+    for attr, val in (('quality', 'MEDIUM'),):
+        if hasattr(gl, attr):
+            try:
+                setattr(gl, attr, val)
+            except Exception:
+                pass
+    nt.links.new(rl.outputs['Image'], gl.inputs['Image'])
+    nt.links.new(gl.outputs['Image'], comp.inputs['Image'])
 
 
 def guide_camera(sc):
@@ -1085,7 +1598,7 @@ def render(sc, cam, name):
 
 def export_glb(objs):
     bpy.ops.object.select_all(action='DESELECT')
-    for o in objs:
+    for o in objs + INST_OBJS + [P['root'] for P in INST.values()]:
         o.select_set(True)
     for o in LIGHTS:
         if o.data.type == 'POINT':
@@ -1094,7 +1607,8 @@ def export_glb(objs):
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True,
                               export_yup=True, export_animations=False, export_lights=True,
                               export_image_format='JPEG', export_image_quality=82, export_tangents=False,
-                              export_cameras=False, export_extras=False)
+                              export_cameras=False, export_extras=False, export_gpu_instances=True,
+                              export_vertex_color='MATERIAL')
     return path, os.path.getsize(path)
 
 
@@ -1123,15 +1637,51 @@ def make_compare():
         '[0]scale=1280:720[a];[1]scale=1280:720[b];[a][b]hstack', '-q:v', '3', os.path.join(OUT, 'compare.jpg'))
     for n in ('render_guide', 'render_beauty'):
         run('-i', os.path.join(OUT, n + '.png'), '-q:v', '3', os.path.join(OUT, n + '.jpg'))
+    before = os.path.join(OUT, 'before_beauty.jpg')     # the beauty shot before the upgrade pass (kept)
+    if os.path.exists(before):
+        run('-i', before, '-i', os.path.join(OUT, 'render_beauty.png'), '-filter_complex',
+            '[0]scale=1280:720[a];[1]scale=1280:720[b];[a][b]hstack', '-q:v', '3',
+            os.path.join(OUT, 'before-after.jpg'))
     site = arg('--site', None)
     if site:
         os.makedirs(site, exist_ok=True)
-        for n in ('compare.jpg', 'render_guide.jpg', 'render_beauty.jpg', 'corner.glb'):
-            shutil.copy(os.path.join(OUT, n), os.path.join(site, n))
+        for n in ('compare.jpg', 'before-after.jpg', 'render_guide.jpg', 'render_beauty.jpg', 'corner.glb'):
+            if os.path.exists(os.path.join(OUT, n)):
+                shutil.copy(os.path.join(OUT, n), os.path.join(site, n))
+        shutil.copy(os.path.join(HERE, 'viewer', 'index.html'), os.path.join(site, 'index.html'))
     print('COMPARE', os.path.join(OUT, 'compare.jpg'))
 
 
 # ---------------------------------------------------------------- main
+
+def glb_stats(path):
+    """Read the exported glb back: triangles stored in the file vs triangles drawn (instances counted)."""
+    import struct
+    data = open(path, 'rb').read()
+    jl = struct.unpack('<I', data[12:16])[0]
+    G_ = json.loads(data[20:20 + jl])
+    acc = G_['accessors']
+
+    def mesh_tris(mi):
+        t = 0
+        for pr in G_['meshes'][mi]['primitives']:
+            t += (acc[pr['indices']]['count'] if 'indices' in pr else acc[pr['attributes']['POSITION']]['count']) // 3
+        return t
+    stored = sum(mesh_tris(i) for i in range(len(G_['meshes'])))
+    drawn, inst_nodes, inst_copies = 0, 0, 0
+    for nd in G_['nodes']:
+        if 'mesh' not in nd:
+            continue
+        ext = nd.get('extensions', {}).get('EXT_mesh_gpu_instancing')
+        k = acc[ext['attributes']['TRANSLATION']]['count'] if ext else 1
+        if ext:
+            inst_nodes += 1
+            inst_copies += k
+        drawn += mesh_tris(nd['mesh']) * k
+    return dict(stored_tris=stored, drawn_tris=drawn, instanced_nodes=inst_nodes, instanced_copies=inst_copies,
+                extensions=G_.get('extensionsUsed', []), images=len(G_.get('images', [])),
+                materials=len(G_.get('materials', [])))
+
 
 def main():
     os.makedirs(OUT, exist_ok=True)
@@ -1141,6 +1691,7 @@ def main():
     T.make_standins(force=bool(arg('--standins', False)))
     sc = bpy.context.scene
     make_materials()
+    make_protos()
     runs = plan_paths()
     build_ground()
     build_water()
@@ -1149,24 +1700,44 @@ def main():
     build_forge()
     build_shore()
     build_props()
+    build_scatter()
     apply_transforms()
+    wet_band([o for o in PARTS if GROUP[o.name] == 'shore'])
     groups = {}
     for o in PARTS:
         groups[GROUP[o.name]] = groups.get(GROUP[o.name], 0) + tri_count([o])
     for o in PARTS:
         box_uv(o)
     joined = join_by_material()
-    total = tri_count(joined)
-    print('TRIS', total, groups)
+    unique = tri_count(joined)
+    inst_groups = {}
+    for kind, P in INST.items():
+        g_ = inst_groups.setdefault(P['group'], dict(kinds=0, copies=0, mesh_tris=0, drawn_tris=0))
+        g_['kinds'] += 1
+        g_['copies'] += P['n']
+        g_['mesh_tris'] += P['tris']
+        g_['drawn_tris'] += P['tris'] * P['n']
+    inst_drawn = sum(g_['drawn_tris'] for g_ in inst_groups.values())
+    inst_mesh = sum(g_['mesh_tris'] for g_ in inst_groups.values())
+    total = unique + inst_drawn
+    print('TRIS unique %d + instanced %d (shared meshes %d) = %d' % (unique, inst_drawn, inst_mesh, total))
+    print('GROUPS', groups)
+    print('INSTANCED', inst_groups)
     if total > MAX_TRIS:
-        raise RuntimeError('corner has %d triangles, budget %d' % (total, MAX_TRIS))
-    report = dict(tris=total, groups=groups, textures=T.USED, texture_dir=T.TEX_DIR)
+        raise RuntimeError('corner draws %d triangles, budget %d' % (total, MAX_TRIS))
+    report = dict(tris_drawn=total, tris_unique_meshes=unique, tris_instanced_drawn=inst_drawn,
+                  tris_instanced_shared_meshes=inst_mesh, groups_unique=groups, groups_instanced=inst_groups,
+                  textures=T.USED, texture_dir=T.TEX_DIR)
     if not arg('--no-export', False):
         path, size = export_glb(joined)
         print('GLB', path, size)
         report['glb_bytes'] = size
+        report['glb'] = glb_stats(path)
+        print('GLB_STATS', report['glb'])
         if size > MAX_GLB:
             raise RuntimeError('corner.glb is %d bytes, budget %d' % (size, MAX_GLB))
+        if report['glb']['drawn_tris'] > MAX_TRIS:
+            raise RuntimeError('corner.glb draws %d triangles' % report['glb']['drawn_tris'])
     setup_world(sc)
     setup_lights(sc)
     setup_render(sc, quick)
@@ -1175,8 +1746,11 @@ def main():
     bcam = beauty_camera()
     json.dump(report, open(os.path.join(OUT, 'build-report.json'), 'w'), indent=2)
     if not arg('--no-render', False):
-        render(sc, gcam, 'render_guide')
-        render(sc, bcam, 'render_beauty')
+        only = arg('--only', None)
+        if only in (None, 'guide'):
+            render(sc, gcam, 'render_guide')
+        if only in (None, 'beauty'):
+            render(sc, bcam, 'render_beauty')
         make_compare()
     print('BUILD_OK')
 
