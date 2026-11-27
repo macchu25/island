@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Shared steps of the room specs (rooms-market.spec.ts, rooms-workshop.spec.ts, rooms-labs.spec.ts,
- * rooms-breeding.spec.ts): a fresh player,
+ * rooms-breeding.spec.ts, rooms-codex.spec.ts): a fresh player,
  * opening a room, waiting until a room is fully painted, screenshots into test-results/rooms/, and the mocked API states.
  * Screenshot tests carry the @shots tag: `pnpm e2e:shots` runs only them, `pnpm e2e` leaves them out.
  */
@@ -36,12 +36,15 @@ export const HOUR = 3_600_000;
 /** A time this far from now, as the API writes it. Mocked times are relative to when the mock answers. */
 export const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
 
-export type Room = 'market' | 'workshop' | 'labs' | 'breeding';
+export type Room = 'market' | 'workshop' | 'labs' | 'breeding' | 'codex' | 'table';
+/** Each room's dialog name, its top-bar button and the folder of its scene pictures (the two archive rooms share one). */
 const ROOMS = {
-  market: { dialog: 'Chợ', opener: 'Chợ' },
-  workshop: { dialog: 'Xưởng chế tạo', opener: 'Xưởng' },
-  labs: { dialog: 'Phòng thí nghiệm', opener: 'Thí nghiệm' },
-  breeding: { dialog: 'Phòng lai tạo', opener: 'Lai tạo' },
+  market: { dialog: 'Chợ', opener: 'Chợ', scene: 'market' },
+  workshop: { dialog: 'Xưởng chế tạo', opener: 'Xưởng', scene: 'workshop' },
+  labs: { dialog: 'Phòng thí nghiệm', opener: 'Thí nghiệm', scene: 'labs' },
+  breeding: { dialog: 'Phòng lai tạo', opener: 'Lai tạo', scene: 'breeding' },
+  codex: { dialog: 'Codex', opener: 'Codex', scene: 'codex' },
+  table: { dialog: 'Bảng tuần hoàn', opener: 'Bảng tuần hoàn', scene: 'codex' },
 } as const;
 
 /**
@@ -87,9 +90,9 @@ export async function reopenRoom(page: Page, room: Room): Promise<Locator> {
 
 /** Wait until the fonts, the room's scene pictures and every picture in the room are decoded, then two frames. */
 export async function settle(page: Page, room: Room) {
-  await page.evaluate(async (room) => {
+  await page.evaluate(async (scene) => {
     await document.fonts.ready;
-    const scene = [`/assets/rooms/${room}/backdrop.webp`, `/assets/rooms/${room}/band.webp`].map((u) => {
+    const pictures = [`/assets/rooms/${scene}/backdrop.webp`, `/assets/rooms/${scene}/band.webp`].map((u) => {
       const i = new Image();
       i.src = u;
       return i.decode().catch(() => undefined);
@@ -100,9 +103,9 @@ export async function settle(page: Page, room: Room) {
       const done = i.decode().catch(() => undefined);
       return i.loading === 'lazy' && !i.complete ? Promise.race([done, new Promise((r) => setTimeout(r, 2_000))]) : done;
     };
-    await Promise.all([...scene, ...imgs.map(decoded)]);
+    await Promise.all([...pictures, ...imgs.map(decoded)]);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  }, room);
+  }, ROOMS[room].scene);
 }
 
 const SHOT = { animations: 'disabled', caret: 'hide' } as const;
@@ -414,6 +417,39 @@ export async function mockBreeding(page: Page): Promise<BreedingMock> {
   await page.route('**/api/breeding/*/collect', (route) => {
     collected.add(decodeURIComponent(route.request().url().split('/').at(-2) ?? ''));
     return route.fulfill({ json: HARVEST });
+  });
+  return state;
+}
+
+/** A first discoverer's name as long as the API allows (20 characters), with Vietnamese marks. */
+export const LONG_DISCOVERER = 'Nguyễn Thị Minh Khai';
+
+export interface CodexMock {
+  /**
+   * /api/codex with every state, by catalog index: every third chemical unknown; a compound after it mined but never
+   * bred ("chưa lai tạo", 4 held); the rest owned (1 to 5 held), every fourth with a first discoverer. false = the real
+   * answer.
+   */
+  mix: boolean;
+}
+
+/** Install the Codex mock. Change the returned state, then reopen the room to show it. */
+export async function mockCodex(page: Page): Promise<CodexMock> {
+  const state: CodexMock = { mix: false };
+  let kinds: Map<string, string> | null = null;
+  await page.route('**/api/codex', async (route) => {
+    if (!state.mix) return route.fallback();
+    const res = await route.fetch();
+    const body = (await res.json()) as { entries: { chemicalId: string }[] };
+    kinds ??= new Map(((await (await page.request.get('/api/catalog')).json()) as { chemicals: { id: string; kind: string }[] })
+      .chemicals.map((c) => [c.id, c.kind]));
+    body.entries = body.entries.map((e, i) => {
+      if (i % 3 === 1) return { ...e, state: 'unknown', count: 0, bred: false, firstDiscoverer: null };
+      if (kinds!.get(e.chemicalId) === 'compound' && i % 3 === 2) return { ...e, state: 'discovered', count: 4, bred: false, firstDiscoverer: null };
+      const first = i % 4 === 0 ? { displayName: LONG_DISCOVERER, at: '2026-01-01T00:00:00.000Z' } : null;
+      return { ...e, state: 'owned', count: 1 + (i % 5), bred: true, firstDiscoverer: first };
+    });
+    await route.fulfill({ response: res, json: body });
   });
   return state;
 }
