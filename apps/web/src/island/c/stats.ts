@@ -24,6 +24,10 @@ export interface IslandStats {
   monsterTris: number;
   islandTris: number;
   islandDrawCalls: number;
+  /** Island files of the load queue (base, places, scatter): loaded, total, failed or timed out. */
+  filesLoaded: number;
+  filesTotal: number;
+  filesFailed: number;
 }
 
 declare global {

@@ -106,8 +106,10 @@ function GrabGl() {
 }
 
 const setUrl = (search: string) => window.history.replaceState(null, '', `/${search}`);
+let manifestStatus = 200;
 const swallow = (e: ErrorEvent) => e.preventDefault();
 beforeEach(() => {
+  manifestStatus = 200;
   gltfUrls.length = 0;
   scenes.clear();
   grabbed = null;
@@ -116,7 +118,7 @@ beforeEach(() => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/assets/island-c/manifest.json')) return new Response(MANIFEST_TEXT);
+      if (url.includes('/assets/island-c/manifest.json')) return manifestStatus === 200 ? new Response(MANIFEST_TEXT) : new Response('nope', { status: 404 });
       return new Response(JSON.stringify({ available: [] }));
     }),
   );
@@ -181,7 +183,32 @@ describe('rehearsal pure logic', () => {
   });
 });
 
+describe('rehearsal readout text', () => {
+  const reading = {
+    fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, stalls: 0, maxFrameMs: 21, tier: 'high' as const, dpr: 1.75,
+    monsters: 3, monsterTris: 100, islandTris: 900, islandDrawCalls: 7, filesLoaded: 3, filesTotal: 4, filesFailed: 1,
+  };
+  it('shows the island files after mons and before stall', () => {
+    const lines = statsText(reading).split('\n');
+    expect(lines.map((l) => l.split(' ')[0])).toEqual(['fps', 'tris', 'island', 'calls', 'tier', 'mons', 'files', 'stall']);
+    expect(lines[6]).toBe('files  3/4  failed 1');
+  });
+  it('says so when island C did not load and the classic island is shown', () => {
+    expect(statsText(null, true)).toBe('island c: not loaded (classic shown)');
+    expect(statsText(reading, true)).toBe('island c: not loaded (classic shown)');
+    expect(statsText(null)).toBe('stats: waiting');
+  });
+});
+
 describe('rehearsal mode', () => {
+  it('the plate says island C is not loaded when its manifest fails', async () => {
+    manifestStatus = 404;
+    setUrl('?island=c&rehearsal=1');
+    const view = render(client()(<LabScreen />));
+    expect(await screen.findByText('island c: not loaded (classic shown)')).toBeInTheDocument();
+    view.unmount();
+  });
+
   it('the stats overlay is absent without rehearsal=1 and present with it', async () => {
     for (const [search, present] of [['?island=c', false], ['?island=c&rehearsal=1', true], ['?rehearsal=1', false]] as const) {
       setUrl(search);
@@ -228,6 +255,8 @@ describe('rehearsal mode', () => {
     expect(s.frameMs).toBeCloseTo(100, 5);
     expect(s.fps).toBeCloseTo(10, 5);
     expect(s.dpr).toBe(gl.getPixelRatio());
+    // Every island file of the queue loaded: base, breeding, metal, scatter.
+    expect([s.filesLoaded, s.filesTotal, s.filesFailed]).toEqual([4, 4, 0]);
     // A frame that renders the shadow map is not a reading: its counters include the shadow pass.
     gl.shadowMap.needsUpdate = true;
     await act(async () => { await r.advanceFrames(1, 0.1); });

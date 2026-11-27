@@ -262,6 +262,7 @@ export function IslandCScene({
   const manifest = useIslandCManifest().data;
   const [filesSettled, setFilesSettled] = useState(false);
   const onReady = useCallback(() => setFilesSettled(true), []);
+  const [files, setFiles] = useState<FileCounts>({ loaded: 0, failed: 0, total: 0 });
   const tier = useTier(useIslandReady(filesSettled));
   useEffect(() => {
     onDprMax?.(TIER[tier].dprMax);
@@ -270,9 +271,9 @@ export function IslandCScene({
   return (
     <>
       <Atmosphere />
-      <IslandCWorld manifest={manifest} tier={tier} running={running} rehearsal={rehearsal} onReady={onReady} />
+      <IslandCWorld manifest={manifest} tier={tier} running={running} rehearsal={rehearsal} onReady={onReady} onFiles={rehearsal ? setFiles : undefined} />
       <IslandMonsters />
-      {rehearsal && <IslandStatsProbe tier={tier} />}
+      {rehearsal && <IslandStatsProbe tier={tier} files={files} />}
       <IslandControls avoid={hudRects} />
       {e2eProbeEnabled() && <E2EProbe />}
     </>

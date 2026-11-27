@@ -1,5 +1,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from 'react';
+import { useIslandCManifest } from './manifest';
+import type { FileCounts } from './Modules';
 import type { Tier } from './slots';
 import { drawnCounts, getStats, publishStats, SHADOW_NA_S, STATS_PERIOD_S, STATS_WINDOW, subscribeStats, summarize, type IslandStats } from './stats';
 import { MAX_SAMPLE_MS } from './useTier';
@@ -12,9 +14,11 @@ import { MAX_SAMPLE_MS } from './useTier';
  * on), tris and calls are published as -1 (n/a), never as a stale 0. Frames over MAX_SAMPLE_MS stay out of the mean
  * but are counted as stalls, and the window's longest frame includes them. Publishes every STATS_PERIOD_S seconds.
  */
-export function IslandStatsProbe({ tier }: { tier: Tier }) {
+export function IslandStatsProbe({ tier, files }: { tier: Tier; files: FileCounts }) {
   const tierRef = useRef(tier);
   tierRef.current = tier;
+  const filesRef = useRef(files);
+  filesRef.current = files;
   const r = useRef({ samples: [] as number[], deltas: [] as number[], stalls: 0, since: 0, sinceSteady: 0, shadowFrame: true, tris: 0, calls: 0 });
   useEffect(() => () => publishStats(null), []);
   useFrame(({ gl, scene, camera }, delta) => {
@@ -55,6 +59,9 @@ export function IslandStatsProbe({ tier }: { tier: Tier }) {
       monsterTris: m.triangles,
       islandTris: na ? -1 : Math.max(0, s.tris - m.triangles),
       islandDrawCalls: na ? -1 : Math.max(0, s.calls - m.calls),
+      filesLoaded: filesRef.current.loaded,
+      filesTotal: filesRef.current.total,
+      filesFailed: filesRef.current.failed,
     });
   });
   return null;
@@ -80,7 +87,9 @@ const PLATE: CSSProperties = {
 const int = (n: number) => Math.round(n).toLocaleString('en-US');
 const count = (n: number) => (n < 0 ? 'n/a' : int(n));
 
-export function statsText(s: IslandStats | null): string {
+/** `classicShown`: the island C manifest failed and the classic island is drawn, so no reading is island C. */
+export function statsText(s: IslandStats | null, classicShown = false): string {
+  if (classicShown) return 'island c: not loaded (classic shown)';
   if (!s) return 'stats: waiting';
   return [
     `fps    ${s.fps.toFixed(1)}  ${s.frameMs.toFixed(1)} ms`,
@@ -89,6 +98,7 @@ export function statsText(s: IslandStats | null): string {
     `calls  ${count(s.drawCalls)}  island ${count(s.islandDrawCalls)}`,
     `tier   ${s.tier}  dpr ${s.dpr.toFixed(2)}`,
     `mons   ${s.monsters}`,
+    `files  ${s.filesLoaded}/${s.filesTotal}  failed ${s.filesFailed}`,
     `stall  ${s.stalls}  (max ${Math.round(s.maxFrameMs)} ms)`,
   ].join('\n');
 }
@@ -96,9 +106,11 @@ export function statsText(s: IslandStats | null): string {
 /** DOM plate over the Canvas. The caller renders it only in rehearsal mode. */
 export function StatsOverlay() {
   const s = useSyncExternalStore(subscribeStats, getStats, () => null);
+  // Same query as the island view (no second fetch): failed means the classic island is showing.
+  const classicShown = useIslandCManifest().failed;
   return (
     <pre data-testid="island-stats" style={PLATE}>
-      {statsText(s)}
+      {statsText(s, classicShown)}
     </pre>
   );
 }
