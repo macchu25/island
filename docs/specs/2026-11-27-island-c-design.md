@@ -75,24 +75,37 @@ Chosen: B. Reason: it is the only one that meets G2, G4 and G5 together.
 - Files under `apps/web/public/assets/island-c/`: `base.glb`, 13 place modules, `scatter.glb` (the instanced kinds), `materials/<slot>.webp` plus `<slot>_n.webp` and `<slot>_mr.webp`, and a manifest listing files, triangle counts and bytes.
 - Material slots (10): cobblestone, stone-slabs, grass, rock, brick, sandstone, brass, timber, plaster, slate-roof. Glass, water, glow and flat colours are code-defined materials, not texture slots.
 - Texture sizes: colour 1024 px, normal and roughness/metal 512 px. Stand-ins ship until Gemini Batch 5 arrives; the swap is a file replacement plus a visual check.
+- Gemini delivers colour only: seamless square tiles, 1024 px (`docs/art-requests.md`, Batch 5). Normal and roughness/metal maps are derived from the colour image by the existing script (`art/blender/island_c/textures.py`), which also holds the one texel-density rule: metres per tile for each slot (for example cobblestone 2.4 m, grass 7.0 m, brick 1.6 m). Every module uses those scales.
+- Painting versus contract: the painting is a style reference, not a layout. Where the painting shows a building larger or taller than its plot allows (radius r, height 2.5 to 5.0), the contract wins and the model is designed to fit.
 
 ### 6.2 Budgets (replace the old island budgets in `docs/specs/2026-11-20-island-and-models.md`)
 
+All numbers are for the island only. Monsters, their labels and their blob shadows are extra (worst case 46 × 5,000 = 230,000 triangles) and are already in the game today. These are starting numbers: step 2 (performance rehearsal) confirms or changes them before more modelling is done.
+
 | Item | High tier | Low tier |
 |---|---|---|
-| Island triangles drawn (all modules, instances counted each time) | ≤ 350,000 | ≤ 150,000 |
-| Draw calls for the island | ≤ 150 | ≤ 100 |
+| Island triangles drawn (instances counted each time) | ≤ 450,000 | ≤ 250,000 |
+| of which unique geometry (base + 13 places) | ≤ 225,000 | same files |
+| of which scatter instances | ≤ 225,000 | ≤ 25,000 |
+| Draw calls, island only | ≤ 150 | ≤ 110 |
 | Shadow map (static, rendered once after load) | 2048 px | 1024 px |
-| Normal maps | on | off |
+| Colour textures | 1024 px | 512 px |
+| Normal maps | on (512 px) | off |
+| Texture memory on the GPU (10 slots, with mipmaps) | about 85 MB | about 28 MB |
 | Pixel ratio cap | 1.75 | 1.5 |
-| Download, island total | ≤ 12 MB (same files; the low tier draws fewer instances) | |
-| Per place module | ≤ 30,000 triangles, ≤ 1 MB | same file |
 
-Monsters add up to 46 × 5,000 = 230,000 triangles in the worst case; the budgets above are set with that in mind.
+Per file: place module ≤ 20,000 triangles (average ≤ 15,000) and ≤ 500 KB; `base.glb` ≤ 30,000 triangles and ≤ 1.5 MB; `scatter.glb` ≤ 300 KB; textures ≤ 4.5 MB in total. Geometry files carry no images and use meshopt compression. Download, island total: ≤ 14 MB (about 2 MB today).
+
+Draw-call rule: every module is merged by material at export, at most 6 draw calls per module. Each scatter kind is one instanced draw call. All glow sprites are one instanced draw call, and all light-pool decals are one.
+
+If step 2 shows the low tier cannot hold 30 fps, the fallbacks are, in order: fewer scatter instances; a decimated copy of each module for the low tier (the "same files" rule is dropped); KTX2/Basis compressed textures (cuts texture memory to about a quarter, costs a transcoder download).
+
+Shadows: the island casts one static shadow map. Monsters keep their blob shadows as today.
 
 ### 6.3 Quality tiers
 - Two tiers. The low tier draws about 40 % of the scatter instances (the instance lists are ordered so that a prefix of each list is a valid sparse version), drops normal maps and uses the smaller shadow map.
-- Choice: start from a device hint (coarse pointer and small screen → low), then measure frame time during the first seconds on the island and step down once if the mean is under 30 fps. Never step up during a session. No settings UI in this project.
+- Choice: start from a device hint (coarse pointer and small screen → low). After every island file has finished loading and textures are uploaded, measure frame time for a few seconds and step down once if the mean is under 30 fps. Never step up during a session. No settings UI in this project.
+- Reference phone for the 30 fps target: the user's own phone (model to be named by the user). Until then, plan for a Snapdragon 6-series class Android phone at pixel ratio 1.5.
 
 ### 6.4 Look in the game engine
 - Lighting copies the sample viewer's numbers: low warm sun (about 17° elevation), cool fill, sunset gradient sky, AgX tone mapping, fog toward the horizon colour.
@@ -117,7 +130,7 @@ Monsters add up to 46 × 5,000 = 230,000 triangles in the worst case; the budget
 
 ## 8. Risks
 
-- Performance on phones is the main risk; step 2 exists to find out early. If the low tier cannot hold 30 fps, the fallbacks are, in order: fewer scatter instances, merged static geometry per place, 512 px colour textures.
+- Performance on phones is the main risk; step 2 exists to find out early. The fallbacks are listed in 6.2.
 - The game look may stay behind the Blender look without bloom. Step 1 shows this on the first day; the user judges it there.
 - Stand-in textures cap the quality at about 60 % of the painting until Batch 5 arrives.
 - 13 hand-scripted places is a lot of modelling. Each place is reviewed against its painting crop, and the batch size keeps a bad direction from spreading.
@@ -130,6 +143,9 @@ File and function layout of the Blender package; exact instance counts per place
 
 - Approach B and the two-tier scheme.
 - No bloom; sprites and decals instead.
-- Download budget grows from about 2 MB to ≤ 12 MB.
+- Download budget grows from about 2 MB to ≤ 14 MB.
+- Budgets are island-only and provisional until the phone rehearsal (step 2).
+- Derived normal and roughness maps; no KTX2 in the first pass.
+- The layout contract wins over the painting where they disagree.
 - Old island stays for players until the whole new island is accepted.
 - Floor height stays 0.025 (the sample used 0.03 and must be corrected).
