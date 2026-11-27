@@ -3,8 +3,8 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Shared steps of the room specs (rooms-market.spec.ts, rooms-workshop.spec.ts): a fresh player, opening a room, waiting
- * until a room is fully painted, screenshots into test-results/rooms/, and the mocked API states.
+ * Shared steps of the room specs (rooms-market.spec.ts, rooms-workshop.spec.ts, rooms-labs.spec.ts): a fresh player,
+ * opening a room, waiting until a room is fully painted, screenshots into test-results/rooms/, and the mocked API states.
  * Screenshot tests carry the @shots tag: `pnpm e2e:shots` runs only them, `pnpm e2e` leaves them out.
  */
 export const OUT = fileURLToPath(new URL('../../test-results/rooms/', import.meta.url));
@@ -35,10 +35,11 @@ export const HOUR = 3_600_000;
 /** A time this far from now, as the API writes it. Mocked times are relative to when the mock answers. */
 export const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
 
-export type Room = 'market' | 'workshop';
+export type Room = 'market' | 'workshop' | 'labs';
 const ROOMS = {
   market: { dialog: 'Chợ', opener: 'Chợ' },
   workshop: { dialog: 'Xưởng chế tạo', opener: 'Xưởng' },
+  labs: { dialog: 'Phòng thí nghiệm', opener: 'Thí nghiệm' },
 } as const;
 
 /**
@@ -321,5 +322,40 @@ export async function mockWorkshop(page: Page): Promise<WorkshopMock> {
     await route.fulfill({ response: res, json: me });
   });
   await page.route('**/api/workshop/jobs/*/collect', (route) => route.fulfill({ json: { product: { productId: 'steel', count: 1 } } }));
+  return state;
+}
+
+/** Labs "mix": every state twice over. [owned, useful] per item id. */
+const LABS_MIX: Record<string, [boolean, boolean]> = {
+  furnace: [true, true],
+  pressure: [false, true],
+  cold: [false, false],
+  electrolysis: [false, true],
+  'catalyst:Fe': [true, true],
+  'catalyst:Pt': [false, true],
+  'catalyst:V2O5': [false, false],
+  'catalyst:MnO2': [false, false],
+};
+
+export interface LabsMock {
+  /** /api/labs with the "mix" states (owned, buyable and not usable machines and catalysts); false = the real answer. */
+  mix: boolean;
+  /** /api/labs/buy answers 409 INSUFFICIENT_COINS (cần 150, có 20) instead of buying; false = the real buy. */
+  refuse: boolean;
+}
+
+/** Install the labs mocks. Change the returned state, then reopen the room to show it. */
+export async function mockLabs(page: Page): Promise<LabsMock> {
+  const state: LabsMock = { mix: false, refuse: false };
+  await page.route('**/api/labs', async (route) => {
+    if (!state.mix || route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch();
+    const body = (await res.json()) as { items: { id: string; owned: boolean; useful: boolean }[] };
+    body.items = body.items.map((i) => (LABS_MIX[i.id] ? { ...i, owned: LABS_MIX[i.id]![0], useful: LABS_MIX[i.id]![1] } : i));
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.route('**/api/labs/buy', (route) => (state.refuse
+    ? route.fulfill({ status: 409, json: { error: { code: 'INSUFFICIENT_COINS', message: 'Not enough Xu: need 150, have 20', details: { needed: 150, have: 20 } } } })
+    : route.fallback()));
   return state;
 }
