@@ -29,11 +29,10 @@ const VIOLET: AccentPalette = { rgb: '186 104 255', bright: '208 150 255', pale:
    not a pastel tint. Ink 12.6:1 on it, 10.7:1 on hull; title 14.6:1 on hull. */
 const SILVER: AccentPalette = { rgb: '201 214 230', bright: '228 236 245', pale: '240 245 251', ink: '#0b1420', title: '#f2f6fb' };
 
-/** Accent of each room. Codex and the periodic table share 'codex'. Style 4: a room that has not moved to this style
- * yet glows cyan; it gets its own palette here when it moves. Lime stays the colour of Xu in every room. */
+/** Accent of each room. Codex and the periodic table share 'codex'. Style 4: a room that moves to this style (Bến khai
+ * thác has not yet) gets its own palette here. Lime stays the colour of Xu in every room. */
 export const ROOM_ACCENTS = {
   market: CYAN,
-  expedition: CYAN,
   workshop: AMBER,
   labs: INDIGO,
   breeding: VIOLET,
@@ -121,7 +120,7 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
     <h2 className={`${headingInFrame ? 'room-title relative z-10 ' : ''}hud-plate hud-plate--title max-w-full break-words font-display text-[1.75rem] font-semibold leading-tight sm:text-[2rem]`}>
       <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" className="shrink-0">
         <path d="M8 1.5l6 3.5v8L8 16.5 2 13V5z" fill="none" strokeWidth="1.6" style={{ stroke: 'var(--hud)' }} />
-        <path d="M8 6l2.6 1.5v3L8 12l-2.6-1.5v-3z" style={{ fill: 'var(--xu)' }} />
+        <path d="M8 6l2.6 1.5v3L8 12l-2.6-1.5v-3z" style={{ fill: 'var(--hud-bright)' }} />
       </svg>
       {name}
     </h2>

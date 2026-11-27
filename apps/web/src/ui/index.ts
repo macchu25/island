@@ -1,7 +1,7 @@
 export { Button, type ButtonProps } from './Button';
 export { Card } from './Card';
 export { CardFooter } from './CardFooter';
-export { Coin, CoinIcon } from './Coin';
+export { CoinIcon } from './Coin';
 export { CountChip } from './CountChip';
 export { DeviceBay, type DevicePower } from './DeviceBay';
 export { ErrorStrip } from './ErrorStrip';
@@ -10,7 +10,6 @@ export { Incubator, type IncubatorState } from './Incubator';
 export { Instrument } from './Instrument';
 export { OptionChip } from './OptionChip';
 export { PriceTag } from './PriceTag';
-export { ProgressRing } from './ProgressRing';
 export { ROOM_ACCENTS, RoomShell, accentVars, type AccentPalette, type RoomAccent, type RoomShellProps, type RoomTab } from './RoomShell';
 export { useRoomOpen } from './roomPresence';
 export { Silhouette } from './Silhouette';

@@ -162,11 +162,29 @@ it('status marks use mint, Xu marks keep lime', () => {
   expect(workshop.match(/\.ws-chamber\[data-state='done'\]\s*\{([^}]*)\}/)![1]).toContain('--pad-rgb: var(--ok-rgb)');
   expect(decls(ruleBody('.hud-note--ok'))['--note-rgb']).toBe('var(--ok-rgb)');
   expect(read('workshop/FabricatorBays.tsx')).toMatch(/d="M3 9\.5l4 4 8-9"[^>]*stroke: 'var\(--ok\)'/);
+  // A finished fabricator bay has the mint edge and brackets, as a finished incubator does; not the accent edge.
+  const doneBay = workshop.match(/\.ws-bay\[data-bay='done'\]\s*\{([^}]*)\}/)![1]!;
+  expect(decls(doneBay)['--edge']).toBe(decls(ruleBody('.hud-incub--done'))['--edge']);
+  expect(decls(doneBay)['--bracket']).toBe('var(--ok)');
+  expect(doneBay).not.toMatch(/--hud|--xu/);
   // Lime stays: price tag, buy button, coin, reward text.
   expect(decls(ruleBody('.hud-tag')).color).toBe('var(--xu)');
   expect(decls(ruleBody('.hud-btn--buy'))['--btn-face']).toBe('var(--xu)');
-  expect(read('ui/Coin.tsx')).toContain('text-xu');
+  expect(read('ui/Coin.tsx')).toMatch(/fill: 'var\(--xu\)'/);
   expect(read('market/StallCard.tsx')).toMatch(/text-xu hud-xu-glow">\s*<CoinIcon/);
+});
+
+/* Lime is Xu only (a price, a reward, pay or buy, the focus ring). A mark that means none of these takes the room accent
+   or steel: the core of the room title icon, the idle radar's blip, the wash on every room frame. */
+it('no lime outside Xu: the room title icon, the idle radar and the room frame wash use the accent or steel', () => {
+  const XU = /--xu|text-xu/;
+  expect(read('ui/RoomShell.tsx'), 'RoomShell (title icon)').not.toMatch(XU);
+  const idle = read('market/StallCard.tsx').match(/function IdleNote\(\)[\s\S]*?\n\}/)![0];
+  expect(idle, 'idle radar').not.toMatch(XU);
+  expect(idle).toContain("fill: 'var(--hud-bright)'");
+  const frame = ruleBody('.room-frame');
+  expect(frame, 'room frame wash').not.toMatch(XU);
+  expect(frame).toContain('rgb(var(--steel-rgb) / 0.06)');
 });
 
 it('mint text ("(bạn có N)" on an order card) holds 4.5:1 on the accent panel fill, even over a white pixel', () => {

@@ -102,28 +102,55 @@ const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].so
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const over = (fg: number[], alpha: number, bg: number[]) => fg.map((v, i) => v * alpha + bg[i]! * (1 - alpha));
 
-/** The kit glass panel every HUD plate uses: its lightest stop, rgb(24 36 52 / 0.94). */
-const PANEL = { rgb: [24, 36, 52], alpha: 0.94 };
+/* The real values, read from tokens.css: the kit glass panel every HUD plate uses (both stops of its fill) and the
+   text colour tokens the HUD paints on it. */
+const TOKENS = readFileSync(join(__dirname, '../src/ui/tokens.css'), 'utf8');
+const ruleOf = (css: string, selector: string) => {
+  const esc = selector.split(',').map((p) => p.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*,\\s*');
+  const body = css.match(new RegExp(`(^|\\n)${esc}\\s*\\{([^}]*)\\}`))?.[2];
+  if (body === undefined) throw new Error(`no rule ${selector}`);
+  return Object.fromEntries([...body.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+};
+const ROOT = { ...ruleOf(TOKENS, ':root'), ...ruleOf(TOKENS, ':root, .room-frame, .room-accent') };
+/** A token's colour as [r, g, b]: resolves var() and rgb(var(--x-rgb)) down to channels or a hex. */
+const colour = (value: string): number[] => {
+  const v = value.replace(/var\((--[\w-]+)\)/g, (_, n: string) => {
+    if (!(n in ROOT)) throw new Error(`unknown token ${n}`);
+    return ROOT[n]!;
+  });
+  if (v !== value) return colour(v);
+  if (/^#[0-9a-f]{6}$/i.test(v)) return hex(v);
+  const m = v.match(/^rgb\(\s*(\d+) (\d+) (\d+)\s*\)$/) ?? v.match(/^(\d+) (\d+) (\d+)$/);
+  if (!m) throw new Error(`cannot read colour ${value}`);
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+};
+/** The stops of the panel fill, each [r, g, b] with its alpha. */
+const PANEL_STOPS = [...ruleOf(TOKENS, '.hud-panel')['--fill']!.replace(/var\((--[\w-]+)\)/g, (_, n: string) => ROOT[n]!)
+  .matchAll(/rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)/g)].map((m) => ({ rgb: [Number(m[1]), Number(m[2]), Number(m[3])], alpha: Number(m[4]) }));
 const WHITE = [255, 255, 255];
 /** The darkest sea colour: the sea material (island/Terrain.tsx). The rendered sea is lighter: its darkest pixel in the
  *  rest shots is rgb(111 179 201) at 1920x1080. A darker background only raises the ratios, so white is the worst case. */
 const SEA = hex('#4fb3d9');
-const TEXT = {
-  'fg (labels, names)': '#e6f4fa',
-  'fg-soft (player name, hints, logout)': '#9db2c1',
-  'accent (icons, count)': '#22e3f5',
-  'title (brand, Nhiệm vụ)': '#bff8ff',
-  'xu (balance)': '#b6f23a',
-  'ok (Xong, all done)': '#4ade80',
+/** Each HUD text colour, by the token the HUD uses for it. */
+const TEXT: Record<string, string> = {
+  'fg (labels, names)': '--fg',
+  'fg-soft (player name, hints, logout)': '--fg-soft',
+  'accent (icons, count)': '--hud',
+  'title (brand, Nhiệm vụ)': '--title',
+  'xu (balance)': '--xu',
+  'ok (Xong, all done)': '--ok',
 };
 
-it('the panel recipe is the one measured here', () => {
-  const css = readFileSync(join(__dirname, '../src/ui/tokens.css'), 'utf8');
-  expect(css).toContain('--fill: linear-gradient(180deg, rgb(24 36 52 / 0.94), rgb(var(--abyss-rgb) / 0.96));');
+it('the panel fill is read from tokens.css: two translucent stops', () => {
+  expect(PANEL_STOPS).toHaveLength(2);
+  for (const s of PANEL_STOPS) expect(s.alpha).toBeGreaterThan(0.5);
 });
 
-it.each(Object.entries(TEXT))('%s holds 4.5:1 on the HUD plate over white and over the sea', (_name, colour) => {
-  for (const bg of [WHITE, SEA]) expect(ratio(hex(colour), over(PANEL.rgb, PANEL.alpha, bg))).toBeGreaterThanOrEqual(4.5);
+it.each(Object.entries(TEXT))('%s holds 4.5:1 on the HUD plate over white and over the sea', (_name, token) => {
+  const fg = colour(`var(${token})`);
+  for (const stop of PANEL_STOPS) {
+    for (const bg of [WHITE, SEA]) expect(ratio(fg, over(stop.rgb, stop.alpha, bg))).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 /* ---------- The phone layout leaves the start view a place for the island ---------- */

@@ -1,30 +1,61 @@
 import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 
 /*
- * One IntersectionObserver for every element that loads something heavy only near the viewport (a sway sheet).
- * "Near" is within 300 px above or below the viewport. Without IntersectionObserver (tests, old browsers) nothing is
- * ever near, so callers keep their light fallback.
+ * Shared IntersectionObservers for elements that run or load something heavy only near what the player sees (a sway
+ * sheet, a tank's bubbles). A root margin only grows the observer's root: inside a room the element scrolls in the
+ * room's body, not in the viewport, so each element is observed against its nearest scrolling ancestor (found once,
+ * when it is first observed), or the viewport when it has none. One observer per root and margin, dropped when it
+ * watches nothing. Without IntersectionObserver (tests, old browsers) nothing is reported.
  */
-const callbacks = new Map<Element, (near: boolean) => void>();
-let observer: IntersectionObserver | null = null;
 
-function observe(el: Element, cb: (near: boolean) => void): () => void {
+/** The closest ancestor that scrolls (overflow auto or scroll on either axis), or null for the viewport. */
+export function scrollRoot(el: Element): Element | null {
+  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (/(auto|scroll|overlay)/.test(`${s.overflow} ${s.overflowY} ${s.overflowX}`)) return p;
+  }
+  return null;
+}
+
+interface Watcher {
+  io: IntersectionObserver;
+  callbacks: Map<Element, (near: boolean) => void>;
+}
+const watchers = new Map<Element | null, Map<string, Watcher>>();
+
+/** Call `cb` with true or false each time `el` comes within `margin` (CSS root margin) of its scroll root, or leaves. */
+export function observeNear(el: Element, margin: string, cb: (near: boolean) => void): () => void {
   if (typeof IntersectionObserver === 'undefined') return () => {};
-  observer ??= new IntersectionObserver((entries) => {
-    for (const e of entries) callbacks.get(e.target)?.(e.isIntersecting);
-  }, { rootMargin: '300px 0px' });
-  callbacks.set(el, cb);
-  observer.observe(el);
+  const root = scrollRoot(el);
+  let byMargin = watchers.get(root);
+  if (!byMargin) watchers.set(root, (byMargin = new Map()));
+  let w = byMargin.get(margin);
+  if (!w) {
+    const callbacks = new Map<Element, (near: boolean) => void>();
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) callbacks.get(e.target)?.(e.isIntersecting);
+    }, { root, rootMargin: margin });
+    w = { io, callbacks };
+    byMargin.set(margin, w);
+  }
+  const watcher = w;
+  const group = byMargin;
+  watcher.callbacks.set(el, cb);
+  watcher.io.observe(el);
   return () => {
-    callbacks.delete(el);
-    observer?.unobserve(el);
+    watcher.callbacks.delete(el);
+    watcher.io.unobserve(el);
+    if (watcher.callbacks.size > 0) return;
+    watcher.io.disconnect();
+    group.delete(margin);
+    if (group.size === 0) watchers.delete(root);
   };
 }
 
-/** True while the element is within 300 px of the viewport. */
+/** True while the element is within 300 px above or below what its scroll root shows. */
 export function useNear(ref: RefObject<Element | null>): boolean {
   const [near, setNear] = useState(false);
-  useEffect(() => (ref.current ? observe(ref.current, setNear) : undefined), [ref]);
+  useEffect(() => (ref.current ? observeNear(ref.current, '300px 0px', setNear) : undefined), [ref]);
   return near;
 }
 

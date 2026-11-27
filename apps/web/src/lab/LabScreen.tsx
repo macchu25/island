@@ -12,6 +12,7 @@ import { MonsterDetail } from '../codex/MonsterDetail';
 import { PeriodicTable } from '../codex/PeriodicTable';
 import type { NdcRect } from '../island/camera';
 import { IslandScene } from '../island/IslandScene';
+import { PauseBehindRooms } from '../island/PauseBehindRooms';
 import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
 import { WorkshopPanel } from '../workshop/WorkshopPanel';
 import { MarketPanel } from '../market/MarketPanel';
@@ -56,6 +57,8 @@ export function LabScreen() {
         }}
       >
         <IslandScene running={running} hudRects={hudRects} />
+        {/* Once per canvas, beside the scene: the island stops drawing under a room, whichever scene is shown. */}
+        <PauseBehindRooms />
       </Canvas>
       <Hud room={room} onCollected={setResult} />
       {room === 'codex' && <CodexPanel />}

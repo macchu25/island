@@ -129,7 +129,7 @@ function IdleNote() {
         <circle cx="22" cy="22" r="12" fill="none" strokeWidth="1.5" strokeDasharray="3 4" style={{ stroke: 'rgb(var(--hud-rgb) / 0.25)' }} />
         <path d="M22 22L36 13" strokeWidth="2" strokeLinecap="round" style={{ stroke: 'var(--hud)' }} />
         <circle cx="22" cy="22" r="2.5" style={{ fill: 'var(--hud)' }} />
-        <circle cx="30" cy="27" r="1.8" style={{ fill: 'var(--xu)' }} />
+        <circle cx="30" cy="27" r="1.8" style={{ fill: 'var(--hud-bright)' }} />
       </svg>
       <p className="break-words text-center font-semibold leading-snug text-fg-soft">{EMPTY_TEXT}</p>
     </div>

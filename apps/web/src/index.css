@@ -9,3 +9,23 @@
 @import './breeding/breeding.css';
 @import './codex/codex.css';
 @import './hud/hud.css';
+
+/* viewport-fit=cover lets the page run under a phone's notch and home bar. The screens outside the rooms and the HUD
+   keep their content inside the safe areas; with no inset these are the old spacings (p-6; top-12, bottom-4,
+   inset-x-2, from 768 px inset-x-[12%]). */
+.screen-safe {
+  padding: calc(1.5rem + env(safe-area-inset-top, 0px)) calc(1.5rem + env(safe-area-inset-right, 0px))
+    calc(1.5rem + env(safe-area-inset-bottom, 0px)) calc(1.5rem + env(safe-area-inset-left, 0px));
+}
+.expedition-sheet {
+  top: calc(3rem + env(safe-area-inset-top, 0px));
+  right: calc(0.5rem + env(safe-area-inset-right, 0px));
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  left: calc(0.5rem + env(safe-area-inset-left, 0px));
+}
+@media (min-width: 768px) {
+  .expedition-sheet {
+    right: max(12%, env(safe-area-inset-right, 0px));
+    left: max(12%, env(safe-area-inset-left, 0px));
+  }
+}

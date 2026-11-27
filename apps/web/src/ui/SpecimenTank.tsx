@@ -1,26 +1,21 @@
 import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { observeNear } from './near';
 import { bubblesFor, floatFor } from './specimen';
 
 /*
- * One IntersectionObserver for every tank on the page. A tank runs its bubbles and float only while it is near the
- * viewport: the observer sets data-run on it, and the CSS pauses every animation in a tank without it. Where the browser
- * has no IntersectionObserver (tests, very old browsers) tanks simply always run.
+ * A tank runs its bubbles and float only while it is within 120 px of what its scroll root shows (the room's body, or
+ * the viewport): the shared observer (near.ts) sets data-run on it, and the CSS pauses every animation in a tank
+ * without it. Where the browser has no IntersectionObserver (tests, very old browsers) tanks simply always run.
  */
-let observer: IntersectionObserver | null = null;
 function watch(el: HTMLElement): () => void {
   if (typeof IntersectionObserver === 'undefined') {
     el.dataset.run = '';
     return () => {};
   }
-  observer ??= new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      const t = e.target as HTMLElement;
-      if (e.isIntersecting) t.dataset.run = '';
-      else delete t.dataset.run;
-    }
-  }, { rootMargin: '120px 0px' });
-  observer.observe(el);
-  return () => observer?.unobserve(el);
+  return observeNear(el, '120px 0px', (near) => {
+    if (near) el.dataset.run = '';
+    else delete el.dataset.run;
+  });
 }
 
 export interface SpecimenTankProps {

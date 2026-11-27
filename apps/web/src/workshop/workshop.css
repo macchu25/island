@@ -83,6 +83,12 @@
 .ws-bay[data-bay='idle'] {
   align-items: stretch;
 }
+/* A finished bay keeps the accent glass but has the mint edge of every "done" item (ready to take out), as a finished
+   incubator does. */
+.ws-bay[data-bay='done'] {
+  --edge: linear-gradient(155deg, var(--ok), rgb(var(--ok-rgb) / 0.4) 30%, rgb(var(--ok-rgb) / 0.28) 70%, var(--ok));
+  --bracket: var(--ok);
+}
 .ws-bay[data-bay='idle'] .ws-chamber {
   height: auto;
   min-height: 60px;

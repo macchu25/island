@@ -120,7 +120,7 @@
   background-color: var(--abyss);
   background-image:
     radial-gradient(ellipse at 85% 0%, rgb(var(--hud-rgb) / 0.14), transparent 55%),
-    radial-gradient(ellipse at 0% 100%, rgb(var(--xu-rgb) / 0.06), transparent 50%),
+    radial-gradient(ellipse at 0% 100%, rgb(var(--steel-rgb) / 0.06), transparent 50%),
     linear-gradient(rgb(var(--hud-rgb) / 0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgb(var(--hud-rgb) / 0.05) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 24px 24px, 24px 24px;
