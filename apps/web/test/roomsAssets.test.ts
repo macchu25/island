@@ -11,6 +11,8 @@ const SRC = join(__dirname, '../src');
 const BACKDROP_MAX = 250_000;
 const BAND_MAX = 60_000;
 const ROOMS_TOTAL_MAX = 3_000_000;
+// Sway sprite sheets (monsters and products): the controller accepted 3.22 MB as a documented exception. The ceiling stops silent growth.
+const SWAY_TOTAL_MAX = 3_500_000;
 
 const MARKET: Record<string, [number, number]> = {
   'backdrop.webp': [1600, 900],
@@ -150,6 +152,13 @@ describe('room assets', () => {
   it('assets/rooms stays within 3 MB in total', () => {
     const total = walk(ROOMS).reduce((sum, f) => sum + statSync(f).size, 0);
     expect(total).toBeLessThanOrEqual(ROOMS_TOTAL_MAX);
+  });
+
+  it('the sway sprite sheets stay under their accepted ceiling (3.22 MB today, documented exception)', () => {
+    const total = [...walk(join(PUBLIC, 'assets/monsters/sway')), ...walk(join(PUBLIC, 'assets/products/sway'))]
+      .reduce((sum, f) => sum + statSync(f).size, 0);
+    expect(total).toBeGreaterThan(0);
+    expect(total).toBeLessThanOrEqual(SWAY_TOTAL_MAX);
   });
 
   it('every /assets/rooms/... path written in the app source exists', () => {
