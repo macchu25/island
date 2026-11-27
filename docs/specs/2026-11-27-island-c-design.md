@@ -211,3 +211,13 @@ The user stated that the game is not a phone app: phones are out of scope. Effec
 
 - "The island is a bit small": with detailed buildings the 13 places look cramped on the current layout (island ellipse 21 x 17, plots 2.2 to 5.0). A larger island needs its own layout file for island C (the classic island's files are authored for the current layout). Size to be agreed with the user before the base is built.
 - Camera: the game uses map controls (left drag pans, right drag rotates, wheel zooms). The sample viewer rotated on left drag. Which scheme the game should use is the user's call.
+
+## 14. Island C is the main map; the old map goes (user decision, 2026-11-27)
+
+"Use the new map as the main one, drop the old map." Effects:
+- The classic island is removed when the full island C exists (base and all 13 places). Until then it stays the default URL so the game is playable, and it only has to keep working: the rule that it must stay byte-for-byte unchanged no longer applies.
+- No fallback to the classic island is kept after the flip; the primitive fallback island remains for file failures.
+
+## 15. Freeze on the owner's desktop (reported 2026-11-27)
+
+"Right after the new map loads I can drag it for a moment, then the map freezes." Not reproduced under software GL. Response: a five-level quality ladder that starts low and climbs while the frame rate allows, a render pixel budget per level (the old high tier could render 11 megapixels on a 2560x1440 monitor), recovery from a lost WebGL context, and a readout that names the GPU and shows the time since the last frame. This replaces the two tiers of section 6.3.
