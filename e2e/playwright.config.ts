@@ -5,9 +5,9 @@ import { E2E_API_PORT, E2E_API_URL, E2E_DATABASE_URL, E2E_WEB_PORT, E2E_WEB_URL 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
 /**
- * `pnpm e2e` = db:up, then this config. The api webServer first migrates chemimon_test, truncates
- * the player tables and seeds the real reviewed catalog (drafts off, as in a release), so "first discoverer"
- * is deterministic.
+ * `pnpm e2e` = db:up, then this config, without the @shots screenshot tests (`pnpm e2e:shots` runs only those).
+ * The api webServer first migrates chemimon_test, truncates the player tables and seeds the real reviewed catalog
+ * (drafts off, as in a release), so "first discoverer" is deterministic.
  * The web runs as a production build under `vite preview`, which inherits the /api proxy.
  */
 export default defineConfig({
@@ -18,6 +18,10 @@ export default defineConfig({
   // A retry would replay the loop after the first attempt already claimed First Discovery of H2O.
   retries: 0,
   forbidOnly: !!process.env.CI,
+  // Screenshot tests (tag @shots) only make pictures for people to look at, and a slow machine can time them out, so
+  // the gate leaves them out: `pnpm e2e` runs everything else, `pnpm e2e:shots` (E2E_SHOTS=1) runs only them.
+  grep: process.env.E2E_SHOTS ? /@shots/ : undefined,
+  grepInvert: process.env.E2E_SHOTS ? undefined : /@shots/,
   timeout: 60_000,
   reporter: [['list']],
   outputDir: '../test-results',

@@ -1,0 +1,292 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Shared steps of the room specs (rooms-market.spec.ts, rooms-workshop.spec.ts): a fresh player, opening a room, waiting
+ * until a room is fully painted, screenshots into test-results/rooms/, and the mocked API states.
+ * Screenshot tests carry the @shots tag: `pnpm e2e:shots` runs only them, `pnpm e2e` leaves them out.
+ */
+export const OUT = fileURLToPath(new URL('../../test-results/rooms/', import.meta.url));
+
+export const SHOTS = { tag: '@shots' } as const;
+/** Per-test budget of a screenshot test: each takes about 8 shots at one viewport size. */
+export const SHOT_TIMEOUT = 120_000;
+
+export interface Size {
+  name: string;
+  width: number;
+  height: number;
+}
+export const DESKTOP: Size = { name: '1280x720', width: 1280, height: 720 };
+export const SHORT: Size = { name: '1280x600', width: 1280, height: 600 };
+export const WIDE: Size = { name: '1920x1080', width: 1920, height: 1080 };
+export const PHONE: Size = { name: '390x844', width: 390, height: 844 };
+
+export const MIN = 60_000;
+export const HOUR = 3_600_000;
+/** A time this far from now, as the API writes it. Mocked times are relative to when the mock answers. */
+export const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
+
+export type Room = 'market' | 'workshop';
+const ROOMS = {
+  market: { dialog: 'Chợ', opener: 'Chợ' },
+  workshop: { dialog: 'Xưởng chế tạo', opener: 'Xưởng' },
+} as const;
+
+/* The 3D island keeps drawing behind an open room. Headless Chromium draws WebGL in software (SwiftShader), so at
+   1920x1080 on a loaded machine one frame can take seconds, and a screenshot waits for a frame (8 to 34 s per shot were
+   measured). Rooms cover the whole screen with an opaque layer, so the room specs shrink the island's canvas to 1 px:
+   no pixel of a room changes, and each frame is nearly free. */
+const SMALL_ISLAND_CSS = `[data-testid="island"] { width: 1px !important; height: 1px !important; }`;
+
+/**
+ * Register a fresh player through the API (the page shares the session cookie), then open the island at this size,
+ * with the island's canvas shrunk (see above). Motion is reduced unless a test turns it back on.
+ */
+export async function newPlayer(page: Page, size: Size, prefix: string) {
+  mkdirSync(OUT, { recursive: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  const reg = await page.request.post('/api/auth/register', {
+    data: { email: `${prefix}-${suffix}@example.com`, displayName: `${prefix}_${suffix}`.slice(0, 20), password: 'password123' },
+  });
+  expect(reg.status()).toBe(201);
+  await page.setViewportSize({ width: size.width, height: size.height });
+  await page.goto('/');
+  await expect(page.getByRole('banner').getByLabel('Số Xu')).toHaveText('200 Xu');
+  await page.addStyleTag({ content: SMALL_ISLAND_CSS });
+}
+
+export const roomDialog = (page: Page, room: Room) => page.getByRole('dialog', { name: ROOMS[room].dialog });
+
+/** Open the room from the top bar (it stays open if it already is). */
+export async function openRoom(page: Page, room: Room): Promise<Locator> {
+  const dialog = roomDialog(page, room);
+  if (await dialog.count() === 0) await page.getByRole('banner').getByRole('button', { name: ROOMS[room].opener, exact: true }).click();
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/**
+ * Close and open the room again. Opening it mounts its queries, which refetch, so a changed mock shows without a page
+ * reload. The caller then waits for a fact of the new state.
+ */
+export async function reopenRoom(page: Page, room: Room): Promise<Locator> {
+  const dialog = roomDialog(page, room);
+  if (await dialog.count() > 0) {
+    await dialog.getByRole('button', { name: 'Đóng' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  return openRoom(page, room);
+}
+
+/** Wait until the fonts, the room's scene pictures and every picture in the room are decoded, then two frames. */
+export async function settle(page: Page, room: Room) {
+  await page.evaluate(async (room) => {
+    await document.fonts.ready;
+    const scene = [`/assets/rooms/${room}/backdrop.webp`, `/assets/rooms/${room}/band.webp`].map((u) => {
+      const i = new Image();
+      i.src = u;
+      return i.decode().catch(() => undefined);
+    });
+    const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('[role="dialog"] img'));
+    await Promise.all([...scene, ...imgs.map((i) => i.decode().catch(() => undefined))]);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }, room);
+}
+
+const SHOT = { animations: 'disabled', caret: 'hide' } as const;
+
+export interface ShotOptions {
+  /** Part of the viewport only. */
+  clip?: { x: number; y: number; width: number; height: number };
+  /** 'allow' keeps running animations as they are (the motion-on shots); by default they are finished or stopped. */
+  animations?: 'allow' | 'disabled';
+}
+
+/** The viewport as the player sees it. */
+export async function shoot(page: Page, room: Room, name: string, opts: ShotOptions = {}) {
+  await settle(page, room);
+  await page.screenshot({ ...SHOT, ...opts, path: `${OUT}${name}.png` });
+}
+
+/** Motion on: wait until the room's one-off animations (the slide-in) have finished; looping ones keep running. */
+export async function motionSettled(dialog: Locator) {
+  await dialog.evaluate((d) => Promise.all(d.getAnimations({ subtree: true })
+    .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+    .map((a) => a.finished.catch(() => undefined))));
+}
+
+/** How much of the room's scrolling body is hidden below the fold, in px. */
+export const hiddenBelow = (dialog: Locator) => dialog.evaluate((d) => {
+  const body = Array.from(d.querySelectorAll<HTMLElement>('div')).find((el) => getComputedStyle(el).overflowY === 'auto');
+  return body ? body.scrollHeight - body.clientHeight : 0;
+});
+
+/* The room is a fixed full-screen layer with its own scrolling body. For a tall shot the layer, the frame and the body
+   are let out to their full height for one capture, so the page itself grows and a full-page shot shows every row. */
+const TALL_CSS = `
+html, body { height: auto !important; overflow: visible !important; }
+.room-viewport { position: absolute !important; height: auto !important; min-height: 100vh; }
+.room-frame { height: auto !important; min-height: 100vh; overflow: visible !important; }
+.room-frame > .overflow-y-auto { flex: none !important; overflow: visible !important; }
+`;
+
+/**
+ * The whole scrolled body in one picture (`<name>-tall.png`). Only when something is hidden below the fold, unless
+ * `always` (then it equals the viewport shot when nothing is hidden).
+ */
+export async function shootTall(page: Page, room: Room, dialog: Locator, name: string, always = false) {
+  if (await hiddenBelow(dialog) <= 0) {
+    // Nothing hidden: the viewport shot is the whole body (letting the layers out would drop the vertical centring).
+    if (always) await shoot(page, room, `${name}-tall`);
+    return;
+  }
+  const style = await page.addStyleTag({ content: TALL_CSS });
+  try {
+    await settle(page, room);
+    await page.screenshot({ ...SHOT, fullPage: true, path: `${OUT}${name}-tall.png` });
+  } finally {
+    await style.evaluate((s) => (s as Element).remove());
+  }
+}
+
+/**
+ * One element, close up. The shot is a clip of the viewport around the element's box (after scrolling it into view),
+ * so it does not wait for the element to hold still the way an element screenshot does.
+ */
+export async function shootEl(page: Page, room: Room, el: Locator, name: string, opts: Pick<ShotOptions, 'animations'> = {}) {
+  await el.scrollIntoViewIfNeeded();
+  await settle(page, room);
+  const box = (await el.boundingBox())!;
+  const vp = page.viewportSize()!;
+  const x = Math.max(0, Math.floor(box.x));
+  const y = Math.max(0, Math.floor(box.y));
+  const clip = { x, y, width: Math.min(vp.width, Math.ceil(box.x + box.width)) - x, height: Math.min(vp.height, Math.ceil(box.y + box.height)) - y };
+  await page.screenshot({ ...SHOT, ...opts, clip, path: `${OUT}${name}.png` });
+}
+
+/* ---------- Checks that a picture cannot hide ---------- */
+
+/** No sideways scroll: nothing in the page reaches past the right edge. */
+export async function expectNoSideScroll(page: Page, label: string) {
+  const overflow = await page.evaluate(() => {
+    const wide = Array.from(document.querySelectorAll<HTMLElement>('body *'))
+      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5)
+      .filter((el) => !(el.parentElement && el.parentElement.getBoundingClientRect().right > window.innerWidth + 0.5));
+    return {
+      px: document.documentElement.scrollWidth - window.innerWidth,
+      offenders: wide.slice(0, 5).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)}`),
+    };
+  });
+  expect(overflow.px, `sideways scroll, ${label}: ${overflow.offenders.join(' | ')}`).toBeLessThanOrEqual(0);
+}
+
+/** Every button in the room is at least 48 px tall. */
+export async function expectTouchTargets(dialog: Locator, label: string) {
+  const small = await dialog.evaluate((d) => Array.from(d.querySelectorAll('button'))
+    .map((b) => ({ name: b.getAttribute('aria-label') ?? b.textContent, h: b.getBoundingClientRect().height }))
+    .filter((b) => b.h < 47.5));
+  expect(small, `controls under 48 px, ${label}`).toEqual([]);
+}
+
+/** The focused control draws a visible outline (2 px or more, not "none"). */
+export async function expectFocusRing(el: Locator, label: string) {
+  await expect(el, label).toBeFocused();
+  const ring = await el.evaluate((b) => {
+    const s = getComputedStyle(b);
+    return { style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
+  });
+  expect(ring.style, `${label}: outline style`).not.toBe('none');
+  expect(ring.width, `${label}: outline width`).toBeGreaterThanOrEqual(2);
+}
+
+/** Focus a control from the keyboard (so :focus-visible applies): focus it, step back and forward again. */
+export async function keyboardFocus(page: Page, el: Locator) {
+  await el.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+}
+
+/* ---------- Mocked API states (page.route, room specs only) ---------- */
+
+const chemOrder = (id: string, buyer: string, chemicalId: string, count: number, reward: number, line: string, ms = 3 * HOUR + 12 * MIN) =>
+  ({ id, templateId: id, buyer, chemicalId, count, reward, line, expiresAt: iso(ms) });
+
+/** Market set A: the longest real line, the longest real buyer, a cooling stall and an empty stall. */
+export const stallsA = () => [
+  { id: 'food', name: 'Phố ẩm thực', icon: '🍜', order: chemOrder('a1', 'Xưởng bánh snack', 'n2', 3, 15, 'bơm vào túi snack để bánh không ẩm, không nát'), readyAt: null },
+  { id: 'factory', name: 'Khu nhà máy', icon: '🏭', order: chemOrder('a2', 'Hợp tác xã nông nghiệp', 'nh3', 1, 50, 'làm phân bón cho ruộng lúa'), readyAt: null },
+  { id: 'city', name: 'Dịch vụ thành phố', icon: '🏙️', order: null, readyAt: iso(30 * MIN) },
+  { id: 'tech', name: 'Kim hoàn và công nghệ', icon: '💍', order: null, readyAt: null },
+];
+/** Market set B: the 72-character line, a product order, an expired order, an order the player can fill. */
+export const stallsB = () => [
+  { id: 'food', name: 'Phố ẩm thực', icon: '🍜', order: chemOrder('b1', 'Quán phở', 'nacl', 4, 15, 'nêm món ăn', 25 * MIN), readyAt: null },
+  { id: 'factory', name: 'Khu nhà máy', icon: '🏭', order: chemOrder('b2', 'Xưởng đóng tàu', 'cu2o', 1, 35, 'pha sơn đáy tàu để hà không bám', -MIN), readyAt: null },
+  { id: 'city', name: 'Dịch vụ thành phố', icon: '🏙️', order: chemOrder('b3', 'Xưởng bóng đèn', 'ar', 2, 15, 'bơm vào bóng đèn sợi đốt để dây tóc lâu đứt'), readyAt: null },
+  { id: 'tech', name: 'Kim hoàn và công nghệ', icon: '💍', order: { id: 'b4', templateId: 'home-solar', buyer: 'Nhà dân', productId: 'solar', count: 1, reward: 75, line: 'lắp lên mái để có điện', expiresAt: iso(2 * HOUR) }, readyAt: null },
+];
+
+export interface MarketMock {
+  /** The stalls /api/market/orders answers with (a function, so times are fresh); null = the real answer. */
+  stalls: (() => unknown[]) | null;
+  /** /api/me with a crate of 99 H2 and two products (2 solar panels, 12 extinguishers); false = the real answer. */
+  stock: boolean;
+}
+
+/** Install the market mocks. Change the returned state, then reopen the room to show it. */
+export async function mockMarket(page: Page): Promise<MarketMock> {
+  const state: MarketMock = { stalls: null, stock: false };
+  await page.route('**/api/market/orders', (route) => (state.stalls ? route.fulfill({ json: { stalls: state.stalls() } }) : route.fallback()));
+  await page.route('**/api/me', async (route) => {
+    if (!state.stock) return route.fallback();
+    const res = await route.fetch();
+    const me = (await res.json()) as { inventory: { chemicalId: string; count: number }[]; products: unknown[] };
+    me.inventory = me.inventory.map((s) => (s.chemicalId === 'h2' ? { ...s, count: 99 } : s));
+    me.products = [{ productId: 'solar', count: 2 }, { productId: 'extinguisher', count: 12 }];
+    await route.fulfill({ response: res, json: me });
+  });
+  return state;
+}
+
+/** Workshop "one": one bay running, one idle. */
+export const jobsOne = () => [
+  { id: 'm1', productId: 'solar', status: 'running', startedAt: iso(-5 * MIN), readyAt: iso(25 * MIN) },
+];
+/** Workshop "full": both bays busy, one done ("Nhận"); every "Chế tạo" says "Hết chỗ". */
+export const jobsFull = () => [
+  ...jobsOne(),
+  { id: 'm2', productId: 'steel', status: 'running', startedAt: iso(-20 * MIN), readyAt: iso(-MIN) },
+];
+/** Five recipes unlocked, four locked; the stock gives enough, short and half-short recipes. */
+const UNLOCKED = new Set(['can', 'wire', 'glass', 'roof', 'solar']);
+const STOCK: Record<string, number> = { al: 4, cu: 1, sio2: 3, na2o: 0, fe: 2, zn: 1, si: 2, ag: 0 };
+
+export interface WorkshopMock {
+  /** The jobs /api/workshop answers with, plus the mocked unlocks and stock; null = the real answers. */
+  jobs: (() => unknown[]) | null;
+}
+
+/** Install the workshop mocks (the collect call is always mocked: 1 Thanh thép). Change the state, then reopen. */
+export async function mockWorkshop(page: Page): Promise<WorkshopMock> {
+  const state: WorkshopMock = { jobs: null };
+  await page.route('**/api/workshop', async (route) => {
+    if (!state.jobs || route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch();
+    const body = (await res.json()) as { products: { id: string; unlocked: boolean }[]; jobs: unknown[] };
+    body.products = body.products.map((p) => ({ ...p, unlocked: UNLOCKED.has(p.id) }));
+    body.jobs = state.jobs();
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.route('**/api/me', async (route) => {
+    if (!state.jobs) return route.fallback();
+    const res = await route.fetch();
+    const me = (await res.json()) as { inventory: { chemicalId: string; count: number }[] };
+    me.inventory = [...me.inventory.filter((s) => !(s.chemicalId in STOCK)), ...Object.entries(STOCK).map(([chemicalId, count]) => ({ chemicalId, count }))];
+    await route.fulfill({ response: res, json: me });
+  });
+  await page.route('**/api/workshop/jobs/*/collect', (route) => route.fulfill({ json: { product: { productId: 'steel', count: 1 } } }));
+  return state;
+}
