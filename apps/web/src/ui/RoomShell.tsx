@@ -1,5 +1,6 @@
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { ErrorStrip } from './ErrorStrip';
+import { trapTab } from './modalLayer';
 import { enterRoom } from './roomPresence';
 
 /**
@@ -84,8 +85,6 @@ export interface RoomShellProps {
   children?: ReactNode;
 }
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
 /**
  * The frame every room uses. It covers the whole screen at every size (100dvh, inside the phone's safe areas).
  * From 640 px the scene fills the screen behind the room; on a phone the scene band sits on top and the dark body below.
@@ -111,18 +110,6 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
     dialogRef.current?.focus();
     return () => { if (opener?.isConnected) opener.focus(); };
   }, []);
-
-  // Keep Tab inside the room while it is open (modal dialog).
-  const trapTab = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Tab' || !dialogRef.current) return;
-    const items = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (items.length === 0) return;
-    const first = items[0]!;
-    const last = items[items.length - 1]!;
-    const active = document.activeElement;
-    if (e.shiftKey && (active === first || active === dialogRef.current)) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
-  };
 
   // The accent goes on the room frame; tokens.css builds --hud, --line, ... from it there.
   const style = {
@@ -151,7 +138,9 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
 
   return (
     <div data-testid={testId} className="room-viewport fixed inset-x-0 top-0 z-20 bg-abyss">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={name} tabIndex={-1} onKeyDown={trapTab}
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={name} tabIndex={-1}
+        // Keep Tab inside the room while it is open (modal dialog).
+        onKeyDown={(e) => { if (dialogRef.current) trapTab(dialogRef.current, e); }}
         data-backdrop={backdrop ? '' : undefined} style={style}
         className="room-frame relative flex h-full w-full flex-col overflow-hidden font-body text-fg outline-none motion-safe:animate-room-in">
         {/* Phone scene band: height reserved with or without its image. */}
