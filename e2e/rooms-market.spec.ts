@@ -136,7 +136,7 @@ test('Chợ: keyboard focus draws a visible ring on a tab, "Đóng", "Giao" and 
   await expectFocusRing(step, 'Tăng h2');
 });
 
-test('Chợ: with motion allowed, the specimen tanks bubble and the creature floats', async ({ page }) => {
+test('Chợ: with motion allowed, the specimen tanks bubble and the creature floats and sways', async ({ page }) => {
   const mk = await mockMarket(page);
   await newPlayer(page, DESKTOP, 'mkm');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -151,10 +151,16 @@ test('Chợ: with motion allowed, the specimen tanks bubble and the creature flo
     return { bubble: read(t.querySelector('.hud-tank-bubble')), float: read(t.querySelector('.hud-tank-float')) };
   });
   expect(motion).toEqual({ bubble: { name: 'hud-bubble', state: 'running' }, float: { name: 'hud-float', state: 'running' } });
+  // The creature itself sways: its sheet loads near the viewport and plays in place of the static thumb.
+  const sheet = tank.locator('.hud-sway-sheet');
+  await expect(sheet).toHaveCount(1);
+  expect(await sheet.evaluate((e) => ({ name: getComputedStyle(e).animationName, state: getComputedStyle(e).animationPlayState, bg: getComputedStyle(e).backgroundImage })))
+    .toEqual({ name: 'hud-sway', state: 'running', bg: expect.stringMatching(/\/assets\/monsters\/sway\/\w+\.webp/) });
   // Reduced motion: nothing moves, in the big tanks and in the small ones on the order cards.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const still = (sel: string) => market.evaluate((d, sel) => Array.from(d.querySelectorAll(sel)).map((e) => getComputedStyle(e).animationName), sel);
   await expect.poll(() => still('.hud-tank-bubble, .hud-tank-float').then((n) => [...new Set(n)])).toEqual(['none']);
+  await expect(tank.locator('.hud-sway-sheet'), 'reduced motion shows the static thumb').toHaveCount(0);
   await showTab(market, 'B', 'orders');
   await expect.poll(() => still('.hud-tank--sm .hud-tank-bubble, .hud-tank--sm .hud-tank-float').then((n) => [n.length > 0, ...new Set(n)])).toEqual([true, 'none']);
 });

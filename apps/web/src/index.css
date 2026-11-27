@@ -2,5 +2,6 @@
 @import './ui/fonts.css';
 @import './ui/tokens.css';
 @import './ui/tank.css';
+@import './ui/sway.css';
 @import './market/market.css';
 @import './workshop/workshop.css';

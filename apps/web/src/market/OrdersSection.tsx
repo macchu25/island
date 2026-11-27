@@ -4,6 +4,7 @@ import { useCatalog, useDeliverOrder, useMarketOrders, useMe, useWorkshop } from
 import { formatFormula } from '../monsters/formatFormula';
 import { MonsterThumb } from '../monsters/MonsterThumb';
 import { ProductThumb } from '../products/ProductThumb';
+import { SwayThumb } from '../sway/SwayThumb';
 import { StatusLine, type StatusNote } from '../ui';
 import { orderError } from './orderErrors';
 import { StallCard, type StallOrder } from './StallCard';
@@ -79,7 +80,7 @@ export function OrdersSection() {
       const have = productCounts.get(o.productId) ?? 0;
       return {
         buyer: o.buyer, line: o.line, reward: o.reward, timeLeft,
-        thumb: <ProductThumb assetKey={product?.assetKey ?? o.productId} name={name} size={44} />,
+        thumb: <SwayThumb kind="products" assetKey={product?.assetKey ?? o.productId} size={44}><ProductThumb assetKey={product?.assetKey ?? o.productId} name={name} size={44} /></SwayThumb>,
         seed: o.productId,
         need: `Cần ${o.count} ${name}`, have: `(bạn có ${have})`, enough: have >= o.count,
         canGive: !(have < o.count || left <= 0 || deliver.isPending),
@@ -91,7 +92,7 @@ export function OrdersSection() {
     const have = counts.get(chemicalId) ?? 0;
     return {
       buyer: o.buyer, line: o.line, reward: o.reward, timeLeft,
-      thumb: <MonsterThumb assetKey={monster?.assetKey ?? chemicalId} color={monster?.color ?? '#888888'} formula={formula} size={58} />,
+      thumb: <SwayThumb kind="monsters" assetKey={monster?.assetKey ?? chemicalId} size={58}><MonsterThumb assetKey={monster?.assetKey ?? chemicalId} color={monster?.color ?? '#888888'} formula={formula} size={58} /></SwayThumb>,
       seed: chemicalId, tint: monster?.color,
       need: `Cần ${o.count} ${formatFormula(formula)}`, have: `(bạn có ${have})`, enough: have >= o.count,
       canGive: !(have < o.count || left <= 0 || deliver.isPending),

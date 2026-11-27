@@ -11,6 +11,7 @@ export { ROOM_ACCENTS, RoomShell, type AccentPalette, type RoomAccent, type Room
 export { useRoomOpen } from './roomPresence';
 export { Silhouette } from './Silhouette';
 export { SpecimenTank, type SpecimenTankProps } from './SpecimenTank';
+export { SWAY_SECONDS, SWAY_STEPS, SwaySprite } from './SwaySprite';
 export { StatusLine, type StatusNote } from './StatusLine';
 export { Stepper, type StepperProps } from './Stepper';
 export { TimeIcon } from './TimeIcon';

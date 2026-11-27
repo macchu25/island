@@ -5,6 +5,7 @@ import { formatFormula } from '../monsters/formatFormula';
 import { MonsterThumb } from '../monsters/MonsterThumb';
 import { useUi } from '../state/ui';
 import { ProductThumb } from '../products/ProductThumb';
+import { SwayThumb } from '../sway/SwayThumb';
 import { RoomShell, StatusLine, type StatusNote } from '../ui';
 import { CrateCard } from './CrateCard';
 import { MARKET_ART } from './marketArt';
@@ -106,7 +107,7 @@ export function MarketPanel() {
             const price = floor[o.id] ?? 0;
             return (
               <CrateCard key={o.id} id={o.id} testId="crate" name={o.name} tint={o.color}
-                thumb={<MonsterThumb assetKey={o.assetKey} color={o.color} formula={o.formula} size={104} />}
+                thumb={<SwayThumb kind="monsters" assetKey={o.assetKey} size={104}><MonsterThumb assetKey={o.assetKey} color={o.color} formula={o.formula} size={104} /></SwayThumb>}
                 sub={`${formatFormula(o.formula)} ×${o.count}`} priceTag={`${price} Xu / con`}
                 n={n} max={max} canSell={!sell.isPending && price >= 1}
                 onStep={(v) => setQty((q) => ({ ...q, [o.id]: v }))}
@@ -121,7 +122,7 @@ export function MarketPanel() {
             const price = o.def?.floorPrice ?? 0;
             return (
               <CrateCard key={key} id={o.productId} testId="product-row" name={name}
-                thumb={<ProductThumb assetKey={o.def?.assetKey ?? o.productId} name={name} size={88} />}
+                thumb={<SwayThumb kind="products" assetKey={o.def?.assetKey ?? o.productId} size={88}><ProductThumb assetKey={o.def?.assetKey ?? o.productId} name={name} size={88} /></SwayThumb>}
                 sub={`×${o.count}`} priceTag={`Giá sàn: ${price} Xu`}
                 n={n} max={max} canSell={!sell.isPending && price >= 1}
                 onStep={(v) => setQty((q) => ({ ...q, [key]: v }))}
