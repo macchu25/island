@@ -2,7 +2,7 @@
 rocky shore, pines, lanterns and props, all with image-texture slots.
 
   blender -b -P art/blender/island_c/build.py -- [--textures-dir DIR] [--quick] [--no-render]
-                                                 [--no-export] [--standins]
+                                                 [--no-export] [--standins] [--modules DIR]
 
   --textures-dir  folder with painted <name>.png textures (default art/gemini/textures); any name
                   missing there falls back to the stand-in in art/blender/island_c/standin/
@@ -11,13 +11,19 @@ rocky shore, pines, lanterns and props, all with image-texture slots.
   --site DIR      also copy corner.glb, compare.jpg, before-after.jpg, the render JPEGs and viewer/index.html
                   into DIR (the viewer page folder; DIR/lib must hold three.js)
   --only guide|beauty   render just one of the two shots (iteration)
-  --ffmpeg PATH   ffmpeg binary for the painting crop and compare.jpg (default: the repo's ffmpeg-static)
+  --ffmpeg PATH   ffmpeg binary for the painting crop, compare.jpg and the WebP textures
+                  (default: the repo's ffmpeg-static)
+  --modules DIR   module export for the game instead of corner.glb (no render): DIR/base.glb (ground, shore,
+                  paths, sea, loose props; world position), DIR/breeding.glb and DIR/metal.glb (one place each,
+                  plot centre at the origin), DIR/scatter.glb (one EXT_mesh_gpu_instancing node per kind),
+                  DIR/materials/*.webp (4 files per texture slot) and DIR/glows.json (read and deleted by
+                  pack.mjs, which compresses the files and writes DIR/manifest.json)
 
 Writes art/blender/island_c/out/: corner.glb, render_guide.png (canonical guide camera zoomed to the
 corner), render_beauty.png (closer 3/4 shot), build-report.json.
 
 Coordinates follow apps/web/src/island/layout.json: Blender x = game x, Blender y = -game z, z up.
-Grass at z = 0, habitat floor top 0.03, path top 0.02.
+Grass at z = 0, habitat floor top 0.025, path top 0.02.
 """
 import json
 import math
@@ -49,7 +55,7 @@ CROP = dict(x=220, y=200, w=928, h=522)
 BOX = dict(x0=-27.0, x1=6.5, y0=-9.5, y1=18.5)
 WATER_Z = -1.25
 PATH_TOP = 0.02
-FLOOR_TOP = 0.03
+FLOOR_TOP = 0.025
 PATH_W = 1.7
 
 
@@ -83,11 +89,19 @@ GROUP = {}          # object name -> report group
 LIGHTS = []
 OCC = []            # (x, y, r) footprints of props: scatter keeps off them
 ROCKS = []          # (x, y, r) rocks on the grass: scatter gathers around them
+GLOWS = []          # glow points for the game's sprites: dict(kind, pos, group, anchor)
+ANCHOR = [None]     # (x, y) foot of the lantern / crate / barrel / boulder being built (module selection)
 
 
 # ---------------------------------------------------------------- materials
 
 M = {}
+SLOT_OF = {}        # material key -> (texture slot, tint) for textured keys
+
+
+def tm(key, slot, tint=None, label=None):
+    M[key] = T.tex_mat(slot, tint=tint, label=label)
+    SLOT_OF[key] = (slot, tuple(tint) if tint else (1.0, 1.0, 1.0))
 
 
 def plain(name, color, rough=0.5, metal=0.0, emit=0.0, alpha=1.0):
@@ -111,29 +125,29 @@ def plain(name, color, rough=0.5, metal=0.0, emit=0.0, alpha=1.0):
 
 
 def make_materials():
-    M['grass'] = T.tex_mat('grass')
-    M['cobble'] = T.tex_mat('cobblestone')
-    M['slabs'] = T.tex_mat('stone-slabs', tint=(0.78, 0.78, 0.82), label='t_slabs')
-    M['rock'] = T.tex_mat('rock')
-    M['rim'] = T.tex_mat('rock', tint=(0.85, 0.82, 0.78), label='t_rock_rim')
-    M['sand'] = T.tex_mat('sandstone')
-    M['plinth'] = T.tex_mat('sandstone', tint=(0.5, 0.48, 0.47), label='t_plinth')
-    M['brass'] = T.tex_mat('brass', tint=(0.95, 0.78, 0.55), label='t_brass')
-    M['brick'] = T.tex_mat('brick')
-    M['timber'] = T.tex_mat('timber')
-    M['timber_dark'] = T.tex_mat('timber', tint=(0.45, 0.38, 0.34), label='t_timber_dark')
-    M['iron'] = T.tex_mat('rock', tint=(0.16, 0.16, 0.17), label='t_iron')
-    M['pine'] = T.tex_mat('grass', tint=(0.27, 0.5, 0.38), label='t_pine')
-    M['leaf'] = T.tex_mat('grass', tint=(0.55, 0.85, 0.55), label='t_leaf')
-    M['bush'] = T.tex_mat('grass', tint=(0.42, 0.62, 0.45), label='t_bush')
-    M['trunk'] = T.tex_mat('timber', tint=(0.32, 0.27, 0.24), label='t_trunk')
-    M['earth'] = T.tex_mat('rock', tint=(0.55, 0.42, 0.30), label='t_earth')
-    M['rock_wet'] = T.tex_mat('rock', tint=(0.34, 0.36, 0.34), label='t_rock_wet')
-    M['shore'] = T.tex_mat('rock', tint=(0.95, 0.9, 0.84), label='t_rock_shore')
-    M['moss'] = T.tex_mat('grass', tint=(0.62, 0.9, 0.42), label='t_moss')
-    M['tuft'] = T.tex_mat('grass', tint=(0.95, 1.0, 0.62), label='t_tuft')
-    M['pebble'] = T.tex_mat('rock', tint=(1.0, 0.97, 0.92), label='t_pebble')
-    M['sack'] = T.tex_mat('plaster', tint=(0.82, 0.68, 0.48), label='t_sack')
+    tm('grass', 'grass')
+    tm('cobble', 'cobblestone')
+    tm('slabs', 'stone-slabs', tint=(0.78, 0.78, 0.82), label='t_slabs')
+    tm('rock', 'rock')
+    tm('rim', 'rock', tint=(0.85, 0.82, 0.78), label='t_rock_rim')
+    tm('sand', 'sandstone')
+    tm('plinth', 'sandstone', tint=(0.5, 0.48, 0.47), label='t_plinth')
+    tm('brass', 'brass', tint=(0.95, 0.78, 0.55), label='t_brass')
+    tm('brick', 'brick')
+    tm('timber', 'timber')
+    tm('timber_dark', 'timber', tint=(0.45, 0.38, 0.34), label='t_timber_dark')
+    tm('iron', 'rock', tint=(0.16, 0.16, 0.17), label='t_iron')
+    tm('pine', 'grass', tint=(0.27, 0.5, 0.38), label='t_pine')
+    tm('leaf', 'grass', tint=(0.55, 0.85, 0.55), label='t_leaf')
+    tm('bush', 'grass', tint=(0.42, 0.62, 0.45), label='t_bush')
+    tm('trunk', 'timber', tint=(0.32, 0.27, 0.24), label='t_trunk')
+    tm('earth', 'rock', tint=(0.55, 0.42, 0.30), label='t_earth')
+    tm('rock_wet', 'rock', tint=(0.34, 0.36, 0.34), label='t_rock_wet')
+    tm('shore', 'rock', tint=(0.95, 0.9, 0.84), label='t_rock_shore')
+    tm('moss', 'grass', tint=(0.62, 0.9, 0.42), label='t_moss')
+    tm('tuft', 'grass', tint=(0.95, 1.0, 0.62), label='t_tuft')
+    tm('pebble', 'rock', tint=(1.0, 0.97, 0.92), label='t_pebble')
+    tm('sack', 'plaster', tint=(0.82, 0.68, 0.48), label='t_sack')
     M['flower_w'] = plain('flower_white', (0.92, 0.9, 0.8), rough=0.7)
     M['flower_y'] = plain('flower_yellow', (0.95, 0.7, 0.16), rough=0.7)
     M['flower_p'] = plain('flower_pink', (0.85, 0.42, 0.55), rough=0.7)
@@ -164,6 +178,8 @@ def reg(o, mkey, group, smooth=True):
         p.use_smooth = smooth
     o['tile'] = tile or 0.0
     o['mkey'] = mkey
+    if ANCHOR[0] is not None:
+        o['anchor'] = ANCHOR[0]
     PARTS.append(o)
     GROUP[o.name] = group
     return o
@@ -744,7 +760,7 @@ def build_conservatory():
         o = sphere((px, py, zb + 0.75), 0.5, 'leaf', G, segs=10, rings=6, scale=(1, 1, 1.3))
         lumpy(o, 0.12, 3.0, k)
     # warm light inside
-    light('lab_inner', (x0, y0, zb + 2.2), 320, (1.0, 0.62, 0.32), 0.8)
+    light('lab_inner', (x0, y0, zb + 2.2), 320, (1.0, 0.62, 0.32), 0.8, glow=('lab', (x0, y0, zb + 0.62), G))
 
 
 # ---------------------------------------------------------------- forge yard (metal habitat)
@@ -805,7 +821,8 @@ def build_forge():
     cyl((cx_, cy_, 0.18 + FH + 0.25), 0.2, 1.0, 'iron', G, verts=12)
     torus((cx_, cy_, 0.18 + FH - 0.05), 0.24, 0.06, 'iron', G, maj=12, mn=4)
     cyl((cx_, cy_, 0.18 + FH + 0.85), 0.34, 0.22, 'iron', G, verts=12, r_top=0.08)
-    light('furnace', (mouth.x + dvec.x * 1.8, mouth.y + dvec.y * 1.8, 1.5), 380, (1.0, 0.36, 0.08), 0.8)
+    light('furnace', (mouth.x + dvec.x * 1.8, mouth.y + dvec.y * 1.8, 1.5), 380, (1.0, 0.36, 0.08), 0.8,
+          glow=('fire', (mouth.x - dvec.x * 0.12, mouth.y - dvec.y * 0.12, 0.5), G))     # at the fire bed
     # coal bin + bellows next to the furnace
     bx, by = fx + 1.35 * math.cos(fa - 1.2), fy + 1.35 * math.sin(fa - 1.2)
     box((bx, by, 0.22), (0.7, 0.5, 0.44), 'timber_dark', G, rot=(0, 0, fa), bevel=0.03)
@@ -899,15 +916,18 @@ def build_forge():
 
 def crate(loc, s, yaw, G):
     x, y, z = loc
+    prev, ANCHOR[0] = ANCHOR[0], (x, y)
     OCC.append((x, y, s * 0.8))
     box((x, y, z + s / 2), (s, s, s), 'timber', G, rot=(0, 0, yaw), bevel=0.04)
     for d in (-1, 1):   # dark corner battens on the faces
         box((x, y, z + s / 2), (s + 0.02, s * 0.12, s + 0.02), 'timber_dark', G, rot=(0, 0, yaw + d * 0.0))
     box((x, y, z + s / 2), (s * 0.12, s + 0.02, s + 0.02), 'timber_dark', G, rot=(0, 0, yaw))
+    ANCHOR[0] = prev
 
 
 def barrel(xy, G, h=0.8, r=0.3):
     x, y = xy
+    prev, ANCHOR[0] = ANCHOR[0], (x, y)
     OCC.append((x, y, r + 0.15))
     o = cyl((x, y, h / 2), r, h, 'timber', G, verts=14)
     for v in o.data.vertices:
@@ -918,6 +938,7 @@ def barrel(xy, G, h=0.8, r=0.3):
     o.data.update()
     for z in (0.15, h - 0.15):
         torus((x, y, z), r * 1.1, 0.025, 'iron', G, maj=14, mn=3)
+    ANCHOR[0] = prev
 
 
 # ---------------------------------------------------------------- shared meshes (instanced kinds)
@@ -1052,6 +1073,7 @@ def pine(x, y, s, seed):
 def lantern(x, y, seed, h=2.3, face=None):
     G = 'lanterns'
     z0 = ground_h(x, y)
+    prev, ANCHOR[0] = ANCHOR[0], (x, y)
     cyl((x, y, z0 + 0.08), 0.17, 0.16, 'rock', G, verts=8)
     # timber gallows post: the lantern hangs from an arm, as in the painting
     yaw = random.Random(seed).uniform(0, 6.3) if face is None else face
@@ -1068,8 +1090,10 @@ def lantern(x, y, seed, h=2.3, face=None):
     box((lx, ly, zc), (0.19, 0.19, 0.3), 'lamp', G)
     box((lx, ly, zc - 0.18), (0.27, 0.27, 0.04), 'iron', G)
     cyl((lx, ly, zc + 0.26), 0.22, 0.18, 'iron', G, verts=4, r_top=0.03, rot=(0, 0, math.pi / 4))
-    light('lantern_%d' % seed, (lx, ly, zc - 0.25), LANTERN_W, (1.0, 0.56, 0.24), 0.12)
+    light('lantern_%d' % seed, (lx, ly, zc - 0.25), LANTERN_W, (1.0, 0.56, 0.24), 0.12,
+          glow=('lantern', (lx, ly, zc), G))                 # glow point at the lamp box, not the light below it
     OCC.append((x, y, 0.35))
+    ANCHOR[0] = prev
 
 
 LANTERN_W = 250
@@ -1078,7 +1102,9 @@ LANTERN_W = 250
 def boulder(x, y, s, seed, mkey='rock', G='boulders', z=None, sub=2, flat=0.7):
     z = ground_h(x, y) if z is None else z
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=sub, radius=s, location=(0, 0, 0))
+    prev, ANCHOR[0] = ANCHOR[0], (x, y)
     o = reg(_active(), mkey, G)
+    ANCHOR[0] = prev
     lumpy(o, 0.22 * s, 1.4 / s, seed)
     lumpy(o, 0.07 * s, 4.0 / s, seed + 50)
     rr = random.Random(seed)
@@ -1344,7 +1370,11 @@ def build_props():
 
 # ---------------------------------------------------------------- lights, UVs, join
 
-def light(name, loc, watts, color, radius):
+def light(name, loc, watts, color, radius, glow=None):
+    """Point light (Blender render and corner.glb). glow = (kind, point, group): where the game puts its
+    glow sprite for this light in the module export (lantern / fire / lab)."""
+    if glow:
+        GLOWS.append(dict(kind=glow[0], pos=tuple(glow[1]), group=glow[2], anchor=ANCHOR[0]))
     ld = bpy.data.lights.new(name, 'POINT')
     ld.energy = watts
     ld.color = color
@@ -1616,12 +1646,15 @@ FFMPEG_DEFAULT = os.path.join(os.path.dirname(ROOT), 'sound', 'node_modules', '.
                               'node_modules', 'ffmpeg-static', 'ffmpeg')
 
 
+def ffmpeg_path():
+    ff = arg('--ffmpeg', None) or os.environ.get('FFMPEG') or FFMPEG_DEFAULT
+    return ff if os.path.exists(ff) else shutil.which('ffmpeg')
+
+
 def make_compare():
     """painting_crop.png (same framing as render_guide), compare.jpg (painting left, render right),
     and JPEG copies of the renders."""
-    ff = arg('--ffmpeg', None) or os.environ.get('FFMPEG') or FFMPEG_DEFAULT
-    if not os.path.exists(ff):
-        ff = shutil.which('ffmpeg')
+    ff = ffmpeg_path()
     if not ff:
         print('COMPARE skipped: no ffmpeg')
         return
@@ -1650,6 +1683,382 @@ def make_compare():
                 shutil.copy(os.path.join(OUT, n), os.path.join(site, n))
         shutil.copy(os.path.join(HERE, 'viewer', 'index.html'), os.path.join(site, 'index.html'))
     print('COMPARE', os.path.join(OUT, 'compare.jpg'))
+
+
+# ---------------------------------------------------------------- module export (--modules DIR)
+# The game's format (design 6.1): base + one file per place + instanced scatter, materials named by slot
+# (no images), textures as separate WebP files. Every material key maps to one output material:
+#   slot:<slot>   textured slot; baseColorFactor = mean colour of the slot texture (flat fallback)
+#   flat:<name>   plain colour, glass, water, glow:<kind>
+# The per-surface tint of a key (iron = dark rock, timber_dark, ...) moves into the COLOR_0 vertex colour,
+# so all surfaces of one slot share one material and one draw call (glTF multiplies base colour by COLOR_0).
+
+MOD_SEED = 20261127                       # instance shuffle inside each scatter kind
+PLACES = {'breeding': LAB, 'metal': FORGE}
+PLACE_GROUP = {'conservatory': 'breeding', 'forge': 'metal'}
+LOOSE_GROUPS = ('lanterns', 'props', 'boulders')
+PLACE_MAX_TRIS, PLACE_MAX_DRAWS, BASE_MAX_TRIS = 20000, 6, 30000
+FLOOR_MAX = 0.1                           # nothing taller inside 0.8 x r of a habitat
+HABITATS = {k: g(k, 'habitats') for k in LAYOUT['habitats']}
+ALL_PLOTS = dict({k: g(k) for k in LAYOUT['buildings']}, **HABITATS)
+FIXED_OUT = {'flower_w': 'flat:flower-white', 'flower_y': 'flat:flower-yellow', 'flower_p': 'flat:flower-pink',
+             'glass': 'glass', 'water': 'water', 'smoke': 'flat:smoke', 'smoke_thin': 'flat:smoke-thin',
+             'lamp': 'glow:lantern', 'fire': 'glow:fire', 'potion': 'glow:lab'}
+# Per file: key -> None (left out) or (output material, tint). Brings each place down to 6 materials and each
+# scatter kind down to 1 (one draw call per kind). Every entry is a detail reduction, listed in the report.
+REMAP = {
+    'breeding': {'brick': ('slot:sandstone', (0.9, 0.55, 0.42))},          # flower pots: terracotta sandstone
+    'metal': {'sand': ('slot:rock', (1.0, 0.9, 0.72)),                     # arch stones and pillars
+              'sack': ('slot:rock', (0.62, 0.5, 0.36)),                    # charcoal sacks
+              'smoke': None, 'smoke_thin': None},                          # chimney smoke puffs
+    'base': {},
+    'scatter': {'trunk': ('slot:grass', (0.55, 0.3, 0.22))},               # pine trunks share the needles
+}
+FLOWER_REMAP = {'tuft': ('flat:flowers', None), 'flower_w': ('flat:flowers', None),
+                'flower_y': ('flat:flowers', None), 'flower_p': ('flat:flowers', None)}
+OUT_MATS = {}
+MAT_KEY = {}
+
+
+def default_out(k):
+    if k in SLOT_OF:
+        slot, tint = SLOT_OF[k]
+        return 'slot:' + slot, tint
+    return FIXED_OUT[k], (None if k == 'water' else (1.0, 1.0, 1.0))
+
+
+def bsdf(m):
+    return m.node_tree.nodes['Principled BSDF']
+
+
+def out_material(name):
+    """The shared output material `name` (created on first use; never holds an image)."""
+    if name in OUT_MATS:
+        return OUT_MATS[name]
+    if name.startswith('slot:'):
+        slot = name[5:]
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        b = bsdf(m)
+        b.inputs['Base Color'].default_value = (*T.slot_average(slot), 1)
+        b.inputs['Roughness'].default_value = T.SPEC[slot]['rough']
+        b.inputs['Metallic'].default_value = T.SPEC[slot]['metal']
+    elif name == 'water':
+        m = bpy.data.materials.new(name)           # colour comes from COLOR_0 (shore gradient, foam band)
+        m.use_nodes = True
+        bsdf(m).inputs['Base Color'].default_value = (1, 1, 1, 1)
+        bsdf(m).inputs['Roughness'].default_value = 0.12
+    elif name == 'flat:flowers':
+        m = M['flower_w'][0].copy()                # colours of blades and petals come from COLOR_0
+        bsdf(m).inputs['Base Color'].default_value = (1, 1, 1, 1)
+    else:
+        src = [k for k, v in FIXED_OUT.items() if v == name][0]
+        m = M[src][0].copy()                       # plain colour / glass / glow: no image nodes to strip
+    m.name = name
+    assert m.name == name, 'material name %s is taken' % name
+    for n in m.node_tree.nodes:
+        assert n.type != 'TEX_IMAGE', name
+    OUT_MATS[name] = m
+    return m
+
+
+def tile_of(out_name):
+    return T.SPEC[out_name[5:]]['tile'] if out_name.startswith('slot:') else 0.0
+
+
+def remap_mesh(me, table):
+    """Give mesh `me` the output materials: drop left-out faces, write the tint of every face into the 'Col'
+    corner colour, rescale UVs when a face moves to a slot with another tile size."""
+    keys = [MAT_KEY[m.as_pointer()] for m in me.materials]
+    outs = [table[k] if k in table else default_out(k) for k in keys]
+    if any(o is None for o in outs):
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if outs[f.material_index] is None], context='FACES')
+        bm.to_mesh(me)
+        bm.free()
+    if not me.polygons:
+        return False
+    old = me.color_attributes.get('Col')
+    keep = None
+    if old is not None:                             # water: keep its per-vertex sea colours
+        keep = [tuple(d.color) for d in old.data] if old.domain == 'POINT' else None
+        me.color_attributes.remove(old)
+    ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+    if not me.uv_layers:
+        me.uv_layers.new(name='UVMap')
+    uv = me.uv_layers.active.data
+    flower_col = {k: tuple(bsdf(M[k][0]).inputs['Base Color'].default_value)[:3]
+                  for k in ('flower_w', 'flower_y', 'flower_p')}
+    for p in me.polygons:
+        k = keys[p.material_index]
+        out, tint = outs[p.material_index]
+        if out == 'flat:flowers':                   # blades: grass colour x tuft tint; petals: their colour
+            tint = flower_col.get(k) or tuple(a * b for a, b in zip(T.slot_average('grass'), SLOT_OF[k][1]))
+        src_t, dst_t = M[k][1] or 0.0, tile_of(out)
+        f = src_t / dst_t if src_t and dst_t else 1.0
+        for li in p.loop_indices:
+            if tint is None:
+                ca.data[li].color = keep[me.loops[li].vertex_index] if keep else (1, 1, 1, 1)
+            else:
+                ca.data[li].color = (*tint, 1.0)
+            if f != 1.0:
+                uv[li].uv = uv[li].uv * f
+    me.color_attributes.active_color = ca
+    names = []
+    for o in outs:
+        if o and o[0] not in names:
+            names.append(o[0])
+    mi = [names.index(outs[p.material_index][0]) for p in me.polygons]
+    me.materials.clear()
+    for n in names:
+        me.materials.append(out_material(n))
+    me.polygons.foreach_set('material_index', mi)
+    me.update()
+    return True
+
+
+def centre_xy(o):
+    vs = o.data.vertices
+    return (sum(v.co.x for v in vs) / len(vs), sum(v.co.y for v in vs) / len(vs))
+
+
+def target_of(o):
+    grp = GROUP[o.name]
+    if grp in PLACE_GROUP:
+        return PLACE_GROUP[grp]
+    if grp in LOOSE_GROUPS:
+        a = tuple(o['anchor']) if 'anchor' in o else centre_xy(o)
+        for key, p in PLACES.items():
+            if math.hypot(a[0] - p['x'], a[1] - p['y']) < p['r']:
+                return key
+        if in_any_plot(a):
+            return 'drop'       # stands on a neighbour's plot: that place's module owns the ground there
+    return 'base'
+
+
+def in_any_plot(a):
+    return next((k for k, p in ALL_PLOTS.items() if math.hypot(a[0] - p['x'], a[1] - p['y']) < p['r']), None)
+
+
+def glow_target(gl):
+    if gl['group'] in PLACE_GROUP:
+        return PLACE_GROUP[gl['group']]
+    a = gl['anchor'] or gl['pos'][:2]
+    for key, p in PLACES.items():
+        if math.hypot(a[0] - p['x'], a[1] - p['y']) < p['r']:
+            return key
+    return 'base'
+
+
+def join(objs, name):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1:
+        bpy.ops.object.join()
+    j = _active()
+    j.name = name
+    j.data.name = name
+    return j
+
+
+def three(x, y, z):
+    """Blender point -> three.js axes (Y up)."""
+    return [round(x, 4), round(z, 4), round(-y, 4)]
+
+
+def export_selected(path, objs):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True,
+                              export_yup=True, export_animations=False, export_lights=False,
+                              export_image_format='NONE', export_tangents=False, export_cameras=False,
+                              export_extras=False, export_gpu_instances=True, export_texcoords=True,
+                              export_normals=True, export_vertex_color='NAME', export_vertex_color_name='Col',
+                              export_all_vertex_colors=False, export_materials='EXPORT')
+
+
+def read_glb(path):
+    import struct
+    data = open(path, 'rb').read()
+    jl = struct.unpack('<I', data[12:16])[0]
+    G_ = json.loads(data[20:20 + jl])
+    bin_ = data[20 + jl + 8:] if len(data) > 20 + jl else b''
+    return G_, bin_
+
+
+def read_vec3(G_, bin_, ai, n):
+    import struct
+    acc = G_['accessors'][ai]
+    bv = G_['bufferViews'][acc['bufferView']]
+    assert acc['componentType'] == 5126 and acc['type'] == 'VEC3', acc
+    off = bv.get('byteOffset', 0) + acc.get('byteOffset', 0)
+    stride = bv.get('byteStride', 12)
+    return [struct.unpack_from('<3f', bin_, off + i * stride) for i in range(min(n, acc['count']))]
+
+
+def check_file(path):
+    """Read an exported file back: triangles, primitives (draw calls), no images, UVs on textured slots."""
+    G_, _ = read_glb(path)
+    acc = G_['accessors']
+    mats = [m.get('name', '') for m in G_.get('materials', [])]
+    tris = prims = 0
+    for me in G_['meshes']:
+        for pr in me['primitives']:
+            prims += 1
+            tris += (acc[pr['indices']]['count'] if 'indices' in pr else acc[pr['attributes']['POSITION']]['count']) // 3
+            name = mats[pr['material']] if 'material' in pr else ''
+            if name.startswith('slot:') and 'TEXCOORD_0' not in pr['attributes']:
+                raise RuntimeError('%s: %s has no TEXCOORD_0' % (path, name))
+            if 'COLOR_0' not in pr['attributes']:
+                raise RuntimeError('%s: %s has no COLOR_0 (tint)' % (path, name))
+    if G_.get('images'):
+        raise RuntimeError('%s embeds %d images' % (path, len(G_['images'])))
+    return dict(file=os.path.basename(path), tris=tris, drawCalls=prims, bytes=os.path.getsize(path),
+                materials=sorted(set(mats)))
+
+
+def floor_check(name, verts_xyz, plots):
+    """Floor contract: no vertex taller than FLOOR_MAX inside 0.8 x r of a habitat (xy in the file's space)."""
+    for hk, (cx, cy, r) in plots.items():
+        top = max((z for x, y, z in verts_xyz if math.hypot(x - cx, y - cy) < 0.8 * r), default=0.0)
+        if top > FLOOR_MAX + 1e-4:
+            raise RuntimeError('%s: something reaches z %.3f inside 0.8 x r of habitat %s' % (name, top, hk))
+
+
+def export_modules(out_dir):
+    out_dir = os.path.abspath(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    for m in list(bpy.data.materials):              # free the output names (glass, water, ...)
+        m.name = 'src_' + m.name
+    for k, (m, _) in M.items():
+        MAT_KEY[m.as_pointer()] = k
+    report = {}
+    # ---- unique geometry -> base / breeding / metal
+    parts = {'base': [], 'breeding': [], 'metal': []}
+    dropped = []
+    for o in PARTS:
+        t = target_of(o)
+        if t == 'drop':
+            dropped.append('%s %s at %s in plot %s' % (GROUP[o.name], o.name, tuple(round(v, 2) for v in o['anchor']),
+                                                       in_any_plot(tuple(o['anchor']))))
+            bpy.data.objects.remove(o)
+            continue
+        parts[t].append(o)
+    report['dropped_on_other_plots'] = dropped
+    files = {}
+    for key, objs in parts.items():
+        kept = [o for o in objs if remap_mesh(o.data, REMAP[key])]
+        for o in objs:
+            if o not in kept:
+                bpy.data.objects.remove(o)
+        if key == 'base':                          # sea separate: its own quantisation volume (it is ~200 m wide)
+            sea = [o for o in kept if GROUP[o.name] == 'water']
+            land = [o for o in kept if GROUP[o.name] != 'water']
+            files[key] = [join(land, 'base-land'), join(sea, 'sea')]
+        else:
+            j = join(kept, key)
+            p = PLACES[key]
+            j.data.transform(Matrix.Translation((-p['x'], -p['y'], 0.0)))
+            j.data.update()
+            vs = [v.co for v in j.data.vertices]
+            report[key + '_extent'] = dict(max_radius=round(max(math.hypot(v.x, v.y) for v in vs), 3),
+                                           plot_r=p['r'], min_z=round(min(v.z for v in vs), 4),
+                                           max_z=round(max(v.z for v in vs), 3))
+            files[key] = [j]
+    # floor contract, checked on the final meshes (file space)
+    m_ = [(v.co.x, v.co.y, v.co.z) for v in files['metal'][0].data.vertices]
+    floor_check('metal', m_, {'metal': (0.0, 0.0, FORGE['r'])})
+    b_ = [(v.co.x, v.co.y, v.co.z) for o in files['base'] for v in o.data.vertices]
+    floor_check('base', b_, {k: (h['x'], h['y'], h['r']) for k, h in HABITATS.items()})
+    # ---- scatter: one node per kind, mesh with one material, shuffled instance order
+    kinds, scatter_objs = {}, []
+    srng = random.Random(MOD_SEED)
+    copies = {kind: [o for o in INST_OBJS if o.parent == P['root']] for kind, P in INST.items()}
+    for kind in sorted(INST):
+        P = INST[kind]
+        table = FLOWER_REMAP if kind.startswith('flowers') else REMAP['scatter']
+        remap_mesh(P['mesh'], table)
+        if len(P['mesh'].materials) != 1:
+            raise RuntimeError('scatter kind %s has %d materials' % (kind, len(P['mesh'].materials)))
+        kids = []
+        for o in copies[kind]:
+            hit = in_any_plot((o.location.x, o.location.y))
+            if hit:             # design 6.7: scatter avoids every place radius
+                dropped.append('scatter %s at (%.2f, %.2f) in plot %s' % (kind, o.location.x, o.location.y, hit))
+                bpy.data.objects.remove(o)
+            else:
+                kids.append(o)
+        if len(kids) < 2:       # the exporter only instances 2 or more copies: leave the kind out
+            dropped.append('scatter kind %s left out: %d copies left off the plots' % (kind, len(kids)))
+            for o in kids + [P['root']]:
+                bpy.data.objects.remove(o)
+            continue
+        srng.shuffle(kids)
+        name = kind.replace('_', '-')
+        P['root'].name = name
+        for i, o in enumerate(kids):
+            o.name = '%s-i%05d' % (name, i)       # the exporter walks children in name order
+        for hk, h in HABITATS.items():
+            for o in kids:
+                if math.hypot(o.location.x - h['x'], o.location.y - h['y']) < 0.8 * h['r']:
+                    raise RuntimeError('scatter %s stands inside 0.8 x r of habitat %s' % (name, hk))
+        kinds[name] = dict(count=len(kids), tris=P['tris'],
+                           first=[three(*o.location) for o in kids[:4]])
+        scatter_objs += [P['root']] + kids
+    # ---- glow points, in each file's own space (three.js axes)
+    glows = {'base': [], 'breeding': [], 'metal': []}
+    for gl in GLOWS:
+        key = glow_target(gl)
+        x, y, z = gl['pos']
+        if key in PLACES:
+            x, y = x - PLACES[key]['x'], y - PLACES[key]['y']
+        glows[key].append(dict(kind=gl['kind'], **dict(zip('xyz', three(x, y, z)))))
+    # ---- export and read back
+    stats = {}
+    for key, objs in files.items():
+        path = os.path.join(out_dir, key + '.glb')
+        export_selected(path, objs)
+        stats[key] = check_file(path)
+    path = os.path.join(out_dir, 'scatter.glb')
+    export_selected(path, scatter_objs)
+    stats['scatter'] = check_file(path)
+    G_, bin_ = read_glb(path)
+    seen = {}
+    for nd in G_['nodes']:
+        ext = nd.get('extensions', {}).get('EXT_mesh_gpu_instancing')
+        if ext:
+            seen[nd['name']] = ext
+    if sorted(seen) != sorted(kinds):
+        raise RuntimeError('scatter.glb instanced nodes %s, expected %s' % (sorted(seen), sorted(kinds)))
+    for name, info in kinds.items():
+        got = read_vec3(G_, bin_, seen[name]['attributes']['TRANSLATION'], 4)
+        if any(abs(a - b) > 1e-3 for p, q in zip(got, info['first']) for a, b in zip(p, q)):
+            raise RuntimeError('scatter %s: instance order changed in export: %s vs %s' % (name, got, info['first']))
+        if G_['accessors'][seen[name]['attributes']['TRANSLATION']]['count'] != info['count']:
+            raise RuntimeError('scatter %s: instance count changed in export' % name)
+    # ---- budgets (triangles, draw calls; bytes after compression are checked by pack.mjs)
+    for key in PLACES:
+        if stats[key]['tris'] > PLACE_MAX_TRIS:
+            raise RuntimeError('%s.glb has %d triangles, budget %d' % (key, stats[key]['tris'], PLACE_MAX_TRIS))
+        if stats[key]['drawCalls'] > PLACE_MAX_DRAWS:
+            raise RuntimeError('%s.glb has %d draw calls %s, budget %d' % (key, stats[key]['drawCalls'],
+                                                                          stats[key]['materials'], PLACE_MAX_DRAWS))
+    if stats['base']['tris'] > BASE_MAX_TRIS:
+        raise RuntimeError('base.glb has %d triangles, budget %d' % (stats['base']['tris'], BASE_MAX_TRIS))
+    # ---- textures
+    tex = T.write_web_textures(out_dir, ffmpeg_path())
+    sidecar = dict(glows=glows, scatter=kinds)
+    json.dump(sidecar, open(os.path.join(out_dir, 'glows.json'), 'w'), indent=1)
+    report.update(files=stats, scatter_kinds={k: dict(count=v['count'], tris=v['tris']) for k, v in kinds.items()},
+                  glows=glows, texture_bytes=sum(tex.values()), textures=tex, texture_sources=T.USED)
+    json.dump(report, open(os.path.join(OUT, 'modules-report.json'), 'w'), indent=2)
+    print('MODULES', json.dumps(stats))
+    print('MODULES_EXTENT', {k: v for k, v in report.items() if k.endswith('_extent')})
+    return report
 
 
 # ---------------------------------------------------------------- main
@@ -1708,6 +2117,14 @@ def main():
         groups[GROUP[o.name]] = groups.get(GROUP[o.name], 0) + tri_count([o])
     for o in PARTS:
         box_uv(o)
+    modules = arg('--modules', None)
+    if modules:
+        print('GROUPS', groups)
+        if not ffmpeg_path():
+            raise RuntimeError('--modules needs ffmpeg for the WebP textures (--ffmpeg PATH)')
+        export_modules(modules)
+        print('BUILD_OK (modules; no corner.glb, no render)')
+        return
     joined = join_by_material()
     unique = tri_count(joined)
     inst_groups = {}

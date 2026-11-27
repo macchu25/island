@@ -14,12 +14,17 @@
     "db:generate": "pnpm --filter @chemimon/api db:generate",
     "db:migrate": "bash scripts/with-db.sh pnpm --filter @chemimon/api db:migrate",
     "db:seed": "bash scripts/with-db.sh pnpm --filter @chemimon/api db:seed",
-    "e2e": "pnpm db:up && playwright test -c e2e/playwright.config.ts"
+    "e2e": "pnpm db:up && playwright test -c e2e/playwright.config.ts",
+    "island-c:pack": "node art/blender/island_c/pack.mjs apps/web/public/assets/island-c"
   },
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.5",
     "concurrently": "^10.0.7",
+    "meshoptimizer": "^1.3.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"

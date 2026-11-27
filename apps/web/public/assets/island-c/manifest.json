@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "slots": [
+    "cobblestone",
+    "stone-slabs",
+    "grass",
+    "rock",
+    "brick",
+    "sandstone",
+    "brass",
+    "timber",
+    "plaster",
+    "slate-roof"
+  ],
+  "files": {
+    "base": {
+      "file": "base.glb",
+      "tris": 20862,
+      "bytes": 356348,
+      "drawCalls": 6,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -5.8886,
+          "y": 1.7217,
+          "z": -2.1221
+        },
+        {
+          "kind": "lantern",
+          "x": -6.8886,
+          "y": 1.7011,
+          "z": 0.4221
+        },
+        {
+          "kind": "lantern",
+          "x": -3.86,
+          "y": 1.7,
+          "z": 2.7497
+        },
+        {
+          "kind": "lantern",
+          "x": -15.8114,
+          "y": 1.7656,
+          "z": 1.0221
+        },
+        {
+          "kind": "lantern",
+          "x": 1.6,
+          "y": 1.7,
+          "z": 4.08
+        },
+        {
+          "kind": "lantern",
+          "x": -0.98,
+          "y": 1.7174,
+          "z": -5.2
+        }
+      ]
+    },
+    "breeding": {
+      "file": "breeding.glb",
+      "tris": 9718,
+      "bytes": 152824,
+      "drawCalls": 6,
+      "glows": [
+        {
+          "kind": "lab",
+          "x": 0,
+          "y": 1.64,
+          "z": 0
+        }
+      ]
+    },
+    "metal": {
+      "file": "metal.glb",
+      "tris": 7632,
+      "bytes": 117116,
+      "drawCalls": 6,
+      "glows": [
+        {
+          "kind": "fire",
+          "x": -4.1471,
+          "y": 0.5,
+          "z": -2.2234
+        }
+      ]
+    }
+  },
+  "scatter": {
+    "file": "scatter.glb",
+    "bytes": 193856,
+    "kinds": [
+      {
+        "name": "bush-b",
+        "count": 5,
+        "tris": 128
+      },
+      {
+        "name": "bush-c",
+        "count": 2,
+        "tris": 256
+      },
+      {
+        "name": "cobble-a",
+        "count": 204,
+        "tris": 20
+      },
+      {
+        "name": "cobble-b",
+        "count": 168,
+        "tris": 24
+      },
+      {
+        "name": "flowers-p",
+        "count": 36,
+        "tris": 19
+      },
+      {
+        "name": "flowers-w",
+        "count": 37,
+        "tris": 19
+      },
+      {
+        "name": "flowers-y",
+        "count": 57,
+        "tris": 19
+      },
+      {
+        "name": "moss-a",
+        "count": 62,
+        "tris": 42
+      },
+      {
+        "name": "moss-b",
+        "count": 42,
+        "tris": 42
+      },
+      {
+        "name": "pebble-a",
+        "count": 78,
+        "tris": 20
+      },
+      {
+        "name": "pebble-b",
+        "count": 62,
+        "tris": 20
+      },
+      {
+        "name": "pine-a",
+        "count": 3,
+        "tris": 858
+      },
+      {
+        "name": "pine-b",
+        "count": 2,
+        "tris": 882
+      },
+      {
+        "name": "pine-c",
+        "count": 6,
+        "tris": 738
+      },
+      {
+        "name": "tuft-a",
+        "count": 517,
+        "tris": 8
+      },
+      {
+        "name": "tuft-b",
+        "count": 487,
+        "tris": 7
+      },
+      {
+        "name": "tuft-c",
+        "count": 496,
+        "tris": 9
+      }
+    ]
+  }
+}

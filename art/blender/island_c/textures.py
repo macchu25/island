@@ -10,10 +10,14 @@ From the colour image the loader derives two companion maps (cached in out/deriv
   - <name>_n.png   tangent-space normal map from the luminance (height = blurred luminance)
 so the painted textures get relief and roughness variation through the same path.
 
+write_web_textures() writes the game's copies of all 10 slots as WebP (module export, build.py --modules):
+<slot>.webp (1024), <slot>@512.webp, <slot>_n.webp (512) and <slot>_mr.webp (512, G roughness, B metalness).
+
 Stand-ins are generated with numpy inside Blender: tileable by construction (FFT-filtered noise
 is periodic; Worley cells, bricks and slabs use wrap-around coordinates).
 """
 import os
+import subprocess
 
 import bpy
 import numpy as np
@@ -549,3 +553,53 @@ def water_mat(normal_strength=0.55, rough=0.12):
     nt.links.new(tn.outputs['Color'], nmap.inputs['Color'])
     nt.links.new(nmap.outputs['Normal'], b.inputs['Normal'])
     return m
+
+
+# ---------------------------------------------------------------- web texture files (module export)
+
+WEB_COLOR_Q = 88          # libwebp quality of the colour maps
+WEB_MAP_Q = 92            # normal and metallic-roughness maps: higher, they suffer more from block artefacts
+WEB_MAX_BYTES = 4_500_000  # all 40 files together (design 6.2)
+
+
+def _srgb_to_linear(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+_AVG = {}
+
+
+def slot_average(name):
+    """Mean surface colour of a slot (linear RGB): the flat fallback colour of slot:<name> materials."""
+    if name not in _AVG:
+        rgb = _load_rgb(find_texture(name), 128)
+        _AVG[name] = tuple(float(v) for v in _srgb_to_linear(np.clip(rgb, 0, 1)).reshape(-1, 3).mean(0))
+    return _AVG[name]
+
+
+def write_web_textures(out_dir, ffmpeg):
+    """Write the 4 WebP files of every slot into out_dir/materials. Returns {file name: bytes}."""
+    mdir = os.path.join(out_dir, 'materials')
+    os.makedirs(mdir, exist_ok=True)
+    sizes = {}
+
+    def webp(src, dst, q, scale=None):
+        vf = ['-vf', 'scale=%d:%d:flags=lanczos' % (scale, scale)] if scale else []
+        subprocess.run([ffmpeg, '-y', '-loglevel', 'error', '-i', src, *vf, '-c:v', 'libwebp', '-quality', str(q),
+                        '-compression_level', '6', '-preset', 'none', os.path.join(mdir, dst)], check=True)
+        sizes[dst] = os.path.getsize(os.path.join(mdir, dst))
+
+    for name in SPEC:
+        src = find_texture(name)
+        USED[name] = src
+        mr, nm = _derive(name, src)
+        col = _capped(name, src)
+        webp(col, name + '.webp', WEB_COLOR_Q)
+        webp(col, name + '@512.webp', WEB_COLOR_Q, scale=MAP_SIZE)
+        webp(nm, name + '_n.webp', WEB_MAP_Q)
+        webp(mr, name + '_mr.webp', WEB_MAP_Q)
+    total = sum(sizes.values())
+    print('WEB_TEXTURES %d files, %d bytes' % (len(sizes), total))
+    if total > WEB_MAX_BYTES:
+        raise RuntimeError('textures are %d bytes in total, budget %d' % (total, WEB_MAX_BYTES))
+    return sizes
