@@ -90,20 +90,37 @@ describe('useTier', () => {
     expect(h.seen.length).toBe(n);
     expect(h.last()).toBe('low');
   });
-  it('fast frames stay high; background spike is dropped', async () => {
+  it('one 5 s gap restarts the window, 120 fast frames stay high', async () => {
     const h = await mount(true);
-    await adv(h, 1, 1.5);
-    await adv(h, 250, 0.016);
+    await adv(h, 1, 5);
+    await adv(h, 120, 0.016);
     expect(h.last()).toBe('high');
+    await adv(h, 200, 0.016);
+    expect(h.last()).toBe('high');
+  });
+  it('third over-long frame (restart 3) steps down', async () => {
+    const h = await mount(true);
+    await adv(h, 2, 1.5);
+    expect(h.last()).toBe('high');
+    await adv(h, 1, 1.5);
+    expect(h.last()).toBe('low');
+  });
+  it('frames while document.hidden are ignored', async () => {
+    const h = await mount(true);
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    try {
+      await adv(h, 5, 1.5);
+      await adv(h, 200, 0.04);
+      expect(h.last()).toBe('high');
+    } finally {
+      delete (document as unknown as { hidden?: boolean }).hidden;
+    }
+    await adv(h, 110, 0.04);
+    expect(h.last()).toBe('low');
   });
   it('too few samples (500 ms frames) steps down', async () => {
     const h = await mount(true);
     await adv(h, 9, 0.5);
-    expect(h.last()).toBe('low');
-  });
-  it('frames of 2 s still end the window and step down', async () => {
-    const h = await mount(true);
-    await adv(h, 3, 2);
     expect(h.last()).toBe('low');
   });
   it('forced tier never changes', async () => {
@@ -111,7 +128,7 @@ describe('useTier', () => {
     await adv(h, 200, 0.04);
     expect(h.last()).toBe('high');
     const s = await mount(true, env('?tier=high'));
-    await adv(s, 3, 2);
+    await adv(s, 4, 2);
     expect(s.last()).toBe('high');
     const l = await mount(true, env('?tier=low'));
     expect(l.last()).toBe('low');

@@ -7,6 +7,8 @@ export interface TierEnv { search: string; coarsePointer: boolean; minScreenSide
 
 /** Samples above this are a backgrounded tab, not real frame cost. */
 export const MAX_SAMPLE_MS = 1000;
+/** A third over-long frame means the device is too slow: step down. */
+export const MAX_RESTARTS = 3;
 
 export function readTierEnv(): TierEnv {
   if (typeof window === 'undefined') return { search: '', coarsePointer: false, minScreenSide: 1e6 };
@@ -25,13 +27,25 @@ export function useTier(ready: boolean, env: TierEnv = readTierEnv()): Tier {
   const [tier, setTier] = useState<Tier>(initial.tier);
   const samples = useRef<number[]>([]);
   const elapsed = useRef(0);
+  const restarts = useRef(0);
   const done = useRef(initial.forced !== null || initial.tier === 'low');
 
   useFrame((_, delta) => {
     if (!ready || done.current) return;
-    elapsed.current += delta;
+    if (typeof document !== 'undefined' && document.hidden) return;
     const ms = delta * 1000;
-    if (ms <= MAX_SAMPLE_MS) samples.current.push(ms);
+    if (ms > MAX_SAMPLE_MS) {
+      samples.current = [];
+      elapsed.current = 0;
+      restarts.current += 1;
+      if (restarts.current >= MAX_RESTARTS) {
+        done.current = true;
+        setTier('low');
+      }
+      return;
+    }
+    elapsed.current += delta;
+    samples.current.push(ms);
     if (elapsed.current < MEASURE_SECONDS) return;
     done.current = true;
     // Too few valid samples means the device is too slow to render 20 frames in the window.
