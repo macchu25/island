@@ -10,9 +10,9 @@ import { ROOM_ACCENTS } from '../../src/ui';
 const SRC = join(__dirname, '../../src/');
 const read = (p: string) => readFileSync(SRC + p, 'utf8');
 const files = ['ui', 'market', 'workshop'].flatMap((d) => readdirSync(SRC + d).filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => `${d}/${f}`));
-const LITERALS = /\b(34 227 245|125 242 252|160 248 255|182 242 58|245 46 156)\b|#(22e3f5|7df2fc|b6f23a|f52e9c)\b|rgb_?\(\s*34[ _]227/gi;
+const LITERALS = /\b(34 227 245|125 242 252|160 248 255|182 242 58|74 222 128|245 46 156)\b|#(22e3f5|7df2fc|b6f23a|4ade80|f52e9c)\b|rgb_?\(\s*34[ _]227/gi;
 
-it('no accent, lime or magenta literal outside the channel definitions', () => {
+it('no accent, lime, mint or magenta literal outside the channel definitions', () => {
   const found: string[] = [];
   for (const f of files) {
     read(f).split('\n').forEach((line, i) => {
@@ -52,4 +52,82 @@ it.each(Object.entries(ROOM_ACCENTS))('%s: label on the accent plate, the accent
 
 it('the workshop has its own accent, distinct from the market', () => {
   expect(ROOM_ACCENTS.workshop.rgb).not.toBe(ROOM_ACCENTS.market.rgb);
+});
+
+/* ---------- Colours read from tokens.css, resolved for a room's palette ---------- */
+
+const CSS = read('ui/tokens.css');
+const ruleBody = (selector: string) => {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const body = CSS.match(new RegExp(`(^|\\n)${esc}\\s*\\{([^}]*)\\}`))?.[2];
+  if (body === undefined) throw new Error(`no rule ${selector} in tokens.css`);
+  return body;
+};
+const decls = (body: string) => Object.fromEntries([...body.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+/** The tokens a room frame sees: the :root tokens, the room's five accent channels, then the accent tokens built from them. */
+function roomTokens(p: (typeof ROOM_ACCENTS)[keyof typeof ROOM_ACCENTS]): Record<string, string> {
+  return {
+    ...decls(ruleBody(':root')),
+    '--hud-rgb': p.rgb, '--hud-bright-rgb': p.bright, '--hud-pale-rgb': p.pale, '--hud-ink': p.ink, '--title': p.title,
+    ...decls(ruleBody(':root,\n.room-frame')),
+  };
+}
+const resolve = (v: string, t: Record<string, string>): string => {
+  const next = v.replace(/var\((--[\w-]+)\)/g, (_, name: string) => {
+    if (!(name in t)) throw new Error(`unknown token ${name}`);
+    return t[name]!;
+  });
+  return next === v ? v : resolve(next, t);
+};
+type Rgba = [number, number, number, number];
+const parse = (c: string): Rgba => {
+  const hex = c.match(/^#([0-9a-f]{6})$/i);
+  if (hex) return [0, 2, 4].map((i) => parseInt(hex[1]!.slice(i, i + 2), 16)).concat(1) as Rgba;
+  const m = c.match(/^rgb\(\s*([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\s*\)$/);
+  if (!m) throw new Error(`cannot read colour ${c}`);
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : Number(m[4])];
+};
+const over = (top: Rgba, base: Rgba): string =>
+  [0, 1, 2].map((i) => Math.round(top[i]! * top[3] + base[i]! * (1 - top[3]))).join(' ');
+
+/*
+ * A disabled button is a hatched plate on an opaque deep-sea base, with a grey label. Nothing in it may come from the
+ * room accent, so it reads the same in every room: label on both stripes at 4.5:1 or more.
+ */
+it.each(Object.entries(ROOM_ACCENTS))('%s: a disabled button label holds 4.5:1 on both hatch stripes', (_room, p) => {
+  const label = ruleBody('.hud-btn:disabled');
+  const plate = ruleBody('.hud-btn:disabled::before');
+  expect(label + plate, 'disabled styles use no accent or variant colour').not.toMatch(/--hud|--btn-|--title/);
+  const t = roomTokens(p);
+  const fg = parse(resolve(decls(label).color!, t));
+  expect(fg[3]).toBe(1);
+  const bg = resolve(decls(plate).background!, t);
+  // The last layer is the base: it must be one opaque colour, so nothing behind the button shows through.
+  const base = parse(bg.match(/,\s*(rgb\([^()]*\)|#[0-9a-f]{6})\s*$/i)?.[1] ?? 'none');
+  expect(base[3]).toBe(1);
+  const stripes = [...bg.slice(0, bg.lastIndexOf(',')).matchAll(/rgb\([^()]*\)/g)].map((m) => parse(m[0]));
+  expect(stripes.length).toBeGreaterThanOrEqual(2);
+  const fgRgb = fg.slice(0, 3).join(' ');
+  for (const s of stripes) expect(ratio(fgRgb, over(s, base))).toBeGreaterThanOrEqual(4.5);
+});
+
+/** Hue in degrees of "R G B". */
+function hue(c: string): number {
+  const [r, g, b] = c.split(' ').map((v) => Number(v) / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+const hueGap = (a: string, b: string) => { const d = Math.abs(hue(a) - hue(b)); return Math.min(d, 360 - d); };
+
+it('"enough" has its own colour: 4.5:1 on the well and on hull, and at least 30° of hue from the Xu lime and every accent', () => {
+  const t = decls(ruleBody(':root'));
+  const ok = t['--ok-rgb']!;
+  const well = t['--well-rgb']!;
+  expect(ratio(ok, well)).toBeGreaterThanOrEqual(4.5);
+  expect(ratio(ok, HULL)).toBeGreaterThanOrEqual(4.5);
+  expect(hueGap(ok, t['--xu-rgb']!)).toBeGreaterThanOrEqual(30);
+  for (const p of Object.values(ROOM_ACCENTS)) expect(hueGap(ok, p.rgb)).toBeGreaterThanOrEqual(30);
 });

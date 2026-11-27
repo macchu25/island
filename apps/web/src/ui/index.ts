@@ -1,11 +1,14 @@
 export { Button, type ButtonProps } from './Button';
 export { Card } from './Card';
+export { CardFooter } from './CardFooter';
 export { Coin, CoinIcon } from './Coin';
+export { CountChip } from './CountChip';
 export { ErrorStrip } from './ErrorStrip';
 export { HexFrame } from './HexFrame';
 export { PriceTag } from './PriceTag';
 export { ProgressRing } from './ProgressRing';
 export { ROOM_ACCENTS, RoomShell, type AccentPalette, type RoomAccent, type RoomShellProps, type RoomTab } from './RoomShell';
+export { Silhouette } from './Silhouette';
 export { StatusLine, type StatusNote } from './StatusLine';
 export { Stepper, type StepperProps } from './Stepper';
 export { TimeIcon } from './TimeIcon';

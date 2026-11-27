@@ -9,7 +9,7 @@ export interface StallOrder {
   /** "Cần 3 N₂", then `have` "(bạn có 4)": together the frozen line "Cần 3 N₂ (bạn có 4)"; the count never wraps apart. */
   need: string;
   have: string;
-  /** The player holds enough: "(bạn có N)" lights up lime. */
+  /** The player holds enough: "(bạn có N)" lights up mint (the "enough" colour). */
   enough?: boolean;
   line: string;
   reward: number;
@@ -84,7 +84,7 @@ function OrderCard({ order }: { order: StallOrder }) {
       <div className="flex min-w-0 items-center gap-3">
         <HexFrame>{order.thumb}</HexFrame>
         <span className="min-w-0 break-words font-semibold leading-snug">
-          {order.need}{' '}<span className={`whitespace-nowrap ${order.enough ? 'text-xu' : 'text-fg-soft'}`}>{order.have}</span>
+          {order.need}{' '}<span className={`whitespace-nowrap ${order.enough ? 'text-ok' : 'text-fg-soft'}`}>{order.have}</span>
         </span>
       </div>
       <p className="break-words text-[0.92rem] leading-snug text-fg-soft">“{order.line}”</p>

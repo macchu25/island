@@ -1,8 +1,7 @@
 /* Xưởng chế tạo room, style 4: fabricator bays (the job slots) and the recipe bank. Colours and the shared parts (panel,
-   button, price tag, hex frame, notices) come from ui/tokens.css; the room's accent is amber (ROOM_ACCENTS.workshop);
-   lime stays the colour of Xu and of a count that is enough. Text always sits on dark glass, never on the scene.
-   Paint rule (R4): the only filter here is on a locked blueprint's picture, which is not transformed; the only
-   transform is the finished product's bob, which carries no filter. */
+   button, price tag, hex frame, count chip, silhouette, card footer, notices) come from ui/tokens.css; the room's accent
+   is amber (ROOM_ACCENTS.workshop); lime stays the colour of Xu. Text always sits on dark glass, never on the scene.
+   Paint rule (R4): no filter here; the only transform is the finished product's bob, which carries no filter. */
 
 /* ---------- Fabricator bays ---------- */
 
@@ -78,6 +77,15 @@
 .ws-chamber[data-state='idle'] {
   --pad-rgb: var(--steel-rgb);
   box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.24);
+}
+/* An idle chamber is short (60 px), so a fresh player sees more recipes. Next to a working bay it stretches to the
+   row's height, so both chambers in a row stay the same height. */
+.ws-bay[data-bay='idle'] {
+  align-items: stretch;
+}
+.ws-bay[data-bay='idle'] .ws-chamber {
+  height: auto;
+  min-height: 60px;
 }
 .ws-chamber-emitter {
   position: absolute;
@@ -214,7 +222,6 @@
 
 .ws-recipe {
   --cut: 14px;
-  container-type: inline-size;
   padding: 12px 14px 12px 10px;
 }
 /* A locked blueprint: steel edge (hud-panel--muted) over a faint blueprint grid. */
@@ -262,89 +269,4 @@
   bottom: 0;
   display: flex;
   justify-content: center;
-}
-.ws-recipe-pic {
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-/* Encrypted: the picture darkened to a silhouette under scan lines. */
-.ws-recipe-pic--locked > img {
-  filter: grayscale(1) brightness(0.42);
-}
-.ws-recipe-pic--locked::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(0deg, rgb(var(--steel-rgb) / 0.16) 0 1px, transparent 1px 4px);
-}
-.ws-lock {
-  position: absolute;
-  top: 34px;
-  left: 50%;
-  display: grid;
-  width: 30px;
-  height: 30px;
-  margin-left: -15px;
-  place-items: center;
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
-  background: rgb(var(--well-rgb) / 0.92);
-  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.55);
-}
-
-/* An ingredient: the monster in a small hex and have/need on a dark chip. */
-.ws-ing {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 9px 2px 3px;
-  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
-  background: var(--well);
-  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.3);
-}
-.ws-ing-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.95rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--xu);
-}
-.ws-ing--short {
-  box-shadow: inset 0 0 0 1px rgb(var(--alert-rgb) / 0.7);
-}
-.ws-ing--short .ws-ing-count {
-  color: var(--alert-text);
-}
-.ws-ing-mark {
-  width: 16px;
-  height: 16px;
-  font-size: 0.7rem;
-}
-.ws-ing-mark::before {
-  inset: 2px;
-}
-
-/* Footer: the craft time and the action; below 360 px of card width the action takes its own row. */
-.ws-recipe-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 10px 12px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.ws-recipe[data-locked] .ws-recipe-foot {
-  border-top-color: rgb(var(--steel-rgb) / 0.22);
-}
-.ws-recipe-act {
-  flex-basis: 100%;
-}
-@container (min-width: 360px) {
-  .ws-recipe-act {
-    flex-basis: auto;
-    min-width: 148px;
-  }
 }

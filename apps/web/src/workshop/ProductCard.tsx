@@ -3,7 +3,7 @@ import { span } from '../market/span';
 import { formatFormula } from '../monsters/formatFormula';
 import { MonsterThumb } from '../monsters/MonsterThumb';
 import { ProductThumb } from '../products/ProductThumb';
-import { Button, HexFrame, PriceTag, TimeIcon } from '../ui';
+import { Button, CardFooter, CountChip, HexFrame, PriceTag, Silhouette, TimeIcon } from '../ui';
 
 export type ProductView = Product & { unlocked: boolean };
 
@@ -43,11 +43,10 @@ export function ProductCard({ product, ingredients, canCraft, slotsFull, busy, o
         <div className="ws-recipe-pod">
           <span aria-hidden="true" className="ws-recipe-pad" />
           <HexFrame size="lg" tone={locked ? 'muted' : 'accent'}>
-            <span className={locked ? 'ws-recipe-pic ws-recipe-pic--locked' : 'ws-recipe-pic'}>
-              <ProductThumb assetKey={product.assetKey} name={product.name} size={76} />
-            </span>
+            {locked
+              ? <Silhouette><ProductThumb assetKey={product.assetKey} name={product.name} size={76} /></Silhouette>
+              : <ProductThumb assetKey={product.assetKey} name={product.name} size={76} />}
           </HexFrame>
-          {locked && <LockBadge />}
           <span className="ws-recipe-tag"><PriceTag>Giá sàn: {product.floorPrice} Xu</PriceTag></span>
         </div>
         <div className="flex min-w-0 flex-col gap-1.5">
@@ -56,58 +55,24 @@ export function ProductCard({ product, ingredients, canCraft, slotsFull, busy, o
           </p>
           <p className="break-words text-sm leading-snug text-fg-soft">Công thức chế tạo: {recipe}</p>
           <span className="flex flex-wrap gap-1.5">
-            {ingredients.map((i) => <Ingredient key={i.chemicalId} item={i} />)}
+            {ingredients.map((i) => (
+              <CountChip key={i.chemicalId} label={formatFormula(i.formula)} have={i.have} need={i.need}
+                thumb={<MonsterThumb assetKey={i.assetKey} color={i.color} formula={i.formula} size={40} />} />
+            ))}
           </span>
           <p className="break-words text-sm leading-snug text-fg-soft">“{product.line}”</p>
         </div>
       </div>
-      <div className="ws-recipe-foot">
-        <span className="flex min-h-12 min-w-0 flex-1 items-center gap-2">
+      <CardFooter
+        info={<>
           <TimeIcon size={26} />
           <span className="whitespace-nowrap text-sm tabular-nums text-fg-soft">Thời gian: {span(product.durationS * 1000)}</span>
-        </span>
-        {product.unlocked ? (
-          <Button variant="primary" disabled={busy || reason !== null} reason={reason ?? undefined} onClick={onStart}
-            className="ws-recipe-act">Chế tạo</Button>
+        </>}
+        action={product.unlocked ? (
+          <Button variant="primary" disabled={busy || reason !== null} reason={reason ?? undefined} onClick={onStart}>Chế tạo</Button>
         ) : (
-          <Button variant="buy" price={product.blueprintPrice} disabled={busy} onClick={onBuy}
-            className="ws-recipe-act">Mua bản vẽ</Button>
-        )}
-      </div>
+          <Button variant="buy" price={product.blueprintPrice} disabled={busy} onClick={onBuy}>Mua bản vẽ</Button>
+        )} />
     </div>
-  );
-}
-
-/**
- * An ingredient: the monster in a small hex and "have/need". Enough: lime count. Short: magenta frame, a "!" mark and
- * a magenta count, so it reads without colour too. Read aloud as "Al 1/2".
- */
-function Ingredient({ item }: { item: IngredientView }) {
-  const short = item.have < item.need;
-  const formula = formatFormula(item.formula);
-  return (
-    <span role="img" aria-label={`${formula} ${item.have}/${item.need}`} data-short={short ? '' : undefined}
-      className={`ws-ing ${short ? 'ws-ing--short' : ''}`}>
-      <HexFrame size="sm" tone={short ? 'alert' : 'accent'}>
-        <MonsterThumb assetKey={item.assetKey} color={item.color} formula={item.formula} size={40} />
-      </HexFrame>
-      <span aria-hidden="true" className="ws-ing-count">
-        {short && <span className="hud-mark ws-ing-mark">!</span>}
-        <span>{item.have}/{item.need}</span>
-      </span>
-    </span>
-  );
-}
-
-/** Lock over a blueprint's picture: a padlock on a dark cut-corner chip. */
-function LockBadge() {
-  return (
-    <span aria-hidden="true" className="ws-lock">
-      <svg width="16" height="18" viewBox="0 0 16 18">
-        <path d="M4.5 8V5.5a3.5 3.5 0 0 1 7 0V8" fill="none" strokeWidth="1.8" style={{ stroke: 'var(--fg-soft)' }} />
-        <rect x="2" y="8" width="12" height="9" rx="1" style={{ fill: 'var(--fg-soft)' }} />
-        <rect x="7.2" y="11" width="1.6" height="3.4" style={{ fill: 'var(--abyss)' }} />
-      </svg>
-    </span>
   );
 }
