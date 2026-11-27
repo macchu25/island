@@ -95,7 +95,12 @@ export async function settle(page: Page, room: Room) {
       return i.decode().catch(() => undefined);
     });
     const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('[role="dialog"] img'));
-    await Promise.all([...scene, ...imgs.map((i) => i.decode().catch(() => undefined))]);
+    // A lazy picture out of view never loads, so its decode() never settles: give such a picture 2 s at most.
+    const decoded = (i: HTMLImageElement) => {
+      const done = i.decode().catch(() => undefined);
+      return i.loading === 'lazy' && !i.complete ? Promise.race([done, new Promise((r) => setTimeout(r, 2_000))]) : done;
+    };
+    await Promise.all([...scene, ...imgs.map(decoded)]);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   }, room);
 }

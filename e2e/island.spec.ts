@@ -66,6 +66,10 @@ test('the island shows all 46 owned species as .glb models; clicking one opens i
   const room = page.getByRole('dialog', { name: 'Phòng lai tạo' });
   await expect(room).toBeVisible();
   await expect(room.locator('[data-testid^="pick-"]')).toHaveCount(46);
+  // The tray pictures load lazily inside the tray's own scroller: bring every card into view once, then back to the top.
+  const cards = room.locator('[data-testid^="pick-"]');
+  for (const card of await cards.all()) await card.scrollIntoViewIfNeeded();
+  await cards.first().scrollIntoViewIfNeeded();
   await expect
     .poll(() => room.locator('[data-testid^="pick-"] img').evaluateAll((imgs) => imgs.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length), { timeout: 15_000 })
     .toBe(46);

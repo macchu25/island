@@ -137,6 +137,9 @@ test('Phòng lai tạo: a running incubator counts down; the ready one harvests 
   await expect(ready.locator('.hud-incub')).toHaveAttribute('data-state', 'done');
   // The island's own list is not shown twice while the room is open.
   await expect(page.getByRole('region', { name: 'Máy đang chạy' })).toHaveCount(1);
+  // A monster in pod A, so "Bắt đầu" is enabled (and could take focus) when the result opens over it.
+  await room.getByTestId('pick-h2').click();
+  await expect(room.getByRole('button', { name: 'Bắt đầu' })).toBeEnabled();
 
   const result = await harvest(page, room);
   await expect(result).toBeInViewport();
@@ -147,6 +150,17 @@ test('Phòng lai tạo: a running incubator counts down; the ready one harvests 
   });
   expect(onTop, 'the result is drawn over the room').toBe(true);
   await expect(result.getByRole('button', { name: 'Đóng' })).toBeFocused();
+  // Modal: the room behind is inert, Tab and Shift+Tab stay in the result, the room's "Bắt đầu" cannot take focus.
+  await expect(result).toHaveAttribute('aria-modal', 'true');
+  const behind = page.getByTestId('breeding-backdrop');
+  expect(await behind.evaluate((d) => d.closest('[inert]') !== null), 'the room is inert').toBe(true);
+  for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    expect(await result.evaluate((d) => d.contains(document.activeElement)), `focus after ${key}`).toBe(true);
+  }
+  const start = behind.locator('.hud-btn--primary', { hasText: 'Bắt đầu' });
+  await start.evaluate((b) => (b as HTMLElement).focus());
+  expect(await start.evaluate((b) => b === document.activeElement), '"Bắt đầu" takes focus behind the result').toBe(false);
   // Escape closes only the result; the room stays open, without the harvested session.
   await page.keyboard.press('Escape');
   await expect(result).toHaveCount(0);
