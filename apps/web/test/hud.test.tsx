@@ -65,9 +65,9 @@ const over = (fg: number[], alpha: number, bg: number[]) => fg.map((v, i) => v *
 /** The kit glass panel every HUD plate uses: its lightest stop, rgb(24 36 52 / 0.94). */
 const PANEL = { rgb: [24, 36, 52], alpha: 0.94 };
 const WHITE = [255, 255, 255];
-/** The sea material (island/Terrain.tsx) and the deepest shade of it in the 1280x720 start view. */
+/** The darkest sea colour: the sea material (island/Terrain.tsx). The rendered sea is lighter: its darkest pixel in the
+ *  rest shots is rgb(111 179 201) at 1920x1080. A darker background only raises the ratios, so white is the worst case. */
 const SEA = hex('#4fb3d9');
-const SEA_DEEP = hex('#2b7fa6');
 const TEXT = {
   'fg (labels, names)': '#e6f4fa',
   'fg-soft (player name, hints, logout)': '#9db2c1',
@@ -82,8 +82,8 @@ it('the panel recipe is the one measured here', () => {
   expect(css).toContain('--fill: linear-gradient(180deg, rgb(24 36 52 / 0.94), rgb(var(--abyss-rgb) / 0.96));');
 });
 
-it.each(Object.entries(TEXT))('%s holds 4.5:1 on the HUD plate over white, the sea and its deepest shade', (_name, colour) => {
-  for (const bg of [WHITE, SEA, SEA_DEEP]) expect(ratio(hex(colour), over(PANEL.rgb, PANEL.alpha, bg))).toBeGreaterThanOrEqual(4.5);
+it.each(Object.entries(TEXT))('%s holds 4.5:1 on the HUD plate over white and over the sea', (_name, colour) => {
+  for (const bg of [WHITE, SEA]) expect(ratio(hex(colour), over(PANEL.rgb, PANEL.alpha, bg))).toBeGreaterThanOrEqual(4.5);
 });
 
 /* ---------- The phone layout leaves the start view a place for the island ---------- */
@@ -109,6 +109,6 @@ it('390x844: the quest panel on top and the extractor above the dock leave the i
   // The bar, the quest panel (open, 3 quests), the extractor tile, the dock: their sizes at 390 px in the e2e shots.
   const bar: Px = [8, 8, 382, 66];
   const dock: Px = [8, 696, 382, 836];
-  expect(frame(390, 844, [bar, [62, 76, 382, 360], [62, 616, 382, 688], dock])).toEqual({ fallback: false, covered: [] });
+  expect(frame(390, 844, [bar, [62, 76, 382, 360], [8, 616, 382, 688], dock])).toEqual({ fallback: false, covered: [] });
   expect(frame(390, 844, [bar, [62, 76, 382, 148], [62, 156, 382, 440], dock]).fallback).toBe(true);
 });

@@ -132,7 +132,7 @@
 /* ---------- Below the bar: one grid, so the pieces never overlap ----------
    From 640 px: the extractor and the quest panel in the right column, the running lists bottom left (they span the
    left column's height and sit at its foot). Phone: the quest panel top right; the running lists, then the extractor,
-   at the bottom above the dock. That keeps a free band across the middle of the screen, where the start view's target
+   at the bottom above the dock; the lists take only the space between. That keeps a free band across the middle of the screen, where the start view's target
    is drawn: with the extractor on top as well, no camera distance fits the island between the plates and the start
    view falls back to ignoring the HUD (hud.test.tsx). The grid and its slots take no pointer events, only the plates. */
 
@@ -140,7 +140,8 @@
   position: absolute;
   inset: 0;
   display: grid;
-  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) minmax(0, 20rem);
+  /* The right column is 22 rem, so the chooser keeps "H₂ · Hydrogen" whole beside "Chờ 44s". */
+  grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) minmax(0, 22rem);
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 0.5rem;
   padding: 0.5rem 0.75rem 0.75rem;
@@ -151,32 +152,41 @@
 .hud-slot-quests {
   grid-area: 2 / 3;
 }
+/* Many running rows scroll inside the slot instead of running under the bar (or, on a phone, over the extractor and
+   the dock). The 4 px inset keeps a focus ring at the slot's edge visible. */
 .hud-slot-runs {
   grid-column: 1;
   grid-row: 1 / -1;
   align-self: end;
+  max-height: 100%;
+  margin: -4px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--hud-rgb) / 0.5) transparent;
 }
 @media (max-width: 639.98px) {
   .hud-area {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
     padding: 0.5rem 0.5rem calc(var(--hud-dock-h) + 1rem + env(safe-area-inset-bottom, 0px));
   }
-  .hud-slot-quests,
-  .hud-slot-ext,
-  .hud-slot-runs {
+  .hud-slot-quests {
     width: min(20rem, 100%);
+  }
+  .hud-slot-runs {
+    width: calc(min(20rem, 100%) + 8px);
   }
   .hud-slot-quests {
     grid-area: 1 / 1;
     justify-self: end;
   }
   .hud-slot-runs {
-    grid-area: 3 / 1;
+    grid-area: 2 / 1;
   }
   .hud-slot-ext {
-    grid-area: 4 / 1;
-    justify-self: end;
+    grid-area: 3 / 1;
   }
 }
 
