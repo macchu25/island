@@ -1,4 +1,6 @@
 import type { CollectResponse } from '@chemimon/shared';
+import { ErrorNote } from '../hud/RunNotes';
+import { Button, StatusLight, TimeIcon } from '../ui';
 import { useSessions } from './useSessions';
 
 export function formatRemaining(ms: number): string {
@@ -13,21 +15,30 @@ export function formatRemaining(ms: number): string {
 export function SessionList({ onCollected }: { onCollected(r: CollectResponse): void }) {
   const { sessions, now, error, collecting, doCollect, inputs } = useSessions(onCollected);
   if (sessions.length === 0) return null;
+  // One kit row per session: a status light, what went in, the time left (or "Xong" in mint), "Thu hoạch".
   return (
-    <section aria-label="Máy đang chạy" className="w-80 rounded bg-black/60 p-3 text-white">
-      <ul>
+    <section aria-label="Máy đang chạy" className="flex flex-col gap-2 font-body text-fg">
+      <ul className="flex flex-col gap-2">
         {sessions.map((s) => {
           const left = new Date(s.readyAt).getTime() - now;
+          const ready = left <= 0;
           return (
-            <li key={s.id} data-testid="session" className="mb-1 flex items-center gap-2 text-sm">
-              <span className="flex-1">{inputs(s)}</span>
-              <span>{left > 0 ? formatRemaining(left) : 'Xong'}</span>
-              <button type="button" disabled={left > 0 || collecting} onClick={() => doCollect(s.id)}>Thu hoạch</button>
+            <li key={s.id} data-testid="session" data-state={ready ? 'done' : 'running'}
+              className={`hud-panel hud-run pointer-events-auto ${ready ? 'hud-incub--done' : ''}`}>
+              <StatusLight tone={ready ? 'ok' : 'standby'} />
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="break-words font-semibold">{inputs(s)}</p>
+                <p className={`mt-0.5 flex items-center gap-1.5 tabular-nums ${ready ? 'font-semibold text-ok' : 'text-fg-soft'}`}>
+                  {!ready && <TimeIcon size={18} />}
+                  <span>{ready ? 'Xong' : formatRemaining(left)}</span>
+                </p>
+              </div>
+              <Button variant="primary" className="shrink-0" disabled={!ready || collecting} onClick={() => doCollect(s.id)}>Thu hoạch</Button>
             </li>
           );
         })}
       </ul>
-      {error && <p role="status" className="text-sm text-amber-300">{error}</p>}
+      {error && <ErrorNote message={error} />}
     </section>
   );
 }

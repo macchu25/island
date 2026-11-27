@@ -1,4 +1,6 @@
+import { ErrorNote, ResultNote } from '../hud/RunNotes';
 import { span } from '../market/span';
+import { Button, StatusLight, TimeIcon } from '../ui';
 import { useJobs } from './useJobs';
 
 /**
@@ -8,26 +10,28 @@ import { useJobs } from './useJobs';
 export function JobList({ label = 'Việc đang làm' }: { label?: string }) {
   const { running, now, name, error, result, collecting, collect, hideResult } = useJobs();
   if (running.length === 0 && !result && !error) return null;
+  // One kit row per job: a status light, "Đang làm X, còn N" after a clock (or "X đã xong" in mint), then "Nhận".
   return (
-    <section aria-label={label} className="rounded bg-black/60 p-3 text-white">
-      <ul>
+    <section aria-label={label} className="flex flex-col gap-2 font-body text-fg">
+      <ul className="flex flex-col gap-2">
         {running.map((j) => {
           const left = new Date(j.readyAt).getTime() - now;
+          const ready = left <= 0;
           return (
-            <li key={j.id} data-testid="job" className="mb-1 flex items-center gap-2 text-sm">
-              <span className="flex-1">{left > 0 ? `Đang làm ${name(j.productId)}, còn ${span(left)}` : `${name(j.productId)} đã xong`}</span>
-              {left <= 0 && <button type="button" disabled={collecting} onClick={() => collect(j.id)}>Nhận</button>}
+            <li key={j.id} data-testid="job" data-state={ready ? 'done' : 'running'}
+              className={`hud-panel hud-run pointer-events-auto ${ready ? 'hud-incub--done' : ''}`}>
+              <StatusLight tone={ready ? 'ok' : 'standby'} />
+              {!ready && <TimeIcon size={18} />}
+              <p className={`min-w-0 flex-1 break-words text-sm ${ready ? 'font-semibold text-ok' : ''}`}>
+                {ready ? `${name(j.productId)} đã xong` : `Đang làm ${name(j.productId)}, còn ${span(left)}`}
+              </p>
+              {ready && <Button variant="primary" className="shrink-0" disabled={collecting} onClick={() => collect(j.id)}>Nhận</Button>}
             </li>
           );
         })}
       </ul>
-      {result && (
-        <div data-testid="job-result" className="mt-1 flex items-start gap-2 text-sm text-emerald-300">
-          <p className="flex-1">{result}</p>
-          <button type="button" aria-label="Ẩn kết quả" onClick={hideResult}>✕</button>
-        </div>
-      )}
-      {error && <p role="status" className="text-sm text-amber-300">{error}</p>}
+      {result && <ResultNote testId="job-result" onHide={hideResult}><p>{result}</p></ResultNote>}
+      {error && <ErrorNote message={error} />}
     </section>
   );
 }

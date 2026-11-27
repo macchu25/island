@@ -45,5 +45,5 @@ export const useUi = create<UiState>((set) => ({
   },
 }));
 
-/** Tailwind classes for a pulsing HUD widget. */
-export const PULSE_CLASSES = 'animate-pulse ring-4 ring-amber-300';
+/** Tailwind classes for a pulsing HUD widget (hud.css also lights its whole edge). Still under reduced motion. */
+export const PULSE_CLASSES = 'animate-pulse motion-reduce:animate-none';

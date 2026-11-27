@@ -1,25 +1,27 @@
 import type { QuestView } from '@chemimon/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useQuests } from '../api/queries';
+import { Chevron } from '../hud/icons';
+import { StatusLight } from '../ui';
 
 /** How many unfinished quests the panel lists at once. */
 export const QUESTS_SHOWN = 3;
 /** How long the "quest done" line stays after a quest completes. */
 export const QUEST_DONE_MS = 4000;
 
-/** `current` is the next thing to do: only it shows its hint, so the panel stays short. */
+/** `current` is the next thing to do: only it shows its hint, on a faint accent sub-plate, so the panel stays short. */
 function QuestRow({ q, current }: { q: QuestView; current: boolean }) {
   const pct = Math.round((q.progress / q.goal) * 100);
   return (
-    <li data-testid={`quest-${q.id}`} className={`rounded p-1.5 ${current ? 'bg-white/10' : 'bg-white/5'}`}>
-      <p className={current ? 'text-sm font-bold' : 'text-xs font-bold opacity-90'}>{q.title}</p>
-      {current && <p className="text-xs opacity-80">{q.hint}</p>}
-      <div className="mt-1 flex items-center gap-2">
-        <div className="h-1.5 flex-1 overflow-hidden rounded bg-white/15" role="progressbar"
+    <li data-testid={`quest-${q.id}`} className={current ? 'hud-quest--current p-3' : 'px-3 py-1.5'}>
+      <p className={`break-words font-semibold ${current ? 'text-sm' : 'text-xs'}`}>{q.title}</p>
+      {current && <p className="mt-0.5 break-words text-xs text-fg-soft">{q.hint}</p>}
+      <div className="mt-2 flex items-center gap-2.5">
+        <div className="hud-meter flex-1" role="progressbar"
           aria-label={`Tiến độ ${q.title}`} aria-valuemin={0} aria-valuemax={q.goal} aria-valuenow={q.progress}>
-          <div className="h-full rounded bg-emerald-400" style={{ width: `${pct}%` }} />
+          <div className="hud-meter-fill" style={{ width: `${pct}%` }} />
         </div>
-        <span className="text-xs tabular-nums">{q.progress}/{q.goal}</span>
+        <span className="text-xs tabular-nums text-fg-soft">{q.progress}/{q.goal}</span>
       </div>
     </li>
   );
@@ -50,21 +52,24 @@ export function QuestPanel() {
   const doneCount = quests.filter((q) => q.done).length;
   const active = quests.filter((q) => !q.done).slice(0, QUESTS_SHOWN);
   return (
-    <section aria-label="Nhiệm vụ" className="w-60 rounded bg-black/60 p-2 text-white">
+    <section aria-label="Nhiệm vụ" className="hud-panel px-4 py-1.5 font-body text-fg">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2 text-left">
-        <span className="flex-1 font-bold">Nhiệm vụ</span>
-        <span className="text-xs tabular-nums" aria-label="Đã xong">{doneCount}/{quests.length}</span>
-        <span aria-hidden>{open ? '▾' : '▸'}</span>
+        className="hud-quest-toggle flex min-h-12 w-full items-center gap-3 text-left">
+        <span className="hud-brand flex-1 font-display text-sm font-semibold uppercase">Nhiệm vụ</span>
+        <span className="text-sm font-semibold tabular-nums text-hud" aria-label="Đã xong">{doneCount}/{quests.length}</span>
+        <span aria-hidden data-chevron className="text-hud"><Chevron /></span>
       </button>
       {justDone && (
-        <p role="status" className="mt-2 rounded bg-emerald-600/60 px-2 py-1 text-sm">✓ Hoàn thành: {justDone}</p>
+        <div className="hud-note hud-note--ok mb-2 flex items-center gap-2.5 px-3 py-3">
+          <StatusLight tone="ok" />
+          <p role="status" className="min-w-0 break-words text-sm font-semibold">✓ Hoàn thành: {justDone}</p>
+        </div>
       )}
       {open && (
         active.length === 0 ? (
-          <p className="mt-2 text-sm">Bạn đã xong mọi nhiệm vụ!</p>
+          <p className="mb-2.5 flex items-center gap-2.5 text-sm font-semibold text-ok"><StatusLight tone="ok" />Bạn đã xong mọi nhiệm vụ!</p>
         ) : (
-          <ul className="mt-2 flex flex-col gap-1.5">
+          <ul className="mb-2.5 flex flex-col gap-1">
             {active.map((q, i) => <QuestRow key={q.id} q={q} current={i === 0} />)}
           </ul>
         )

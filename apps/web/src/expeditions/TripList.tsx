@@ -2,7 +2,9 @@ import type { ExpeditionCollectResponse } from '@chemimon/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useCatalog, useCollectExpedition, useExpeditions } from '../api/queries';
 import { formatRemaining } from '../breeding/SessionList';
+import { ErrorNote, ResultNote } from '../hud/RunNotes';
 import { formatFormula } from '../monsters/formatFormula';
+import { Button, StatusLight, TimeIcon } from '../ui';
 import { expeditionError } from './errors';
 
 /**
@@ -41,31 +43,35 @@ export function TripList({ label = 'Chuyến khai thác' }: { label?: string }) 
       onSettled: () => { busy.current = false; },
     });
   };
+  // One kit row per trip: a status light, "place · formula", the time left after a clock, then "Nhận" when it is back.
   return (
-    <section aria-label={label} className="rounded bg-black/60 p-3 text-white">
-      <ul>
+    <section aria-label={label} className="flex flex-col gap-2 font-body text-fg">
+      <ul className="flex flex-col gap-2">
         {running.map((t) => {
           const left = new Date(t.readyAt).getTime() - now;
+          const ready = left <= 0;
           return (
-            <li key={t.id} data-testid="trip" className="mb-1 flex items-center gap-2 text-sm">
-              <span className="flex-1">{places.find((p) => p.id === t.placeId)?.name ?? t.placeId} · {fmt(t.chemicalId)}</span>
-              {left > 0 ? <span>{formatRemaining(left)}</span> : (
-                <button type="button" disabled={collect.isPending} onClick={() => doCollect(t.id)}>Nhận</button>
-              )}
+            <li key={t.id} data-testid="trip" data-state={ready ? 'done' : 'running'}
+              className={`hud-panel hud-run pointer-events-auto ${ready ? 'hud-incub--done' : ''}`}>
+              <StatusLight tone={ready ? 'ok' : 'standby'} />
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="break-words font-semibold">{places.find((p) => p.id === t.placeId)?.name ?? t.placeId} · {fmt(t.chemicalId)}</p>
+                {!ready && (
+                  <p className="mt-0.5 flex items-center gap-1.5 tabular-nums text-fg-soft"><TimeIcon size={18} /><span>{formatRemaining(left)}</span></p>
+                )}
+              </div>
+              {ready && <Button variant="primary" className="shrink-0" disabled={collect.isPending} onClick={() => doCollect(t.id)}>Nhận</Button>}
             </li>
           );
         })}
       </ul>
       {result && (
-        <div data-testid="trip-result" className="mt-1 flex items-start gap-2 text-sm text-emerald-300">
-          <div className="flex-1">
-            <p>Nhận về: {[monsterName(result.returned.chemicalId), ...result.products.map((p) => `+${p.count} ${fmt(p.chemicalId)}`)].join(', ')}</p>
-            {result.newDiscoveries.length > 0 && <p>Khám phá mới: {result.newDiscoveries.map(fmt).join(', ')}</p>}
-          </div>
-          <button type="button" aria-label="Ẩn kết quả" onClick={() => setResult(null)}>✕</button>
-        </div>
+        <ResultNote testId="trip-result" onHide={() => setResult(null)}>
+          <p>Nhận về: {[monsterName(result.returned.chemicalId), ...result.products.map((p) => `+${p.count} ${fmt(p.chemicalId)}`)].join(', ')}</p>
+          {result.newDiscoveries.length > 0 && <p>Khám phá mới: {result.newDiscoveries.map(fmt).join(', ')}</p>}
+        </ResultNote>
       )}
-      {error && <p role="status" className="text-sm text-amber-300">{error}</p>}
+      {error && <ErrorNote message={error} />}
     </section>
   );
 }

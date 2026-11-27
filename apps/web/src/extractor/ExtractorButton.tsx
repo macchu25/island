@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { ApiError } from '../api/client';
 import { useCatalog, useClaimExtractor, useMe } from '../api/queries';
 import { formatFormula } from '../monsters/formatFormula';
+import { Chevron, ExtractorIcon } from '../hud/icons';
 import { PULSE_CLASSES, useUi } from '../state/ui';
+import { Button } from '../ui';
 
 const ERRORS: Record<string, string> = {
   EXTRACTOR_NOT_ELIGIBLE: 'Nguyên tố này không nhận được.',
@@ -33,15 +35,27 @@ export function ExtractorButton() {
   const capped = count >= EXTRACTOR_CAP;
   const label = capped ? `Đã đủ ${EXTRACTOR_CAP}` : wait > 0 ? `Chờ ${wait}s` : 'Nhận';
   const err = claim.error instanceof ApiError ? (ERRORS[claim.error.code] ?? claim.error.message) : claim.error ? 'Lỗi không xác định.' : null;
+  // A machine tile: the extractor's schematic, the element chooser (a real <select>), "Nhận" (or the wait / cap text).
   return (
-    <div data-testid="extractor" data-pulse={pulsing || undefined} className={`flex flex-col gap-1 rounded bg-black/50 p-2 text-white ${pulsing ? PULSE_CLASSES : ''}`}>
-      <div className="flex gap-2">
-        <select aria-label="Nguyên tố" value={id} onChange={(e) => setId(e.target.value)} className="text-black">
-          {EXTRACTOR_ELEMENTS.map((e) => <option key={e} value={e}>{optionLabel(e)}</option>)}
-        </select>
-        <button disabled={capped || wait > 0 || claim.isPending} onClick={() => claim.mutate({ chemicalId: id })}>{label}</button>
+    <div data-testid="extractor" data-pulse={pulsing || undefined}
+      className={`hud-panel flex flex-col gap-2.5 p-3 font-body text-fg ${pulsing ? PULSE_CLASSES : ''}`}>
+      <div className="flex items-center gap-2.5">
+        <span className="text-hud"><ExtractorIcon /></span>
+        <span className="hud-select flex-1">
+          <select aria-label="Nguyên tố" value={id} onChange={(e) => setId(e.target.value)}>
+            {EXTRACTOR_ELEMENTS.map((e) => <option key={e} value={e}>{optionLabel(e)}</option>)}
+          </select>
+          <Chevron />
+        </span>
+        <Button variant="primary" className="shrink-0" disabled={capped || wait > 0 || claim.isPending}
+          onClick={() => claim.mutate({ chemicalId: id })}>{label}</Button>
       </div>
-      {err && <p role="alert" className="text-red-300">{err}</p>}
+      {err && (
+        <div className="hud-note hud-note--err flex items-center gap-2.5 px-3 py-3">
+          <span aria-hidden="true" className="hud-mark text-sm">!</span>
+          <p role="alert" className="min-w-0 break-words text-sm font-semibold">{err}</p>
+        </div>
+      )}
     </div>
   );
 }
