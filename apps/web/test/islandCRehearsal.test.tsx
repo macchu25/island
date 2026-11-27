@@ -255,8 +255,6 @@ describe('rehearsal mode', () => {
     expect(s.frameMs).toBeCloseTo(100, 5);
     expect(s.fps).toBeCloseTo(10, 5);
     expect(s.dpr).toBe(gl.getPixelRatio());
-    // Every island file of the queue loaded: base, breeding, metal, scatter.
-    expect([s.filesLoaded, s.filesTotal, s.filesFailed]).toEqual([4, 4, 0]);
     // A frame that renders the shadow map is not a reading: its counters include the shadow pass.
     gl.shadowMap.needsUpdate = true;
     await act(async () => { await r.advanceFrames(1, 0.1); });
@@ -268,6 +266,10 @@ describe('rehearsal mode', () => {
     gl.info.render.triangles = 1200; // next steady frame
     await act(async () => { await r.advanceFrames(6, 0.1); });
     expect(window.__islandStats!.tris).toBe(1200);
+    // Every island file of the queue loaded: base, breeding, metal, scatter. (Read after several commits: the
+    // last file's count reaches the probe one React commit after its scene appears.)
+    const f = window.__islandStats!;
+    expect([f.filesLoaded, f.filesTotal, f.filesFailed]).toEqual([4, 4, 0]);
     await act(async () => { await r.unmount(); });
     expect(window.__islandStats).toBeUndefined();
   });
