@@ -17,6 +17,8 @@ export interface IslandProbe {
   hasNode(name: string): boolean;
   /** CSS pixels, relative to the canvas, of a node's world position raised by `lift` units. Null if absent. */
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
+  /** World position of a node. Null if absent. */
+  worldOf(name: string): { x: number; y: number; z: number } | null;
   camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
   limits: { island: typeof LAYOUT.island; targetFraction: number; maxDistance: number; monsterScale: number };
 }
@@ -55,6 +57,12 @@ export function E2EProbe() {
         v.y += lift;
         v.project(camera);
         return { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height };
+      },
+      worldOf: (name) => {
+        const o = scene.getObjectByName(name);
+        if (!o) return null;
+        o.getWorldPosition(v);
+        return { x: v.x, y: v.y, z: v.z };
       },
       camera: () => {
         const t = controls?.target ?? new Vector3();

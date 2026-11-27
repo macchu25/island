@@ -7,6 +7,7 @@ export interface Probe {
   loading(): boolean;
   hasNode(name: string): boolean;
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
+  worldOf(name: string): { x: number; y: number; z: number } | null;
   camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
   limits: { island: { cx: number; cz: number; rx: number; rz: number }; targetFraction: number; maxDistance: number; monsterScale: number };
 }
@@ -27,9 +28,9 @@ export async function islandProbe<R, A = undefined>(page: Page, fn: (probe: Prob
  * Opens (or reloads) the island with the probe enabled and waits until it is really ready: `count` monsters stand
  * on the island, every one renders its .glb, and no model file is still loading.
  */
-export async function openIsland(page: Page, count: number, reload = false) {
+export async function openIsland(page: Page, count: number, reload = false, query = '') {
   if (reload) await page.reload();
-  else await page.goto('/?e2e=1');
+  else await page.goto(`/?e2e=1${query}`);
   await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
   await expect
     .poll(
