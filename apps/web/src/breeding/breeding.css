@@ -9,7 +9,7 @@
    Phone and tablet: one column (machine, tray, conditions, incubators); "Bắt đầu" stays in the action bar at the foot.
    From 1024 px: the machine and the tray on the left, the conditions and the incubators on the right. When the screen
    is 540 px tall or more, the room fits the screen: the machine stays in view, the tray and the right column scroll on
-   their own. */
+   their own (that rule is at the end of this file, so it wins over the parts' own sizes). */
 
 .brd-room,
 .brd-main,
@@ -29,34 +29,11 @@
     gap: 20px;
   }
 }
-@media (min-width: 1024px) and (min-height: 540px) {
+@media (min-width: 1440px) {
   .brd-room {
-    height: 100%;
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-  }
-  .brd-main {
-    min-height: 0;
-  }
-  /* The tray takes the height its cards need, up to what is left under the machine; then its cards scroll. */
-  .brd-tray {
-    flex: 0 1 auto;
-    min-height: 0;
-  }
-  .brd-tray-grid {
-    flex: 1;
-    min-height: 0;
-    max-height: none;
-  }
-  .brd-side {
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: rgb(var(--hud-rgb) / 0.45) transparent;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 36rem);
   }
 }
-
 /* ---------- The machine: pod A, the output port, pod B; a conduit behind them from tank to tank ----------
    Its own size container. Narrow: each pod is a column (a 96 × 120 tank over its text), the port 40 px between.
    From 600 px: each pod is a row with its 120 × 150 tank on the inner side, next to the 120 px port column. */
@@ -274,6 +251,8 @@
   display: grid;
   max-height: 340px;
   grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  /* Rows take their cards' height even when the tray is shorter than its cards (it scrolls). */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 8px;
   overflow-y: auto;
@@ -543,4 +522,41 @@
   display: flex;
   justify-content: center;
   margin-top: 18px;
+}
+
+/* ---------- From 1024 × 540: the room fits the screen (after the parts, so it wins over their own sizes) ---------- */
+
+@media (min-width: 1024px) and (min-height: 540px) {
+  .brd-room {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .brd-main {
+    min-height: 0;
+  }
+  /* The tray takes the height its cards need, up to what is left under the machine; then its cards scroll. */
+  .brd-tray {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  .brd-tray-grid {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+  .brd-side {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--hud-rgb) / 0.45) transparent;
+  }
+}
+/* A short desktop screen (under 680 px): the pod tanks drop to the phone size, so the tray keeps more rows in view. */
+@media (min-width: 1024px) and (max-height: 679px) {
+  .brd-machine .brd-pod-tank {
+    width: 96px;
+    height: 120px;
+  }
 }

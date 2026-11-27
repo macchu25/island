@@ -62,7 +62,7 @@ function Group<T extends string | number>({
           <OptionChip key={String(v)} pressed={v === value} disabled={!!lock} onClick={() => onPick(v)}>
             {lock && <span aria-hidden>🔒 </span>}
             {fmt(v)}
-            {lock && <span className="brd-opt-lock">{lock}</span>}
+            {lock && <span className="hud-opt-note">{lock}</span>}
             {price && price(v) > 0 && <span aria-hidden className="hud-opt-price">· {price(v)}</span>}
           </OptionChip>
         );

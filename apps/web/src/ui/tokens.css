@@ -912,7 +912,8 @@
 /* ---------- Option chip: one value of an instrument (OptionChip) ----------
    A 48 px cut-corner plate with an indicator lamp. Picked: the plate fills with the accent and the lamp turns from a
    hollow ring into a solid square (shape, not only colour). Locked: the same opaque hatch plate and grey label as a
-   disabled kit button (5.9:1 and 7.4:1), no lamp. The plate is ::before, so the focus outline stays whole. */
+   disabled kit button (5.9:1 and 7.4:1), no lamp. A note (.hud-opt-note, the lock reason) takes a second line inside the
+   chip, so a locked chip stays narrow. The plate is ::before, so the focus outline stays whole. */
 
 .hud-opt {
   position: relative;
@@ -968,7 +969,16 @@
   box-shadow: none;
 }
 .hud-opt-price {
+  order: 1;
   color: var(--xu);
+}
+/* A note under the value (why it is locked), on its own line inside the chip; the price stays on the first line. */
+.hud-opt-note {
+  order: 2;
+  flex-basis: 100%;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.2;
 }
 .hud-opt[aria-pressed='true'] .hud-opt-price,
 .hud-opt:disabled .hud-opt-price {
