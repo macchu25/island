@@ -22,6 +22,8 @@ import { Glow, type GlowPoint } from './Glow';
 import { dirFrom, ENV_INTENSITY, FILL, FOG, HEMI, ISLAND_CENTRE, lin, MONSTER_FILL, SKY, SUN, TONE } from './look';
 import { useIslandCManifest, type IslandCManifest } from './manifest';
 import { ModuleLoader, ModulePlace, Modules, plotOf, type ModuleKey } from './Modules';
+import { RehearsalCopies } from './Rehearsal';
+import { IslandStatsProbe } from './StatsOverlay';
 import type { Tier } from './slots';
 import { TIER } from './tier';
 import { useTier } from './useTier';
@@ -195,10 +197,31 @@ export function glowPoints(manifest: IslandCManifest, loaded: ReadonlySet<Module
 
 /**
  * Everything of island C that depends on the tier: lights, shadow, files, glow, terrain group and buildings.
- * `tier` comes from the caller so the tier can be driven directly.
+ * `tier` comes from the caller so the tier can be driven directly. `rehearsal` adds the load-test copies.
  */
-export function IslandCWorld({ manifest, tier, running = false, onReady }: { manifest: IslandCManifest; tier: Tier; running?: boolean; onReady?: () => void }) {
+export function IslandCWorld({
+  manifest,
+  tier,
+  running = false,
+  rehearsal = false,
+  onReady,
+}: {
+  manifest: IslandCManifest;
+  tier: Tier;
+  running?: boolean;
+  rehearsal?: boolean;
+  onReady?: () => void;
+}) {
   const [loaded, setLoaded] = useState<ReadonlySet<ModuleKey>>(new Set());
+  const [scenes, setScenes] = useState<Readonly<Record<ModuleKey, Object3D>>>({});
+  const onScene = useCallback((key: ModuleKey, scene: Object3D | null) => {
+    setScenes((s) => {
+      const next = { ...s };
+      if (scene) next[key] = scene;
+      else delete next[key];
+      return next;
+    });
+  }, []);
   const onFile = useCallback((key: ModuleKey, ok: boolean) => {
     if (ok) setLoaded((s) => new Set(s).add(key));
   }, []);
@@ -208,10 +231,11 @@ export function IslandCWorld({ manifest, tier, running = false, onReady }: { man
     <>
       <SunLight tier={tier} />
       <FillLights />
-      <ModuleLoader manifest={manifest} tier={tier} onReady={onReady} onFile={onFile}>
+      <ModuleLoader manifest={manifest} tier={tier} onReady={onReady} onFile={onFile} onScene={rehearsal ? onScene : undefined}>
         <Terrain model={<Modules />} />
         <Buildings running={running} model={model} />
       </ModuleLoader>
+      {rehearsal && <RehearsalCopies manifest={manifest} scenes={scenes} tier={tier} />}
       <Glow points={points} />
     </>
   );
@@ -219,9 +243,20 @@ export function IslandCWorld({ manifest, tier, running = false, onReady }: { man
 
 /**
  * Island C (behind `?island=c`): same props and scene contract as IslandScene. The tier is measured once
- * every file has settled; `onDprMax` reports the tier's pixel-ratio cap to the Canvas owner.
+ * every file has settled; `onDprMax` reports the tier's pixel-ratio cap to the Canvas owner. `rehearsal`
+ * (`&rehearsal=1`) adds the load-test copies and the stats probe.
  */
-export function IslandCScene({ running = false, hudRects, onDprMax }: { running?: boolean; hudRects?: () => NdcRect[]; onDprMax?: (max: number) => void }) {
+export function IslandCScene({
+  running = false,
+  rehearsal = false,
+  hudRects,
+  onDprMax,
+}: {
+  running?: boolean;
+  rehearsal?: boolean;
+  hudRects?: () => NdcRect[];
+  onDprMax?: (max: number) => void;
+}) {
   const manifest = useIslandCManifest().data;
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
@@ -233,8 +268,9 @@ export function IslandCScene({ running = false, hudRects, onDprMax }: { running?
   return (
     <>
       <Atmosphere />
-      <IslandCWorld manifest={manifest} tier={tier} running={running} onReady={onReady} />
+      <IslandCWorld manifest={manifest} tier={tier} running={running} rehearsal={rehearsal} onReady={onReady} />
       <IslandMonsters />
+      {rehearsal && <IslandStatsProbe tier={tier} />}
       <IslandControls avoid={hudRects} />
       {e2eProbeEnabled() && <E2EProbe />}
     </>

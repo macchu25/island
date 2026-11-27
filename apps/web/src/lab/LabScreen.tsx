@@ -13,6 +13,8 @@ import { PeriodicTable } from '../codex/PeriodicTable';
 import { ExtractorButton } from '../extractor/ExtractorButton';
 import type { NdcRect } from '../island/camera';
 import { CLASSIC_DPR_MAX, IslandView } from '../island/IslandView';
+import { StatsOverlay } from '../island/c/StatsOverlay';
+import { rehearsalEnabled } from '../island/c/variant';
 import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
 import { TripList } from '../expeditions/TripList';
 import { WorkshopPanel } from '../workshop/WorkshopPanel';
@@ -99,6 +101,8 @@ export function LabScreen() {
       {panel === 'workshop' && <WorkshopPanel />}
       {panel === 'labs' && <LabsPanel />}
       {result && <DiscoveryOverlay result={result} onClose={() => setResult(null)} />}
+      {/* Development readout, `?island=c&rehearsal=1` only. */}
+      {rehearsalEnabled(search) && <StatsOverlay />}
     </div>
   );
 }

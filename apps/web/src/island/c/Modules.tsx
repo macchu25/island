@@ -115,6 +115,8 @@ interface Loader {
   active: (key: ModuleKey) => boolean;
   failed: (key: ModuleKey) => boolean;
   settle: (key: ModuleKey, ok: boolean) => void;
+  /** Rehearsal mode only: receives each prepared scene once it has loaded (null when it unmounts). */
+  onScene?: (key: ModuleKey, scene: Object3D | null) => void;
 }
 const LoaderContext = createContext<Loader | null>(null);
 
@@ -128,12 +130,14 @@ export function ModuleLoader({
   tier,
   onReady,
   onFile,
+  onScene,
   children,
 }: {
   manifest: IslandCManifest;
   tier: Tier;
   onReady?: () => void;
   onFile?: (key: ModuleKey, ok: boolean) => void;
+  onScene?: (key: ModuleKey, scene: Object3D | null) => void;
   children: ReactNode;
 }) {
   const camera = useThree((s) => s.camera) as { fov?: number };
@@ -199,6 +203,7 @@ export function ModuleLoader({
       library: own.library,
       looks: own.looks,
       settle,
+      onScene,
       failed: (k) => settled[k] === false,
       active: (k) => {
         const i = order.indexOf(k);
@@ -207,7 +212,7 @@ export function ModuleLoader({
         return texturesDone && order.slice(0, i).every((p) => p in settled);
       },
     };
-  }, [own, manifest, tier, settle, settled, order, texturesDone]);
+  }, [own, manifest, tier, settle, onScene, settled, order, texturesDone]);
   if (!value) return null;
   return <LoaderContext.Provider value={value}>{children}</LoaderContext.Provider>;
 }
@@ -232,7 +237,7 @@ class FileBoundary extends Component<{ onError: () => void; children: ReactNode 
 }
 
 function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; position?: [number, number, number]; onTop?: (top: number) => void }) {
-  const { library, looks, settle, tier } = useLoaderContext();
+  const { library, looks, settle, tier, onScene } = useLoaderContext();
   const gl = useThree((s) => s.gl);
   // No Draco loader (nothing is Draco-compressed, and its decoder lives on a CDN); meshopt decodes from inlined wasm.
   const gltf = useGLTF(url, false, true);
@@ -241,6 +246,11 @@ function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; po
     settle(k, true);
     gl.shadowMap.needsUpdate = true;
   }, [scene, k, settle, gl]);
+  useEffect(() => {
+    if (!onScene) return;
+    onScene(k, scene);
+    return () => onScene(k, null);
+  }, [scene, k, onScene]);
   useEffect(() => {
     if (!onTop) return;
     const box = new Box3().setFromObject(scene);
