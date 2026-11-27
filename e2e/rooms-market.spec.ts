@@ -149,9 +149,12 @@ test('Chợ: with motion allowed, the specimen tanks bubble and the creature flo
     return { bubble: read(t.querySelector('.hud-tank-bubble')), float: read(t.querySelector('.hud-tank-float')) };
   });
   expect(motion).toEqual({ bubble: { name: 'hud-bubble', state: 'running' }, float: { name: 'hud-float', state: 'running' } });
-  // Reduced motion: nothing moves.
+  // Reduced motion: nothing moves, in the big tanks and in the small ones on the order cards.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(() => tank.evaluate((t) => getComputedStyle(t.querySelector('.hud-tank-bubble')!).animationName)).toBe('none');
+  const still = (sel: string) => market.evaluate((d, sel) => Array.from(d.querySelectorAll(sel)).map((e) => getComputedStyle(e).animationName), sel);
+  await expect.poll(() => still('.hud-tank-bubble, .hud-tank-float').then((n) => [...new Set(n)])).toEqual(['none']);
+  await showTab(market, 'B', 'orders');
+  await expect.poll(() => still('.hud-tank--sm .hud-tank-bubble, .hud-tank--sm .hud-tank-float').then((n) => [n.length > 0, ...new Set(n)])).toEqual([true, 'none']);
 });
 
 /* ---------- Screenshots (@shots, `pnpm e2e:shots`) ---------- */
