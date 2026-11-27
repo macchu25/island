@@ -30,7 +30,7 @@ export function IncubatorRack({ onCollected }: { onCollected(r: CollectResponse)
     return (
       <li key={s.id} data-testid="session">
         <Incubator state={done ? 'done' : 'running'} seed={`session-${s.id}`} tint={first?.color}
-          picture={first && <MonsterThumb assetKey={first.assetKey} color={first.color} formula={formulaOf(first.chemicalId)} size={THUMB} loading="lazy" />}
+          picture={first && <MonsterThumb assetKey={first.assetKey} color={first.color} formula={formulaOf(first.chemicalId)} size={THUMB} loading="lazy" decoding="async" />}
           foot={(
             <>
               <span className={`brd-incub-time ${done ? 'brd-incub-time--done' : ''}`}>

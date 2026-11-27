@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('@react-three/fiber', () => ({ Canvas: ({ children }: { children: unknown }) => <div data-testid="canvas">{children as never}</div> }));
@@ -8,6 +9,7 @@ vi.mock('../src/api/client', async (orig) => ({ ...(await orig<typeof import('..
 import { apiFetch } from '../src/api/client';
 import { BreedingPanel } from '../src/breeding/BreedingPanel';
 import { DiscoveryOverlay } from '../src/breeding/DiscoveryOverlay';
+import { ApiError } from '../src/api/client';
 import { useUi } from '../src/state/ui';
 import { ROOM_ACCENTS } from '../src/ui';
 
@@ -213,4 +215,66 @@ it('when the result closes and the control that opened it is gone, focus goes ba
   } finally {
     frame.remove();
   }
+});
+
+it('tray pictures load lazily and decode off the main thread', () => {
+  setup();
+  const img = screen.getByTestId('pick-h2').querySelector('img')!;
+  expect(img).toHaveAttribute('loading', 'lazy');
+  expect(img).toHaveAttribute('decoding', 'async');
+});
+
+it('"no reaction" is a neutral notice; a refused start is an error notice; the text is the same as before', async () => {
+  mocked.mockResolvedValueOnce({ status: 'NO_REACTION' } as never);
+  setup();
+  fireEvent.click(screen.getByTestId('pick-h2'));
+  fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu' }));
+  const status = await screen.findByText('Không có phản ứng. Thử đổi điều kiện hoặc tỷ lệ.');
+  expect(status).toHaveAttribute('role', 'status');
+  expect(status.parentElement).toHaveClass('hud-note--info');
+  expect(status.parentElement).not.toHaveClass('hud-note--err');
+  mocked.mockRejectedValueOnce(new ApiError(409, 'SLOTS_FULL', 'x'));
+  fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu' }));
+  const error = await screen.findByText('Cả 2 máy đang chạy. Chờ một máy xong nhé.');
+  expect(error.parentElement).toHaveClass('hud-note--err');
+});
+
+it('the result over the open room is modal: the room is inert, Tab stays on "Đóng", one Escape closes only the result', () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  qc.setQueryData(['me'], { player: { id: 'p', email: 'e', displayName: 'a' }, coins: 200, inventory: [{ chemicalId: 'h2', count: 4 }], products: [], sessions: [], extractor: { nextClaimAt: null } });
+  qc.setQueryData(['catalog'], { chemicals: [{ id: 'h2', formula: 'H2' }], monsters: [monster('h2')] });
+  qc.setQueryData(['economy'], { conditionPrices: PRICES, floorPrices: {}, labs: [] });
+  qc.setQueryData(['labs'], { items: [] });
+  qc.setQueryData(['sway-manifest', 'monsters'], []);
+  function Screen() {
+    const [open, setOpen] = useState(true);
+    return (
+      <QueryClientProvider client={qc}>
+        <BreedingPanel />
+        {open && <DiscoveryOverlay onClose={() => setOpen(false)} result={{ products: [{ chemicalId: 'h2', count: 1 }], newDiscoveries: [], firstDiscoveries: [] }} />}
+      </QueryClientProvider>
+    );
+  }
+  render(<Screen />);
+  const result = screen.getByRole('dialog', { name: 'Kết quả' });
+  expect(result).toHaveAttribute('aria-modal', 'true');
+  const close = within(result).getByRole('button', { name: 'Đóng' });
+  expect(close).toHaveFocus();
+  // The room and everything else behind the result are inert: its controls cannot take focus.
+  fireEvent.click(screen.getByTestId('pick-h2'));
+  const start = screen.getByTestId('breeding-backdrop').querySelector<HTMLElement>('.hud-btn--primary')!;
+  expect(start).toHaveTextContent('Bắt đầu');
+  expect(start.closest('[inert]')).not.toBeNull();
+  expect(result.closest('[inert]')).toBeNull();
+  // Tab and Shift+Tab from "Đóng" stay in the result (its only control).
+  fireEvent.keyDown(close, { key: 'Tab' });
+  expect(close).toHaveFocus();
+  fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+  expect(close).toHaveFocus();
+  // One Escape: the result closes, the room stays open and is no longer inert.
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: 'Kết quả' })).toBeNull();
+  expect(useUi.getState().panel).toBe('breeding');
+  expect(screen.getByTestId('breeding-backdrop').closest('[inert]')).toBeNull();
+  expect(document.querySelector('[inert]')).toBeNull();
 });

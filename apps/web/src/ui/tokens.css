@@ -511,6 +511,10 @@
 .hud-note--err {
   --note-rgb: var(--alert-rgb);
 }
+/* A neutral outcome (not an error, not a success): the room accent. */
+.hud-note--info {
+  --note-rgb: var(--hud-rgb);
+}
 /* Diamond "!" mark. The diamond is the rotated box; the "!" is outside it, so no text is rotated. */
 .hud-mark {
   position: relative;

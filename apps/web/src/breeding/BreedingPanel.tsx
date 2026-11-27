@@ -33,7 +33,8 @@ export function BreedingPanel({ onCollected = noop }: { onCollected?(r: CollectR
   const [a, setA] = useState<Slot | null>(null);
   const [b, setB] = useState<Slot | null>(null);
   const [conditions, setConditions] = useState<Conditions>(DEFAULT_CONDITIONS);
-  const [toast, setToast] = useState<string | null>(null);
+  // The start's result: an outcome of the game (no reaction) or an error, each in its own notice style.
+  const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
 
   const counts = new Map((me?.inventory ?? []).filter((s) => s.count > 0).map((s) => [s.chemicalId, s.count]));
   // Catalog order (elements first, then compounds), only species the player owns now.
@@ -81,10 +82,10 @@ export function BreedingPanel({ onCollected = noop }: { onCollected?(r: CollectR
     const req: BreedingRequest = { inputs, conditions };
     start.mutate(req, {
       onSuccess: (res) => {
-        if (res.status === 'NO_REACTION') setToast('Không có phản ứng. Thử đổi điều kiện hoặc tỷ lệ.');
+        if (res.status === 'NO_REACTION') setToast({ text: 'Không có phản ứng. Thử đổi điều kiện hoặc tỷ lệ.', error: false });
         else { setA(null); setB(null); close(); }
       },
-      onError: (e) => setToast((e as { code?: string })?.code === 'LAB_LOCKED' ? labError(e, { ...Object.fromEntries((economy?.labs ?? []).map((l) => [l.id, l.name])), ...lockInfo?.names }) : errorMessage(e)),
+      onError: (e) => setToast({ error: true, text: (e as { code?: string })?.code === 'LAB_LOCKED' ? labError(e, { ...Object.fromEntries((economy?.labs ?? []).map((l) => [l.id, l.name])), ...lockInfo?.names }) : errorMessage(e) }),
       onSettled: () => { inFlight.current = false; },
     });
   };
@@ -92,9 +93,16 @@ export function BreedingPanel({ onCollected = noop }: { onCollected?(r: CollectR
   const footer = (
     <>
       {toast && (
-        <div className="hud-note hud-note--err brd-note brd-toast">
-          <span aria-hidden="true" className="hud-mark text-sm">!</span>
-          <p role="status" className="min-w-0 flex-1 break-words font-semibold text-fg">{toast}</p>
+        <div data-tone={toast.error ? 'error' : 'info'} className={`hud-note ${toast.error ? 'hud-note--err' : 'hud-note--info'} brd-note brd-toast`}>
+          {toast.error ? (
+            <span aria-hidden="true" className="hud-mark text-sm">!</span>
+          ) : (
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" className="shrink-0">
+              <circle cx="10" cy="10" r="8" fill="none" strokeWidth="1.6" style={{ stroke: 'var(--hud)' }} />
+              <path d="M10 9v5M10 6v.5" strokeWidth="2" strokeLinecap="round" style={{ stroke: 'var(--hud-bright)' }} />
+            </svg>
+          )}
+          <p role="status" className="min-w-0 flex-1 break-words font-semibold text-fg">{toast.text}</p>
         </div>
       )}
       {prices && (
