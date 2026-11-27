@@ -9,7 +9,7 @@ import { ROOM_ACCENTS } from '../../src/ui';
  */
 const SRC = join(__dirname, '../../src/');
 const read = (p: string) => readFileSync(SRC + p, 'utf8');
-const files = ['ui', 'market', 'workshop', 'labs', 'breeding'].flatMap((d) => readdirSync(SRC + d).filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => `${d}/${f}`));
+const files = ['ui', 'market', 'workshop', 'labs', 'breeding', 'codex'].flatMap((d) => readdirSync(SRC + d).filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => `${d}/${f}`));
 const LITERALS = /\b(34 227 245|125 242 252|160 248 255|182 242 58|74 222 128|245 46 156)\b|#(22e3f5|7df2fc|b6f23a|4ade80|f52e9c)\b|rgb_?\(\s*34[ _]227/gi;
 
 it('no accent, lime, mint or magenta literal outside the channel definitions', () => {
@@ -18,7 +18,7 @@ it('no accent, lime, mint or magenta literal outside the channel definitions', (
     read(f).split('\n').forEach((line, i) => {
       if (!line.match(LITERALS)) return;
       const definesChannel = f === 'ui/tokens.css' && /^\s*--[a-z-]+-rgb:/.test(line);
-      const definesPalette = f === 'ui/RoomShell.tsx' && /^const (CYAN|AMBER|INDIGO|VIOLET): AccentPalette =/.test(line);
+      const definesPalette = f === 'ui/RoomShell.tsx' && /^const (CYAN|AMBER|INDIGO|VIOLET|SILVER): AccentPalette =/.test(line);
       if (!definesChannel && !definesPalette) found.push(`${f}:${i + 1}: ${line.trim()}`);
     });
   }
@@ -238,4 +238,70 @@ it('breeding: ready marks use mint; the first-discoverer badge is a lime reward;
   expect(ruleBody('.hud-incub--done')).toContain('var(--ok)');
   expect(breeding.match(/\.brd-badge--first\s*\{([^}]*)\}/)![1]).toContain('background: var(--xu)');
   expect(read('breeding/BreedingPanel.tsx')).toContain('<Button variant="primary"');
+});
+
+/* ---------- The archive (Codex and Bảng tuần hoàn) ---------- */
+
+/** HSV saturation of "R G B": 0 for a grey, 1 for a pure colour. */
+function saturation(c: string): number {
+  const ch = c.split(' ').map(Number);
+  const max = Math.max(...ch);
+  return max === 0 ? 0 : (max - Math.min(...ch)) / max;
+}
+/*
+ * Two colours read as different at a glance when their hues are 30° apart, OR when one is a near-neutral and the other a
+ * clear colour (saturations 0.35 apart). The hue of a near-grey says little, so a hue gap alone would be the wrong test
+ * for a low-saturation accent.
+ */
+const distinct = (a: string, b: string) => hueGap(a, b) >= 30 || Math.abs(saturation(a) - saturation(b)) >= 0.35;
+
+it('the archive accent is an ice silver: a near-neutral, told apart from every other accent, mint, lime and magenta', () => {
+  const t = decls(ruleBody(':root'));
+  const codex = ROOM_ACCENTS.codex.rgb;
+  const others = [ROOM_ACCENTS.market.rgb, ROOM_ACCENTS.workshop.rgb, ROOM_ACCENTS.labs.rgb, ROOM_ACCENTS.breeding.rgb, t['--ok-rgb']!, t['--xu-rgb']!, t['--alert-rgb']!];
+  for (const other of others) expect(distinct(codex, other), other).toBe(true);
+  // Near-neutral, not a pastel tint: saturation at most 0.15, and light (its brightest channel at least 200).
+  expect(saturation(codex)).toBeLessThanOrEqual(0.15);
+  expect(Math.max(...codex.split(' ').map(Number))).toBeGreaterThanOrEqual(200);
+  // The coloured accents it is told apart from by saturation stay clear colours (0.5 or more).
+  for (const room of ['market', 'workshop', 'labs', 'breeding'] as const) expect(saturation(ROOM_ACCENTS[room].rgb), room).toBeGreaterThanOrEqual(0.5);
+  // The predicate is not vacuous: indigo and cyan are within 30° of the silver's hue, so saturation is what parts them.
+  expect(hueGap(codex, ROOM_ACCENTS.labs.rgb)).toBeLessThan(30);
+  expect(hueGap(codex, ROOM_ACCENTS.market.rgb)).toBeLessThan(30);
+  // A pastel tint of the indigo would fail: hue 232°, saturation 0.3.
+  expect(distinct('170 183 245', ROOM_ACCENTS.labs.rgb)).toBe(false);
+});
+
+/*
+ * Periodic table cells: the block tint over the opaque well. A lit (owned) cell's label is --fg, also on hover; a dim
+ * cell's label is --fg-soft. Each holds 4.5:1 on every block colour.
+ */
+it('every periodic table cell label holds 4.5:1 on its block-coloured fill, lit, hovered and dim', () => {
+  const css = read('codex/codex.css');
+  const rule = (sel: string) => {
+    const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const body = css.match(new RegExp(`(^|\\n)\\s*${esc}\\s*\\{([^}]*)\\}`))?.[2];
+    if (body === undefined) throw new Error(`no rule ${sel} in codex.css`);
+    return decls(body);
+  };
+  const t = decls(ruleBody(':root'));
+  const well = parse(`rgb(${t['--well-rgb']})`);
+  const alphaOf = (bg: string) => Number(bg.match(/rgb\(var\(--cell-rgb\) \/ ([\d.]+)\)/)![1]);
+  const dim = rule('.cdx-cell');
+  const lit = rule('.cdx-cell--live');
+  const hover = rule('.cdx-cell--live:hover');
+  expect(dim.background).toMatch(/, var\(--well\)$/);
+  expect(lit.background).toMatch(/, var\(--well\)$/);
+  const blocks = ['s', 'p', 'd', 'f'].map((b) => rule(`.cdx-cell[data-block='${b}']`)['--cell-rgb']!);
+  expect(new Set(blocks).size).toBe(4);
+  const fg = parse(resolve(lit.color!, t)).slice(0, 3).join(' ');
+  const soft = parse(resolve(dim.color!, t)).slice(0, 3).join(' ');
+  for (const cell of blocks) {
+    const [r, g, b] = cell.split(' ').map(Number) as [number, number, number];
+    for (const [label, bg, text] of [['lit', lit.background!, fg], ['hover', hover.background!, fg], ['dim', dim.background!, soft]] as const) {
+      expect(ratio(text, over([r, g, b, alphaOf(bg)], well)), `${cell} ${label}`).toBeGreaterThanOrEqual(4.5);
+    }
+    // A block colour is never Xu lime, "enough" mint or the magenta of errors.
+    for (const reserved of [t['--xu-rgb']!, t['--ok-rgb']!, t['--alert-rgb']!]) expect(hueGap(cell, reserved), `${cell} vs ${reserved}`).toBeGreaterThanOrEqual(30);
+  }
 });

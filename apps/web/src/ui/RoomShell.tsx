@@ -23,6 +23,10 @@ const INDIGO: AccentPalette = { rgb: '122 140 255', bright: '166 180 255', pale:
 /* Ultraviolet (#BA68FF), the light of a sterile cloning lab: a saturated violet, not a pink or a pastel. Ink 6.0:1 on it,
    4.9:1 on hull; title 12.6:1 on hull. Hue 273°: 41° from indigo, 54° from the magenta of errors. */
 const VIOLET: AccentPalette = { rgb: '186 104 255', bright: '208 150 255', pale: '226 196 255', ink: '#12052a', title: '#efe0ff' };
+/* Ice silver (#C9D6E6), the cold light of a data archive. Its hue (213°) is only 19° from indigo and 28° from cyan: it is
+   told apart from the four coloured accents by its low saturation (0.13 against 0.52 or more), a near-neutral metal,
+   not a pastel tint. Ink 12.6:1 on it, 10.7:1 on hull; title 14.6:1 on hull. */
+const SILVER: AccentPalette = { rgb: '201 214 230', bright: '228 236 245', pale: '240 245 251', ink: '#0b1420', title: '#f2f6fb' };
 
 /** Accent of each room. Codex and the periodic table share 'codex'. Style 4: a room that has not moved to this style
  * yet glows cyan; it gets its own palette here when it moves. Lime stays the colour of Xu in every room. */
@@ -32,7 +36,7 @@ export const ROOM_ACCENTS = {
   workshop: AMBER,
   labs: INDIGO,
   breeding: VIOLET,
-  codex: CYAN,
+  codex: SILVER,
 } as const satisfies Record<string, AccentPalette>;
 export type RoomAccent = keyof typeof ROOM_ACCENTS;
 
@@ -74,6 +78,9 @@ export interface RoomShellProps {
   footer?: ReactNode;
   /** data-testid of the room's outer layer (keeps the panels' existing ids, e.g. "market-backdrop"). Clicking it does nothing. */
   testId?: string;
+  /** The title is a direct child of the room frame (no header row), so the heading's parent is the whole room. For a
+   *  room without tabs whose tests find the room from its heading (the Codex). Looks the same. */
+  headingInFrame?: boolean;
   children?: ReactNode;
 }
 
@@ -85,7 +92,7 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
  * Only Escape and the "Đóng" button close it. Focus moves into the room when it opens and goes back to the opener
  * when it closes.
  */
-export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, footer, testId = 'room-backdrop', children }: RoomShellProps) {
+export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, footer, testId = 'room-backdrop', headingInFrame = false, children }: RoomShellProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -123,6 +130,25 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
     ...(backdrop ? { '--room-backdrop': `url("${backdrop}")` } : {}),
   } as CSSProperties;
 
+  const title = (
+    <h2 className={`${headingInFrame ? 'room-title relative z-10 ' : ''}hud-plate hud-plate--title max-w-full break-words font-display text-[1.75rem] font-semibold leading-tight sm:text-[2rem]`}>
+      <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" className="shrink-0">
+        <path d="M8 1.5l6 3.5v8L8 16.5 2 13V5z" fill="none" strokeWidth="1.6" style={{ stroke: 'var(--hud)' }} />
+        <path d="M8 6l2.6 1.5v3L8 12l-2.6-1.5v-3z" style={{ fill: 'var(--xu)' }} />
+      </svg>
+      {name}
+    </h2>
+  );
+  const tabList = tabs && tabs.length > 0 && (
+    <div role="tablist" className={`${headingInFrame ? 'room-title-tabs ' : ''}flex flex-wrap gap-1.5`}>
+      {tabs.map((t) => (
+        <button key={t.id} type="button" role="tab" aria-selected={t.selected} onClick={t.onSelect} className="hud-tab">
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div data-testid={testId} className="room-viewport fixed inset-x-0 top-0 z-20 bg-abyss">
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={name} tabIndex={-1} onKeyDown={trapTab}
@@ -138,24 +164,19 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
           </svg>
         </button>
 
-        <div className="room-head relative z-10 flex shrink-0 flex-col items-start gap-3 px-4 pb-3 max-sm:-mt-9 sm:flex-row sm:items-center sm:gap-8 sm:px-8 sm:pb-4 sm:pr-24 sm:pt-5">
-          <h2 className="hud-plate hud-plate--title max-w-full break-words font-display text-[1.75rem] font-semibold leading-tight sm:text-[2rem]">
-            <svg aria-hidden="true" width="16" height="18" viewBox="0 0 16 18" className="shrink-0">
-              <path d="M8 1.5l6 3.5v8L8 16.5 2 13V5z" fill="none" strokeWidth="1.6" style={{ stroke: 'var(--hud)' }} />
-              <path d="M8 6l2.6 1.5v3L8 12l-2.6-1.5v-3z" style={{ fill: 'var(--xu)' }} />
-            </svg>
-            {name}
-          </h2>
-          {tabs && tabs.length > 0 && (
-            <div role="tablist" className="flex flex-wrap gap-1.5">
-              {tabs.map((t) => (
-                <button key={t.id} type="button" role="tab" aria-selected={t.selected} onClick={t.onSelect} className="hud-tab">
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {headingInFrame ? (
+          <>
+            {/* The same header, flat: the title, the tabs and the lit rule are children of the frame. */}
+            {title}
+            {tabList}
+            <div aria-hidden="true" className="room-rule shrink-0" />
+          </>
+        ) : (
+          <div className="room-head relative z-10 flex shrink-0 flex-col items-start gap-3 px-4 pb-3 max-sm:-mt-9 sm:flex-row sm:items-center sm:gap-8 sm:px-8 sm:pb-4 sm:pr-24 sm:pt-5">
+            {title}
+            {tabList}
+          </div>
+        )}
 
         {error && <ErrorStrip message={error} className="mx-4 mt-3 shrink-0 sm:mx-8" />}
 

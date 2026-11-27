@@ -36,6 +36,11 @@ const BREEDING: Record<string, [number, number]> = {
   'band.webp': [1600, 320],
 };
 
+const CODEX: Record<string, [number, number]> = {
+  'backdrop.webp': [1600, 900],
+  'band.webp': [1600, 320],
+};
+
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -113,6 +118,22 @@ describe('room assets', () => {
     expect(art).toContain("'/assets/rooms/breeding/backdrop.webp'");
     expect(art).toContain("'/assets/rooms/breeding/band.webp'");
     const elsewhere = walk(SRC).filter((f) => !f.endsWith('breedingArt.ts') && readFileSync(f, 'utf8').includes('/assets/rooms/breeding/'));
+    expect(elsewhere).toEqual([]);
+  });
+
+  it('the archive (Codex and Bảng tuần hoàn) has its painted scene and band, as WebP at their painted size', () => {
+    for (const [name, size] of Object.entries(CODEX)) {
+      const file = join(ROOMS, 'codex', name);
+      expect(existsSync(file), name).toBe(true);
+      expect(webpSize(file), name).toEqual(size);
+    }
+  });
+
+  it('the archive rooms point at their shared scene (loaded only when one opens, through RoomShell)', () => {
+    const art = readFileSync(join(SRC, 'codex/codexArt.ts'), 'utf8');
+    expect(art).toContain("'/assets/rooms/codex/backdrop.webp'");
+    expect(art).toContain("'/assets/rooms/codex/band.webp'");
+    const elsewhere = walk(SRC).filter((f) => !f.endsWith('codexArt.ts') && readFileSync(f, 'utf8').includes('/assets/rooms/codex/'));
     expect(elsewhere).toEqual([]);
   });
 

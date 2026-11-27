@@ -8,6 +8,9 @@ export const HUD_PULSE_MS = 1500;
 
 interface UiState {
   panel: Panel;
+  /** While the monster detail is open: the panel it was opened from, which stays open under it ('none' = the island).
+   *  Closing the detail goes back to it. */
+  behind: Panel;
   selectedChemicalId: string | null;
   /** HUD widget currently pulsing, if any. */
   pulse: HudTarget | null;
@@ -20,10 +23,16 @@ let pulseTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useUi = create<UiState>((set) => ({
   panel: 'none',
+  behind: 'none',
   selectedChemicalId: null,
   pulse: null,
-  open: (panel, id) => set({ panel, selectedChemicalId: id ?? null }),
-  close: () => set({ panel: 'none', selectedChemicalId: null }),
+  // The monster detail is a card over the panel it was opened from (the Codex, the periodic table or the island).
+  open: (panel, id) => set((s) => ({
+    panel,
+    behind: panel === 'monster' ? (s.panel === 'monster' ? s.behind : s.panel) : 'none',
+    selectedChemicalId: id ?? null,
+  })),
+  close: () => set((s) => ({ panel: s.panel === 'monster' ? s.behind : 'none', behind: 'none', selectedChemicalId: null })),
   pulseHud: (target) => {
     // A second click restarts the pulse instead of being cut short by the first timer.
     clearTimeout(pulseTimer);

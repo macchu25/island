@@ -20,4 +20,4 @@ export { StatusLight, type StatusLightTone } from './StatusLight';
 export { StatusLine, type StatusNote } from './StatusLine';
 export { Stepper, type StepperProps } from './Stepper';
 export { TimeIcon } from './TimeIcon';
-export { isolateLayer, trapTab } from './modalLayer';
+export { isolateLayer, trapTab, useModalLayer } from './modalLayer';

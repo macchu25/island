@@ -27,6 +27,9 @@ export function LabScreen() {
   const logout = useLogout();
   const open = useUi((s) => s.open);
   const panel = useUi((s) => s.panel);
+  const behind = useUi((s) => s.behind);
+  // The monster detail is a card over the panel it was opened from, which stays open (and mounted) under it.
+  const room = panel === 'monster' ? behind : panel;
   const [result, setResult] = useState<CollectResponse | null>(null);
   const running = (me?.sessions ?? []).some((s) => s.status === 'running');
   const root = useRef<HTMLDivElement>(null);
@@ -79,18 +82,18 @@ export function LabScreen() {
         <div data-hud><QuestPanel /></div>
       </div>
       <div data-hud className="absolute bottom-4 left-4 flex flex-col gap-2">
-        {panel !== 'breeding' && <SessionList onCollected={setResult} />}
-        {panel !== 'expedition' && <TripList label="Chuyến khai thác đang chạy" />}
-        {panel !== 'workshop' && <JobList label="Việc đang làm ở xưởng" />}
+        {room !== 'breeding' && <SessionList onCollected={setResult} />}
+        {room !== 'expedition' && <TripList label="Chuyến khai thác đang chạy" />}
+        {room !== 'workshop' && <JobList label="Việc đang làm ở xưởng" />}
       </div>
-      {panel === 'codex' && <CodexPanel />}
-      {panel === 'table' && <PeriodicTable />}
+      {room === 'codex' && <CodexPanel />}
+      {room === 'table' && <PeriodicTable />}
+      {room === 'breeding' && <BreedingPanel onCollected={setResult} />}
+      {room === 'market' && <MarketPanel />}
+      {room === 'expedition' && <ExpeditionPanel />}
+      {room === 'workshop' && <WorkshopPanel />}
+      {room === 'labs' && <LabsPanel />}
       {panel === 'monster' && <MonsterDetail />}
-      {panel === 'breeding' && <BreedingPanel onCollected={setResult} />}
-      {panel === 'market' && <MarketPanel />}
-      {panel === 'expedition' && <ExpeditionPanel />}
-      {panel === 'workshop' && <WorkshopPanel />}
-      {panel === 'labs' && <LabsPanel />}
       {result && <DiscoveryOverlay result={result} onClose={() => setResult(null)} />}
     </div>
   );
