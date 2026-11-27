@@ -19,7 +19,7 @@ const PLOT_COLORS: Record<HabitatId, string> = {
 const { cx, cz, rx, rz } = LAYOUT.island;
 
 /** Primitive island used until island.glb exists: ellipse of grass on a sand rim, one coloured disc per habitat. */
-function FallbackIsland() {
+export function FallbackIsland() {
   return (
     <group name="island-fallback">
       <mesh position={[cx, -0.6, cz]} scale={[rx, 1, rz]} receiveShadow>

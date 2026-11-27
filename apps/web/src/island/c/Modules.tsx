@@ -18,10 +18,14 @@ import { GLOW_MATERIAL, WATER } from './look';
 import { ISLAND_C_DIR, type GlowKind, type IslandCManifest } from './manifest';
 import { MaterialLibrary } from './materials';
 import type { Tier } from './slots';
-import { TIER } from './tier';
+import { FallbackIsland } from '../Terrain';
+import { LOAD_TIMEOUT_MS, TIER } from './tier';
 
 /** Load keys: `base`, one per place file (a LAYOUT plot id), `scatter`. */
 export type ModuleKey = string;
+
+/** Island files of the load queue: loaded, failed (error or LOAD_TIMEOUT_MS), and all of them. */
+export interface FileCounts { loaded: number; failed: number; total: number }
 
 const BUILDINGS = LAYOUT.buildings as Record<string, { x: number; z: number } | undefined>;
 const HABITATS = LAYOUT.habitats as Record<string, { x: number; z: number } | undefined>;
@@ -129,6 +133,7 @@ interface Loader {
   library: MaterialLibrary;
   looks: Looks;
   active: (key: ModuleKey) => boolean;
+  settled: (key: ModuleKey) => boolean;
   failed: (key: ModuleKey) => boolean;
   settle: (key: ModuleKey, ok: boolean) => void;
   /** Rehearsal mode only: receives each prepared scene once it has loaded (null when it unmounts). */
@@ -138,14 +143,16 @@ const LoaderContext = createContext<Loader | null>(null);
 
 /**
  * Owns the material library and the load queue. Order: the tier's textures and `base` together, then
- * place files one at a time (nearest the start view first), then scatter. A file that fails is skipped.
- * `onReady` fires once, when every listed file has loaded or failed.
+ * place files one at a time (nearest the start view first), then scatter. A file that fails, or has not
+ * loaded LOAD_TIMEOUT_MS after its turn came, is skipped (and never drawn later). `onReady` fires once, when
+ * every listed file has loaded or failed. `onFiles` receives the counts after every change.
  */
 export function ModuleLoader({
   manifest,
   tier,
   onReady,
   onFile,
+  onFiles,
   onScene,
   children,
 }: {
@@ -153,6 +160,7 @@ export function ModuleLoader({
   tier: Tier;
   onReady?: () => void;
   onFile?: (key: ModuleKey, ok: boolean) => void;
+  onFiles?: (counts: FileCounts) => void;
   onScene?: (key: ModuleKey, scene: Object3D | null) => void;
   children: ReactNode;
 }) {
@@ -194,6 +202,8 @@ export function ModuleLoader({
   const [settled, setSettled] = useState<Record<ModuleKey, boolean>>({});
   const onFileRef = useRef(onFile);
   onFileRef.current = onFile;
+  const onFilesRef = useRef(onFiles);
+  onFilesRef.current = onFiles;
   const settle = useCallback((key: ModuleKey, ok: boolean) => {
     setSettled((s) => (key in s ? s : { ...s, [key]: ok }));
   }, []);
@@ -204,7 +214,9 @@ export function ModuleLoader({
       reported.current.add(k);
       onFileRef.current?.(k, ok);
     }
-  }, [settled]);
+    const oks = Object.values(settled);
+    onFilesRef.current?.({ loaded: oks.filter(Boolean).length, failed: oks.filter((ok) => !ok).length, total: order.length });
+  }, [settled, order]);
   const readyFired = useRef(false);
   useEffect(() => {
     if (readyFired.current || !order.every((k) => k in settled)) return;
@@ -221,6 +233,7 @@ export function ModuleLoader({
       looks: own.looks,
       settle,
       onScene,
+      settled: (k) => k in settled,
       failed: (k) => settled[k] === false,
       active: (k) => {
         const i = order.indexOf(k);
@@ -285,11 +298,19 @@ function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; po
   return <primitive object={scene} position={position ?? [0, 0, 0]} />;
 }
 
-/** One file of the queue: nothing until its turn, nothing if it fails. */
+/** One file of the queue: nothing until its turn, nothing if it fails or times out. */
 function ModuleFile({ k, position, onTop }: { k: ModuleKey; position?: [number, number, number]; onTop?: (top: number) => void }) {
   const ctx = useLoaderContext();
-  const onError = useCallback(() => ctx.settle(k, false), [ctx, k]);
-  if (!ctx.active(k)) return null;
+  const { settle } = ctx;
+  const active = ctx.active(k);
+  const settled = ctx.settled(k);
+  const onError = useCallback(() => settle(k, false), [settle, k]);
+  useEffect(() => {
+    if (!active || settled) return;
+    const t = setTimeout(() => settle(k, false), LOAD_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [active, settled, settle, k]);
+  if (!active || ctx.failed(k)) return null;
   return (
     <FileBoundary onError={onError}>
       <Suspense fallback={null}>
@@ -299,7 +320,10 @@ function ModuleFile({ k, position, onTop }: { k: ModuleKey; position?: [number, 
   );
 }
 
-/** Flat sea used only when base.glb fails, so the island never floats in the sky. Same name as the real one. */
+/**
+ * Used only when base.glb fails (design 4: the primitive fallback still renders): a flat sea with the same
+ * name as the real one, and the classic primitive island with its plot discs, under island C lighting.
+ */
 function FallbackSea() {
   const { cx, cz } = LAYOUT.island;
   return (
@@ -317,7 +341,12 @@ export function Modules() {
   return (
     <group name="island-c">
       <ModuleFile k="base" />
-      {ctx.failed('base') && <FallbackSea />}
+      {ctx.failed('base') && (
+        <>
+          <FallbackSea />
+          <FallbackIsland />
+        </>
+      )}
       {habitats.map((k) => {
         const p = plotOf(k)!;
         return <ModuleFile key={k} k={k} position={[p.x, 0, p.z]} />;

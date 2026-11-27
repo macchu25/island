@@ -12,6 +12,7 @@ import {
   type Texture,
 } from 'three';
 import { SLOTS, type Slot, type Tier } from './slots';
+import { LOAD_TIMEOUT_MS } from './tier';
 
 export { SLOTS };
 export type { Slot, Tier };
@@ -56,7 +57,11 @@ export class MaterialLibrary {
   private cache = new Map<string, Promise<Texture | null>>();
   private tierToken = 0;
 
-  constructor(private load: (url: string) => Promise<Texture>) {}
+  /** A texture not loaded after `timeoutMs` counts as failed (null): its slot keeps the flat colour or tier maps. */
+  constructor(
+    private load: (url: string) => Promise<Texture>,
+    private timeoutMs = LOAD_TIMEOUT_MS,
+  ) {}
 
   private entry(slot: Slot): Entry {
     let e = this.entries.get(slot);
@@ -146,7 +151,11 @@ export class MaterialLibrary {
   private fetch(url: string, srgb: boolean): Promise<Texture | null> {
     let p = this.cache.get(url);
     if (!p) {
-      p = this.load(url).then(
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), this.timeoutMs);
+      });
+      const loaded = this.load(url).then(
         (t) => {
           t.colorSpace = srgb ? SRGBColorSpace : LinearSRGBColorSpace;
           t.flipY = false; // glTF UVs have v down (three's GLTFLoader does the same)
@@ -156,6 +165,7 @@ export class MaterialLibrary {
         },
         () => null,
       );
+      p = Promise.race([loaded, timeout]).finally(() => clearTimeout(timer));
       this.cache.set(url, p);
     }
     return p;

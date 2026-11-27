@@ -21,12 +21,12 @@ import { Terrain } from '../Terrain';
 import { Glow, type GlowPoint } from './Glow';
 import { dirFrom, ENV_INTENSITY, FILL, FOG, HEMI, ISLAND_CENTRE, lin, MONSTER_FILL, SKY, SUN, TONE } from './look';
 import { useIslandCManifest, type IslandCManifest } from './manifest';
-import { ModuleLoader, ModulePlace, Modules, plotOf, type ModuleKey } from './Modules';
+import { ModuleLoader, ModulePlace, Modules, plotOf, type FileCounts, type ModuleKey } from './Modules';
 import { RehearsalCopies } from './Rehearsal';
 import { IslandStatsProbe } from './StatsOverlay';
 import type { Tier } from './slots';
 import { TIER } from './tier';
-import { useTier } from './useTier';
+import { useIslandReady, useTier } from './useTier';
 
 /** Sunset gradient by view elevation (the viewer's sky shader), with a warm halo around the sun. */
 function skyMaterial(strength: number): ShaderMaterial {
@@ -205,12 +205,14 @@ export function IslandCWorld({
   running = false,
   rehearsal = false,
   onReady,
+  onFiles,
 }: {
   manifest: IslandCManifest;
   tier: Tier;
   running?: boolean;
   rehearsal?: boolean;
   onReady?: () => void;
+  onFiles?: (counts: FileCounts) => void;
 }) {
   const [loaded, setLoaded] = useState<ReadonlySet<ModuleKey>>(new Set());
   const [scenes, setScenes] = useState<Readonly<Record<ModuleKey, Object3D>>>({});
@@ -231,7 +233,7 @@ export function IslandCWorld({
     <>
       <SunLight tier={tier} />
       <FillLights />
-      <ModuleLoader manifest={manifest} tier={tier} onReady={onReady} onFile={onFile} onScene={rehearsal ? onScene : undefined}>
+      <ModuleLoader manifest={manifest} tier={tier} onReady={onReady} onFile={onFile} onFiles={onFiles} onScene={rehearsal ? onScene : undefined}>
         <Terrain model={<Modules />} />
         <Buildings running={running} model={model} />
       </ModuleLoader>
@@ -243,8 +245,8 @@ export function IslandCWorld({
 
 /**
  * Island C (behind `?island=c`): same props and scene contract as IslandScene. The tier is measured once
- * every file has settled; `onDprMax` reports the tier's pixel-ratio cap to the Canvas owner. `rehearsal`
- * (`&rehearsal=1`) adds the load-test copies and the stats probe.
+ * every file has settled and the scene is ready to measure (useIslandReady). `onDprMax` reports the tier's
+ * pixel-ratio cap to the Canvas owner. `rehearsal` (`&rehearsal=1`) adds the load-test copies and the stats probe.
  */
 export function IslandCScene({
   running = false,
@@ -258,9 +260,9 @@ export function IslandCScene({
   onDprMax?: (max: number) => void;
 }) {
   const manifest = useIslandCManifest().data;
-  const [ready, setReady] = useState(false);
-  const onReady = useCallback(() => setReady(true), []);
-  const tier = useTier(ready);
+  const [filesSettled, setFilesSettled] = useState(false);
+  const onReady = useCallback(() => setFilesSettled(true), []);
+  const tier = useTier(useIslandReady(filesSettled));
   useEffect(() => {
     onDprMax?.(TIER[tier].dprMax);
   }, [tier, onDprMax]);

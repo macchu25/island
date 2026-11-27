@@ -1,6 +1,7 @@
+import { useProgress } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { useRef, useState } from 'react';
-import { forcedTier, initialTier, MEASURE_SECONDS, MIN_SAMPLES, shouldStepDown } from './tier';
+import { useEffect, useRef, useState } from 'react';
+import { COMPILE_GIVE_UP_S, forcedTier, IDLE_GIVE_UP_S, initialTier, MEASURE_SECONDS, MIN_SAMPLES, shouldStepDown, WARMUP_S } from './tier';
 import type { Tier } from './slots';
 
 export interface TierEnv { search: string; coarsePointer: boolean; minScreenSide: number }
@@ -29,10 +30,24 @@ export function useTier(ready: boolean, env: TierEnv = readTierEnv()): Tier {
   const elapsed = useRef(0);
   const restarts = useRef(0);
   const done = useRef(initial.forced !== null || initial.tier === 'low');
+  // A hidden tab runs no frames, so the first frame after it is visible again spans the hidden time: skip it.
+  const skipNext = useRef(false);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const onVisibility = () => {
+      if (!document.hidden) skipNext.current = true;
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
 
   useFrame((_, delta) => {
     if (!ready || done.current) return;
     if (typeof document !== 'undefined' && document.hidden) return;
+    if (skipNext.current) {
+      skipNext.current = false;
+      return;
+    }
     const ms = delta * 1000;
     if (ms > MAX_SAMPLE_MS) {
       samples.current = [];
@@ -53,4 +68,46 @@ export function useTier(ready: boolean, env: TierEnv = readTierEnv()): Tier {
   });
 
   return tier;
+}
+
+/**
+ * True once the scene is ready to be measured (design 6.3: after everything has loaded and textures are
+ * uploaded): the island files have settled, the loading manager is idle (monster models included), the
+ * shaders are compiled (`gl.compileAsync`, best effort) and WARMUP_S of rendered frames have passed with the
+ * manager still idle. A load that starts during the warm-up restarts it. A manager that stays busy for
+ * IDLE_GIVE_UP_S (a hung request) or a compile that does not report done within COMPILE_GIVE_UP_S is not
+ * waited for. Never goes back to false.
+ */
+export function useIslandReady(filesSettled: boolean): boolean {
+  const [ready, setReady] = useState(false);
+  const s = useRef({ waited: 0, compile: 'none' as 'none' | 'running' | 'done', compileWaited: 0, warm: 0 });
+  useFrame(({ gl, scene, camera }, delta) => {
+    if (ready || !filesSettled) return;
+    const st = s.current;
+    st.waited += delta;
+    const idle = !useProgress.getState().active || st.waited >= IDLE_GIVE_UP_S;
+    if (!idle) {
+      st.warm = 0;
+      return;
+    }
+    if (st.compile === 'none') {
+      st.compile = 'running';
+      const done = () => {
+        st.compile = 'done';
+      };
+      try {
+        void Promise.resolve(gl.compileAsync(scene, camera)).then(done, done);
+      } catch {
+        done();
+      }
+    }
+    if (st.compile === 'running') {
+      st.compileWaited += delta;
+      if (st.compileWaited < COMPILE_GIVE_UP_S) return;
+      st.compile = 'done';
+    }
+    st.warm += delta;
+    if (st.warm >= WARMUP_S) setReady(true);
+  });
+  return ready;
 }

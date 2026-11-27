@@ -33,6 +33,9 @@ vi.mock('../src/three/LocalEnvironment', () => ({ LocalEnvironment: () => null }
 
 const gltfUrls: string[] = [];
 const failing = new Set<string>();
+/** URLs whose load never ends (suspends for ever). */
+const hanging = new Set<string>();
+const never = new Promise<never>(() => {});
 const scenes = new Map<string, Group>();
 let makers: Record<string, () => Group> = {};
 vi.mock('@react-three/drei', async (orig) => ({
@@ -41,6 +44,7 @@ vi.mock('@react-three/drei', async (orig) => ({
   useGLTF: (url: string) => {
     gltfUrls.push(url);
     if (failing.has(url)) throw new Error(`404 ${url}`);
+    if (hanging.has(url)) throw never;
     let s = scenes.get(url);
     if (!s) {
       s = makers[url.split('/').pop()!.replace('.glb', '')]?.() ?? new Group();
@@ -52,6 +56,9 @@ vi.mock('@react-three/drei', async (orig) => ({
 
 import { IslandView } from '../src/island/IslandView';
 import { IslandCWorld } from '../src/island/c/IslandCScene';
+import { MaterialLibrary } from '../src/island/c/materials';
+import type { FileCounts } from '../src/island/c/Modules';
+import { LOAD_TIMEOUT_MS } from '../src/island/c/tier';
 import { Glow, type GlowPoint } from '../src/island/c/Glow';
 import { parseIslandCManifest, type IslandCManifest } from '../src/island/c/manifest';
 import { LAYOUT } from '../src/island/layout';
@@ -115,6 +122,7 @@ const swallow = (e: ErrorEvent) => e.preventDefault();
 beforeEach(() => {
   gltfUrls.length = 0;
   failing.clear();
+  hanging.clear();
   scenes.clear();
   makers = defaultMakers();
   fetched = [];
@@ -138,6 +146,7 @@ beforeEach(() => {
   window.addEventListener('error', swallow);
 });
 afterEach(() => {
+  vi.useRealTimers();
   window.removeEventListener('error', swallow);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -209,6 +218,63 @@ describe('island C scene', () => {
     for (const id of ['breeding', 'extractor', 'codex', 'market', 'dock', 'workshop']) expect(named(r.scene, `hit-${id}`), id).toHaveLength(1);
     await act(async () => { await r.advanceFrames(2, 0.016); });
     expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it('a file that never loads is failed after LOAD_TIMEOUT_MS and the queue moves on', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    hanging.add('/assets/island-c/breeding.glb'); // first place file in the queue
+    const onReady = vi.fn();
+    const counts: FileCounts[] = [];
+    const r = await ReactThreeTestRenderer.create(
+      client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} onFiles={(c) => counts.push(c)} />),
+    );
+    await vi.waitFor(() => expect(named(r.scene, 'sea')).toHaveLength(1));
+    await act(async () => { await r.advanceFrames(2, 0.016); });
+    expect(named(r.scene, 'metal')).toHaveLength(0);
+    await act(async () => { vi.advanceTimersByTime(LOAD_TIMEOUT_MS - 1500); });
+    expect(named(r.scene, 'metal'), 'still waiting before the timeout').toHaveLength(0);
+    expect(onReady).not.toHaveBeenCalled();
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    expect(named(r.scene, 'metal')).toHaveLength(1);
+    expect(named(r.scene, 'breeding')).toHaveLength(0);
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(counts.at(-1)).toEqual({ loaded: 3, failed: 1, total: 4 });
+    // The click volume of the failed building still works (fallback height).
+    expect(named(r.scene, 'hit-breeding')).toHaveLength(1);
+  });
+
+  it('a texture that never loads is dropped after LOAD_TIMEOUT_MS; the others apply', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const lib = new MaterialLibrary((url) => (url.endsWith('/rock.webp') ? never : Promise.resolve(new Texture())));
+    const root = group(mesh('rock', 'slot:rock'), mesh('grass', 'slot:grass'));
+    lib.apply(root);
+    let done = false;
+    void lib.setTier('high').then(() => (done = true));
+    await act(async () => { vi.advanceTimersByTime(LOAD_TIMEOUT_MS - 1); });
+    expect(done).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(2); });
+    await vi.waitFor(() => expect(done).toBe(true));
+    expect(lib.material('rock').map).toBeNull();
+    expect(lib.material('rock').normalMap).toBeInstanceOf(Texture);
+    expect(lib.material('grass').map).toBeInstanceOf(Texture);
+  });
+
+  it('when base.glb fails the classic primitive island renders under the island C files', async () => {
+    failing.add('/assets/island-c/base.glb');
+    const onReady = vi.fn();
+    const counts: FileCounts[] = [];
+    const r = await ReactThreeTestRenderer.create(
+      client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} onFiles={(c) => counts.push(c)} />),
+    );
+    await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+    expect(named(r.scene, 'island-fallback')).toHaveLength(1);
+    expect(named(r.scene, 'plot-metal')).toHaveLength(1);
+    expect(named(r.scene, 'sea')).toHaveLength(1);
+    expect(named(r.scene, 'base-land')).toHaveLength(0);
+    expect(named(r.scene, 'metal')).toHaveLength(1);
+    expect(named(r.scene, 'tuft-a')).toHaveLength(1);
+    expect(counts.at(-1)).toEqual({ loaded: 3, failed: 1, total: 4 });
   });
 
   it('loads base and textures first, then places by distance from the start view, then scatter', async () => {
