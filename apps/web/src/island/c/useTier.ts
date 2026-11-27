@@ -1,6 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef, useState } from 'react';
-import { forcedTier, initialTier, MEASURE_SECONDS, shouldStepDown } from './tier';
+import { forcedTier, initialTier, MEASURE_SECONDS, MIN_SAMPLES, shouldStepDown } from './tier';
 import type { Tier } from './slots';
 
 export interface TierEnv { search: string; coarsePointer: boolean; minScreenSide: number }
@@ -34,7 +34,8 @@ export function useTier(ready: boolean, env: TierEnv = readTierEnv()): Tier {
     if (ms <= MAX_SAMPLE_MS) samples.current.push(ms);
     if (elapsed.current < MEASURE_SECONDS) return;
     done.current = true;
-    if (shouldStepDown(samples.current)) setTier('low');
+    // Too few valid samples means the device is too slow to render 20 frames in the window.
+    if (samples.current.length < MIN_SAMPLES || shouldStepDown(samples.current)) setTier('low');
   });
 
   return tier;

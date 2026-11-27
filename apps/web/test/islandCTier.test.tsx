@@ -6,6 +6,8 @@ import { forcedTier, initialTier, MEASURE_SECONDS, MIN_FPS, shouldStepDown, TIER
 import { useTier } from '../src/island/c/useTier';
 import type { Tier } from '../src/island/c/slots';
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 describe('variant', () => {
   it('c only with island=c', () => {
     expect(islandVariant('?island=c&e2e')).toBe('c');
@@ -42,6 +44,8 @@ describe('tier pure logic', () => {
     expect(shouldStepDown(Array(120).fill(40))).toBe(true);
     expect(shouldStepDown(Array(120).fill(20))).toBe(false);
     expect(shouldStepDown(Array(10).fill(100))).toBe(false);
+    expect(shouldStepDown(Array(20).fill(100))).toBe(true);
+    expect(shouldStepDown(Array(19).fill(100))).toBe(false);
   });
 });
 
@@ -88,14 +92,27 @@ describe('useTier', () => {
   });
   it('fast frames stay high; background spike is dropped', async () => {
     const h = await mount(true);
-    await adv(h, 1, 5);
+    await adv(h, 1, 1.5);
     await adv(h, 250, 0.016);
     expect(h.last()).toBe('high');
+  });
+  it('too few samples (500 ms frames) steps down', async () => {
+    const h = await mount(true);
+    await adv(h, 9, 0.5);
+    expect(h.last()).toBe('low');
+  });
+  it('frames of 2 s still end the window and step down', async () => {
+    const h = await mount(true);
+    await adv(h, 3, 2);
+    expect(h.last()).toBe('low');
   });
   it('forced tier never changes', async () => {
     const h = await mount(true, env('?tier=high'));
     await adv(h, 200, 0.04);
     expect(h.last()).toBe('high');
+    const s = await mount(true, env('?tier=high'));
+    await adv(s, 3, 2);
+    expect(s.last()).toBe('high');
     const l = await mount(true, env('?tier=low'));
     expect(l.last()).toBe('low');
   });

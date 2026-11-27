@@ -7,7 +7,7 @@ export const TIER: Record<Tier, { shadowMap: 2048 | 1024; dprMax: number; scatte
 
 export const MEASURE_SECONDS = 4;
 export const MIN_FPS = 30;
-export const MIN_SAMPLES = 60;
+export const MIN_SAMPLES = 20;
 
 export function forcedTier(search: string): Tier | null {
   const t = new URLSearchParams(search).get('tier');
