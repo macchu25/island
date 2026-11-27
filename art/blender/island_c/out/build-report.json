@@ -1,0 +1,49 @@
+{
+  "tris": 34184,
+  "groups": {
+    "ground": 4772,
+    "water": 72,
+    "path": 1768,
+    "conservatory": 9718,
+    "forge": 6738,
+    "shore": 3540,
+    "props": 1740,
+    "pines": 4068,
+    "lanterns": 768,
+    "boulders": 1000
+  },
+  "textures": {
+    "grass": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/grass.png",
+    "cobblestone": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/cobblestone.png",
+    "stone-slabs": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/stone-slabs.png",
+    "rock": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/rock.png",
+    "sandstone": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/sandstone.png",
+    "brass": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/brass.png",
+    "brick": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/brick.png",
+    "timber": "/home/huy/dev/chemimon/.worktrees/island-c/art/blender/island_c/standin/timber.png"
+  },
+  "texture_dir": "/home/huy/dev/chemimon/.worktrees/island-c/art/gemini/textures",
+  "glb_bytes": 2781956,
+  "projection": {
+    "breeding": {
+      "render": [
+        1531.0,
+        702.2
+      ],
+      "expected": [
+        1531.0,
+        702.2
+      ]
+    },
+    "metal": {
+      "render": [
+        776.1,
+        605.2
+      ],
+      "expected": [
+        776.1,
+        605.2
+      ]
+    }
+  }
+}
