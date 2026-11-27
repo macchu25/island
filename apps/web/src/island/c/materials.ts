@@ -1,5 +1,6 @@
 import {
   Color,
+  FrontSide,
   LinearSRGBColorSpace,
   MeshStandardMaterial,
   RepeatWrapping,
@@ -7,6 +8,7 @@ import {
   type Material,
   type Mesh,
   type Object3D,
+  type Side,
   type Texture,
 } from 'three';
 import { SLOTS, type Slot, type Tier } from './slots';
@@ -23,10 +25,17 @@ export function textureUrls(slot: Slot, tier: Tier): { map: string; normalMap?: 
   return { map: `${BASE}/${slot}.webp`, normalMap: `${BASE}/${slot}_n.webp`, mr: `${BASE}/${slot}_mr.webp` };
 }
 
+interface Maps {
+  map: Texture | null;
+  normalMap: Texture | null;
+  mr: Texture | null;
+}
+
 interface Entry {
-  /** vertexColors on (default instance) and off (for meshes without a colour attribute). */
-  withColor: MeshStandardMaterial;
-  noColor: MeshStandardMaterial | null;
+  /** One shared instance per variant key (see `variantKey`). */
+  variants: Map<string, MeshStandardMaterial>;
+  /** The active tier's maps, so a variant made later starts with them. */
+  maps: Maps;
   fallback: Color;
   fallbackSet: boolean;
   fbRoughness: number;
@@ -34,11 +43,14 @@ interface Entry {
 }
 
 /**
- * One shared textured material per (slot, hasVertexColor). Exported meshes carry their
- * tints in COLOR_0, so the default instance multiplies texture by vertex colour; meshes
- * lacking that attribute get a second instance (vertexColors on without the attribute
- * would render black).
+ * Exported meshes carry their tints in COLOR_0: with the attribute, the instance multiplies texture by vertex
+ * colour; without it, vertexColors must be off (on without the attribute renders black). `side` follows the
+ * exported material (glTF doubleSided). Without a tangent attribute three.js derives tangents from the UVs, and
+ * a glTF normal map then needs normalScale.y = -1, the rule three's GLTFLoader applies (assignFinalMaterial).
  */
+const variantKey = (hasColor: boolean, side: Side, tangent: boolean) => `${hasColor ? 'c' : '-'}${side}${tangent ? 't' : '-'}`;
+
+/** One shared textured material per (slot, hasVertexColor, side, hasTangent). */
 export class MaterialLibrary {
   private entries = new Map<Slot, Entry>();
   private cache = new Map<string, Promise<Texture | null>>();
@@ -49,39 +61,44 @@ export class MaterialLibrary {
   private entry(slot: Slot): Entry {
     let e = this.entries.get(slot);
     if (!e) {
-      e = { withColor: this.make(true, DEFAULT_FALLBACK), noColor: null, fallback: new Color(DEFAULT_FALLBACK), fallbackSet: false, fbRoughness: 0.9, fbMetalness: 0 };
+      e = {
+        variants: new Map(),
+        maps: { map: null, normalMap: null, mr: null },
+        fallback: new Color(DEFAULT_FALLBACK),
+        fallbackSet: false,
+        fbRoughness: 0.9,
+        fbMetalness: 0,
+      };
       this.entries.set(slot, e);
     }
     return e;
   }
 
-  private make(vertexColors: boolean, color: Color | number): MeshStandardMaterial {
-    return new MeshStandardMaterial({ color, vertexColors });
-  }
-
+  /** The default instance: vertex colours on, front side, no tangent attribute (what the exporter writes). */
   material(slot: Slot): MeshStandardMaterial {
-    return this.entry(slot).withColor;
+    return this.materialFor(slot, true, FrontSide, false);
   }
 
-  private materialFor(slot: Slot, hasColor: boolean): MeshStandardMaterial {
+  private materialFor(slot: Slot, hasColor: boolean, side: Side, tangent: boolean): MeshStandardMaterial {
     const e = this.entry(slot);
-    if (hasColor) return e.withColor;
-    if (!e.noColor) {
-      e.noColor = this.make(false, e.fallback);
-      this.copyTextures(e.withColor, e.noColor);
+    const key = variantKey(hasColor, side, tangent);
+    let m = e.variants.get(key);
+    if (!m) {
+      m = new MeshStandardMaterial({ color: e.fallback, vertexColors: hasColor, side });
+      m.normalScale.set(1, tangent ? 1 : -1);
+      e.variants.set(key, m);
+      this.assignMaps(m, e.maps);
+      this.refreshColor(e);
     }
-    return e.noColor;
+    return m;
   }
 
-  private copyTextures(from: MeshStandardMaterial, to: MeshStandardMaterial): void {
-    to.map = from.map;
-    to.normalMap = from.normalMap;
-    to.roughnessMap = from.roughnessMap;
-    to.metalnessMap = from.metalnessMap;
-    to.roughness = from.roughness;
-    to.metalness = from.metalness;
-    to.color.copy(from.color);
-    to.needsUpdate = true;
+  private assignMaps(m: MeshStandardMaterial, maps: Maps): void {
+    m.map = maps.map;
+    m.normalMap = maps.normalMap;
+    m.roughnessMap = maps.mr;
+    m.metalnessMap = maps.mr;
+    m.needsUpdate = true;
   }
 
   apply(root: Object3D): void {
@@ -90,6 +107,7 @@ export class MaterialLibrary {
       if (!mesh.isMesh) return;
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       const hasColor = !!mesh.geometry?.getAttribute('color');
+      const tangent = !!mesh.geometry?.getAttribute('tangent');
       const next = mats.map((orig: Material) => {
         if (!orig.name.startsWith(SLOT_PREFIX)) return orig;
         const slot = orig.name.slice(SLOT_PREFIX.length) as Slot;
@@ -104,7 +122,7 @@ export class MaterialLibrary {
           e.fallbackSet = true;
           this.refreshColor(e);
         }
-        return this.materialFor(slot, hasColor);
+        return this.materialFor(slot, hasColor, orig.side, tangent);
       });
       mesh.material = Array.isArray(mesh.material) ? next : (next[0] as Material);
     });
@@ -112,8 +130,7 @@ export class MaterialLibrary {
 
   /** White when a colour map is present (map multiplies colour), else the flat fallback. */
   private refreshColor(e: Entry): void {
-    for (const m of [e.withColor, e.noColor]) {
-      if (!m) continue;
+    for (const m of e.variants.values()) {
       if (m.map) m.color.set(0xffffff);
       else m.color.copy(e.fallback);
       if (m.roughnessMap) {
@@ -132,6 +149,7 @@ export class MaterialLibrary {
       p = this.load(url).then(
         (t) => {
           t.colorSpace = srgb ? SRGBColorSpace : LinearSRGBColorSpace;
+          t.flipY = false; // glTF UVs have v down (three's GLTFLoader does the same)
           t.wrapS = t.wrapT = RepeatWrapping;
           t.anisotropy = 4;
           return t;
@@ -160,14 +178,8 @@ export class MaterialLibrary {
     const keep = new Set<Texture>();
     for (const { slot, map, normalMap, mr } of results) {
       const e = this.entry(slot);
-      for (const m of [e.withColor, e.noColor]) {
-        if (!m) continue;
-        m.map = map;
-        m.normalMap = normalMap;
-        m.roughnessMap = mr;
-        m.metalnessMap = mr;
-        m.needsUpdate = true;
-      }
+      e.maps = { map, normalMap, mr };
+      for (const m of e.variants.values()) this.assignMaps(m, e.maps);
       this.refreshColor(e);
       for (const t of [map, normalMap, mr]) if (t) keep.add(t);
     }
@@ -183,10 +195,7 @@ export class MaterialLibrary {
 
   dispose(): void {
     this.tierToken++;
-    for (const e of this.entries.values()) {
-      e.withColor.dispose();
-      e.noColor?.dispose();
-    }
+    for (const e of this.entries.values()) for (const m of e.variants.values()) m.dispose();
     this.entries.clear();
     for (const p of this.cache.values()) void p.then((t) => t?.dispose());
     this.cache.clear();

@@ -1,5 +1,5 @@
 import { useGLTF } from '@react-three/drei';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Component, createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Box3,
@@ -10,6 +10,7 @@ import {
   type Material,
   type Mesh,
   type Object3D,
+  type Texture,
 } from 'three';
 import { startView } from '../camera';
 import { LAYOUT, type BuildingId } from '../layout';
@@ -52,6 +53,7 @@ const urlOf = (manifest: IslandCManifest, key: ModuleKey) =>
  */
 class Looks {
   private made = new Map<Material, Material>();
+  private waters: MeshStandardMaterial[] = [];
   get(orig: Material): Material {
     const name = orig.name;
     if (name !== 'glass' && name !== 'water' && !name.startsWith('glow:')) return orig;
@@ -59,12 +61,26 @@ class Looks {
     if (!m) {
       m = make(orig);
       this.made.set(orig, m);
+      if (name === 'water') this.waters.push(m as MeshStandardMaterial);
     }
     return m;
+  }
+  /**
+   * The water's own envMap is the scene environment (the PMREM sky Atmosphere sets). three.js applies
+   * envMapIntensity only to a material with its own envMap; without one it uses scene.environmentIntensity.
+   * Called every frame: assigns only when the environment changed (created, replaced or removed).
+   */
+  syncEnvironment(env: Texture | null) {
+    for (const w of this.waters) {
+      if (w.envMap === env) continue;
+      w.envMap = env;
+      w.needsUpdate = true;
+    }
   }
   dispose() {
     for (const m of this.made.values()) m.dispose();
     this.made.clear();
+    this.waters = [];
   }
 }
 
@@ -86,7 +102,7 @@ function make(orig: Material): Material {
   }
   const kind = orig.name.slice('glow:'.length) as GlowKind;
   const color = (std.emissive ?? std.color).clone().multiplyScalar(GLOW_MATERIAL[kind] ?? 0.7);
-  return new MeshBasicMaterial({ name: orig.name, color });
+  return new MeshBasicMaterial({ name: orig.name, color, side: orig.side });
 }
 
 /** Shadow flags, code-defined looks, then the shared slot materials. Works on a clone of the cached scene. */
@@ -158,6 +174,7 @@ export function ModuleLoader({
       o.looks.dispose();
     };
   }, []);
+  useFrame(({ scene }) => own?.looks.syncEnvironment(scene.environment));
   const [texturesDone, setTexturesDone] = useState(false);
   useEffect(() => {
     if (!own) return;

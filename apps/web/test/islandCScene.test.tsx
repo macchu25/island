@@ -12,10 +12,13 @@ import {
   Group,
   InstancedMesh,
   Mesh,
+  DoubleSide,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Texture,
   TextureLoader,
   type DirectionalLight,
+  type Scene,
   type Object3D,
   type WebGLRenderer,
 } from 'three';
@@ -101,8 +104,10 @@ function client() {
 }
 
 let grabbed: WebGLRenderer | null = null;
+let grabbedScene: Scene | null = null;
 function GrabGl() {
   grabbed = useThree((s) => s.gl);
+  grabbedScene = useThree((s) => s.scene);
   return null;
 }
 
@@ -276,6 +281,43 @@ describe('island C scene', () => {
       }
       await r.unmount();
     }
+  });
+});
+
+describe('island C looks', () => {
+  it('the water uses the scene environment as its own envMap, so its envMapIntensity applies', async () => {
+    const wrap = client();
+    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} tier="high" onReady={() => {}} /></>));
+    await vi.waitFor(() => expect(named(r.scene, 'sea')).toHaveLength(1));
+    const water = () => (named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial;
+    expect(water().envMapIntensity).toBe(1.1);
+    // three.js uses scene.environmentIntensity, not envMapIntensity, for a material without its own envMap.
+    const env = new Texture();
+    grabbedScene!.environment = env;
+    await act(async () => { await r.advanceFrames(1, 0.016); });
+    expect(water().envMap).toBe(env);
+    const version = water().version;
+    await act(async () => { await r.advanceFrames(2, 0.016); });
+    expect(water().version, 'no recompile while the environment stays the same').toBe(version);
+    grabbedScene!.environment = null;
+    await act(async () => { await r.advanceFrames(1, 0.016); });
+    expect(water().envMap).toBeNull();
+  });
+
+  it('derived looks keep the side of the exported material', async () => {
+    makers = {
+      ...defaultMakers(),
+      base: () => {
+        const lamp = mesh('base-lamps', 'glow:lantern');
+        (lamp.material as MeshStandardMaterial).side = DoubleSide;
+        return group(mesh('base-land', 'slot:grass'), mesh('sea', 'water'), lamp);
+      },
+    };
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={() => {}} />));
+    await vi.waitFor(() => expect(named(r.scene, 'base-lamps')).toHaveLength(1));
+    const m = (named(r.scene, 'base-lamps')[0] as Mesh).material as MeshBasicMaterial;
+    expect(m.isMeshBasicMaterial).toBe(true);
+    expect(m.side).toBe(DoubleSide);
   });
 });
 

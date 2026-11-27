@@ -16,7 +16,7 @@
     "base": {
       "file": "base.glb",
       "tris": 20862,
-      "bytes": 356348,
+      "bytes": 356236,
       "drawCalls": 6,
       "glows": [
         {
@@ -60,7 +60,7 @@
     "breeding": {
       "file": "breeding.glb",
       "tris": 9718,
-      "bytes": 152736,
+      "bytes": 153180,
       "drawCalls": 6,
       "glows": [
         {
@@ -74,7 +74,7 @@
     "metal": {
       "file": "metal.glb",
       "tris": 7632,
-      "bytes": 117124,
+      "bytes": 117008,
       "drawCalls": 6,
       "glows": [
         {
@@ -88,7 +88,7 @@
   },
   "scatter": {
     "file": "scatter.glb",
-    "bytes": 193852,
+    "bytes": 193848,
     "kinds": [
       {
         "name": "bush-b",

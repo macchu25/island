@@ -1,15 +1,16 @@
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, SRGBColorSpace, LinearSRGBColorSpace, RepeatWrapping, Texture } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Group, Mesh, MeshStandardMaterial, SRGBColorSpace, LinearSRGBColorSpace, RepeatWrapping, Texture, type Side } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { MaterialLibrary, textureUrls } from '../src/island/c/materials';
 import { SLOTS } from '../src/island/c/slots';
 
 const fakeLoad = () => vi.fn(async (_url: string) => new Texture());
 
-function meshNamed(slot: string, color?: number, withColorAttr = false): Mesh {
+function meshNamed(slot: string, color?: number, withColorAttr = false, side: Side = FrontSide, tangent = false): Mesh {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(9), 3));
   if (withColorAttr) g.setAttribute('color', new BufferAttribute(new Float32Array(9), 3));
-  const m = new Mesh(g, new MeshStandardMaterial({ name: slot, color: color ?? 0xffffff }));
+  if (tangent) g.setAttribute('tangent', new BufferAttribute(new Float32Array(12), 4));
+  const m = new Mesh(g, new MeshStandardMaterial({ name: slot, color: color ?? 0xffffff, side }));
   m.material.name = slot;
   return m;
 }
@@ -124,6 +125,56 @@ describe('island C material library', () => {
     expect(ok.material('brass').roughnessMap).toBeInstanceOf(Texture);
     expect(ok.material('brass').metalness).toBe(1);
     expect(ok.material('brass').roughness).toBe(1);
+  });
+  it('slot textures are not flipped: glTF UVs expect flipY false', async () => {
+    const lib = new MaterialLibrary(fakeLoad());
+    lib.apply(new Group().add(meshNamed('slot:brick', 0x884422, true)));
+    await lib.setTier('high');
+    const m = lib.material('brick');
+    for (const t of [m.map, m.normalMap, m.roughnessMap]) {
+      expect(t).toBeInstanceOf(Texture);
+      expect(t!.flipY).toBe(false);
+    }
+  });
+  it('normal map green follows GLTFLoader: normalScale.y is -1 without a tangent attribute', async () => {
+    const lib = new MaterialLibrary(fakeLoad());
+    const plain = meshNamed('slot:brick', 0x884422, true);
+    const tangent = meshNamed('slot:brick', 0x884422, true, FrontSide, true);
+    lib.apply(new Group().add(plain, tangent));
+    await lib.setTier('high');
+    const a = plain.material as MeshStandardMaterial;
+    const b = tangent.material as MeshStandardMaterial;
+    expect(a).not.toBe(b);
+    expect([a.normalScale.x, a.normalScale.y]).toEqual([1, -1]);
+    expect([b.normalScale.x, b.normalScale.y]).toEqual([1, 1]);
+    expect(b.normalMap).toBe(a.normalMap);
+  });
+  it('side follows the exported material: one shared instance per (slot, colour, side)', async () => {
+    const lib = new MaterialLibrary(fakeLoad());
+    const one = meshNamed('slot:rock', 0x777777, true, FrontSide);
+    const two = meshNamed('slot:rock', 0x777777, true, DoubleSide);
+    const two2 = meshNamed('slot:rock', 0x777777, true, DoubleSide);
+    const twoNoColor = meshNamed('slot:rock', 0x777777, false, DoubleSide);
+    lib.apply(new Group().add(one, two, two2, twoNoColor));
+    const mat = (m: Mesh) => m.material as MeshStandardMaterial;
+    expect(mat(one).side).toBe(FrontSide);
+    expect(mat(two).side).toBe(DoubleSide);
+    expect(mat(two)).toBe(mat(two2));
+    expect(mat(two)).not.toBe(mat(one));
+    expect(mat(twoNoColor).side).toBe(DoubleSide);
+    expect(mat(twoNoColor).vertexColors).toBe(false);
+    await lib.setTier('high');
+    // Every variant gets the tier's maps, also one created after setTier.
+    for (const m of [one, two, twoNoColor]) expect(mat(m).map).toBe(lib.material('rock').map);
+    const late = meshNamed('slot:rock', 0x777777, false, FrontSide);
+    lib.apply(new Group().add(late));
+    expect(mat(late).map).toBe(lib.material('rock').map);
+    expect(mat(late).normalMap).toBe(lib.material('rock').normalMap);
+    expect(mat(late).roughness).toBe(1);
+    expect(mat(late).color.getHex()).toBe(0xffffff);
+    expect(mat(late).normalScale.y).toBe(-1);
+    await lib.setTier('low');
+    for (const m of [one, two, twoNoColor, late]) expect(mat(m).normalMap, 'low tier drops normal maps').toBeNull();
   });
   it('covers every slot', () => {
     expect(SLOTS).toHaveLength(10);

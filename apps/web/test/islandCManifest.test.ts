@@ -22,7 +22,7 @@ interface Manifest {
 interface GltfJson {
   images?: unknown[];
   accessors: { count: number }[];
-  materials?: { name?: string }[];
+  materials?: { name?: string; doubleSided?: boolean }[];
   meshes?: { primitives: { attributes: Record<string, number>; material?: number; indices?: number }[] }[];
   nodes?: {
     name?: string;
@@ -121,6 +121,14 @@ describe('island C module manifest', () => {
         }
       }
     }
+  });
+
+  it('exports only thin geometry double-sided (closed solids and ground seen from above are single-sided)', () => {
+    const m = manifest();
+    const two = (file: string) => (glbJson(file).materials ?? []).filter((x) => x.doubleSided).map((x) => x.name).sort();
+    for (const f of Object.values(m.files)) expect(two(f.file), f.file).toEqual([]);
+    // Tufts and flower petals are single triangles; pines, bushes and moss share slot:grass with the tufts.
+    expect(two(m.scatter.file)).toEqual(['flat:flowers', 'slot:grass']);
   });
 
   it('stores each scatter kind as one instanced node', () => {

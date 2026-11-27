@@ -271,12 +271,12 @@ def sweep(pts, normals, w, t, mkey, group, name='sweep'):
         side = tan.cross(nn).normalized()
         for a, b in ((-1, 0), (1, 0), (1, 1), (-1, 1)):
             verts.append(p + side * (a * w / 2) + nn * (b * t))
-    for i in range(n - 1):
+    for i in range(n - 1):              # counter-clockwise seen from outside: normals point out
         for k in range(4):
             a, b = i * 4 + k, i * 4 + (k + 1) % 4
-            faces.append((a, b, b + 4, a + 4))
-    faces.append((3, 2, 1, 0))
-    faces.append(((n - 1) * 4, (n - 1) * 4 + 1, (n - 1) * 4 + 2, (n - 1) * 4 + 3))
+            faces.append((a + 4, b + 4, b, a))
+    faces.append((0, 1, 2, 3))
+    faces.append(((n - 1) * 4 + 3, (n - 1) * 4 + 2, (n - 1) * 4 + 1, (n - 1) * 4))
     return mesh(name, verts, faces, mkey, group, smooth=False)
 
 
@@ -514,7 +514,7 @@ def build_ground():
             va, vb = Vector(verts[a]), Vector(verts[b])
             base = len(sk_v)
             sk_v += [va, vb, Vector((vb.x, vb.y, WATER_Z - 0.6)), Vector((va.x, va.y, WATER_Z - 0.6))]
-            sk_f.append((base, base + 1, base + 2, base + 3) if side == 'y0' else (base + 1, base, base + 3, base + 2))
+            sk_f.append((base + 1, base, base + 3, base + 2))       # normal out of the island on both sides
     mesh('ground_skirt', sk_v, sk_f, 'earth', 'ground', smooth=False)
     return o
 
@@ -1714,6 +1714,12 @@ REMAP = {
     'base': {},
     'scatter': {'trunk': ('slot:grass', (0.55, 0.3, 0.22))},               # pine trunks share the needles
 }
+# Thin geometry (single triangles, petals): its material exports double-sided in the file that holds it.
+# Every other output material exports single-sided (backface culling on): the parts behind it are closed solids
+# with outward normals (checked by outward_check) or open surfaces seen only from above (ground, paths, water,
+# the open bottoms of domes and the cut ends hidden in their supports). Glass is single-sided too: it is a
+# transparent shell, so its back faces would only add a second, darker layer.
+THIN_KEYS = {'tuft', 'flower_w', 'flower_y', 'flower_p'}
 FLOWER_REMAP = {'tuft': ('flat:flowers', None), 'flower_w': ('flat:flowers', None),
                 'flower_y': ('flat:flowers', None), 'flower_p': ('flat:flowers', None)}
 OUT_MATS = {}
@@ -1766,11 +1772,14 @@ def tile_of(out_name):
     return T.SPEC[out_name[5:]]['tile'] if out_name.startswith('slot:') else 0.0
 
 
-def remap_mesh(me, table):
+def remap_mesh(me, table, two_sided=None):
     """Give mesh `me` the output materials: drop left-out faces, write the tint of every face into the 'Col'
-    corner colour, rescale UVs when a face moves to a slot with another tile size."""
+    corner colour, rescale UVs when a face moves to a slot with another tile size. Output materials that
+    receive a face of a THIN_KEYS key are added to the set `two_sided`."""
     keys = [MAT_KEY[m.as_pointer()] for m in me.materials]
     outs = [table[k] if k in table else default_out(k) for k in keys]
+    if two_sided is not None:
+        two_sided.update(o[0] for k, o in zip(keys, outs) if o and k in THIN_KEYS)
     if any(o is None for o in outs):
         bm = bmesh.new()
         bm.from_mesh(me)
@@ -1816,6 +1825,24 @@ def remap_mesh(me, table):
     me.polygons.foreach_set('material_index', mi)
     me.update()
     return True
+
+
+def outward_check(name, me):
+    """A closed mesh drawn single-sided must have outward normals (positive signed volume), or it renders
+    inside out. Open meshes are not checked here (see THIN_KEYS)."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    closed = all(len(e.link_faces) == 2 and e.is_contiguous for e in bm.edges)
+    vol = bm.calc_volume(signed=True) if closed else 0.0
+    bm.free()
+    if closed and vol < 0:
+        raise RuntimeError('%s is a closed mesh with inward normals (volume %.4f)' % (name, vol))
+
+
+def set_sides(two_sided):
+    """Backface culling on every output material except the two-sided ones of the file being exported."""
+    for name, m in OUT_MATS.items():
+        m.use_backface_culling = name not in two_sided
 
 
 def centre_xy(o):
@@ -1902,11 +1929,15 @@ def read_vec3(G_, bin_, ai, n):
     return [struct.unpack_from('<3f', bin_, off + i * stride) for i in range(min(n, acc['count']))]
 
 
-def check_file(path):
-    """Read an exported file back: triangles, primitives (draw calls), no images, UVs on textured slots."""
+def check_file(path, two_sided):
+    """Read an exported file back: triangles, primitives (draw calls), no images, UVs on textured slots,
+    doubleSided exactly on the materials in `two_sided`."""
     G_, _ = read_glb(path)
     acc = G_['accessors']
     mats = [m.get('name', '') for m in G_.get('materials', [])]
+    got = sorted(m.get('name', '') for m in G_.get('materials', []) if m.get('doubleSided'))
+    if got != sorted(n for n in two_sided if n in mats):
+        raise RuntimeError('%s: doubleSided on %s, expected %s' % (path, got, sorted(two_sided)))
     tris = prims = 0
     for me in G_['meshes']:
         for pr in me['primitives']:
@@ -1920,7 +1951,7 @@ def check_file(path):
     if G_.get('images'):
         raise RuntimeError('%s embeds %d images' % (path, len(G_['images'])))
     return dict(file=os.path.basename(path), tris=tris, drawCalls=prims, bytes=os.path.getsize(path),
-                materials=sorted(set(mats)))
+                materials=sorted(set(mats)), doubleSided=got)
 
 
 def floor_check(name, verts_xyz, plots):
@@ -1952,8 +1983,11 @@ def export_modules(out_dir):
         parts[t].append(o)
     report['dropped_on_other_plots'] = dropped
     files = {}
+    two_sided = {k: set() for k in ('base', 'breeding', 'metal', 'scatter')}
     for key, objs in parts.items():
-        kept = [o for o in objs if remap_mesh(o.data, REMAP[key])]
+        for o in objs:
+            outward_check(o.name, o.data)
+        kept = [o for o in objs if remap_mesh(o.data, REMAP[key], two_sided[key])]
         for o in objs:
             if o not in kept:
                 bpy.data.objects.remove(o)
@@ -1983,7 +2017,8 @@ def export_modules(out_dir):
     for kind in sorted(INST):
         P = INST[kind]
         table = FLOWER_REMAP if kind.startswith('flowers') else REMAP['scatter']
-        remap_mesh(P['mesh'], table)
+        outward_check(kind, P['mesh'])
+        remap_mesh(P['mesh'], table, two_sided['scatter'])
         if len(P['mesh'].materials) != 1:
             raise RuntimeError('scatter kind %s has %d materials' % (kind, len(P['mesh'].materials)))
         kids = []
@@ -2027,11 +2062,13 @@ def export_modules(out_dir):
     stats = {}
     for key, objs in files.items():
         path = os.path.join(out_dir, key + '.glb')
+        set_sides(two_sided[key])
         export_selected(path, objs)
-        stats[key] = check_file(path)
+        stats[key] = check_file(path, two_sided[key])
     path = os.path.join(out_dir, 'scatter.glb')
+    set_sides(two_sided['scatter'])
     export_selected(path, scatter_objs)
-    stats['scatter'] = check_file(path)
+    stats['scatter'] = check_file(path, two_sided['scatter'])
     G_, bin_ = read_glb(path)
     seen = {}
     for nd in G_['nodes']:

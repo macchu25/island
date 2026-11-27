@@ -40,7 +40,7 @@
       "file": "base.glb",
       "tris": 20862,
       "drawCalls": 6,
-      "bytes": 1216940,
+      "bytes": 1216828,
       "materials": [
         "glow:lantern",
         "slot:cobblestone",
@@ -48,13 +48,14 @@
         "slot:rock",
         "slot:timber",
         "water"
-      ]
+      ],
+      "doubleSided": []
     },
     "breeding": {
       "file": "breeding.glb",
       "tris": 9718,
       "drawCalls": 6,
-      "bytes": 498556,
+      "bytes": 498440,
       "materials": [
         "glass",
         "glow:lab",
@@ -62,13 +63,14 @@
         "slot:grass",
         "slot:sandstone",
         "slot:timber"
-      ]
+      ],
+      "doubleSided": []
     },
     "metal": {
       "file": "metal.glb",
       "tris": 7632,
       "drawCalls": 6,
-      "bytes": 375240,
+      "bytes": 375128,
       "materials": [
         "glow:fire",
         "slot:brass",
@@ -76,17 +78,22 @@
         "slot:rock",
         "slot:stone-slabs",
         "slot:timber"
-      ]
+      ],
+      "doubleSided": []
     },
     "scatter": {
       "file": "scatter.glb",
       "tris": 3111,
       "drawCalls": 17,
-      "bytes": 310000,
+      "bytes": 309980,
       "materials": [
         "flat:flowers",
         "slot:grass",
         "slot:rock"
+      ],
+      "doubleSided": [
+        "flat:flowers",
+        "slot:grass"
       ]
     }
   },
