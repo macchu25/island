@@ -15,7 +15,10 @@ interface UiState {
   /** HUD widget currently pulsing, if any. */
   pulse: HudTarget | null;
   open(panel: Panel, id?: string): void;
+  /** Close the top surface: the monster detail goes back to the panel behind it; any other panel to the island. */
   close(): void;
+  /** Close everything, the detail and the panel behind it (a change of player). */
+  closeAll(): void;
   pulseHud(target: HudTarget): void;
 }
 
@@ -33,6 +36,7 @@ export const useUi = create<UiState>((set) => ({
     selectedChemicalId: id ?? null,
   })),
   close: () => set((s) => ({ panel: s.panel === 'monster' ? s.behind : 'none', behind: 'none', selectedChemicalId: null })),
+  closeAll: () => set({ panel: 'none', behind: 'none', selectedChemicalId: null }),
   pulseHud: (target) => {
     // A second click restarts the pulse instead of being cut short by the first timer.
     clearTimeout(pulseTimer);

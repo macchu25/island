@@ -7,6 +7,7 @@ vi.mock('@react-three/fiber', () => ({ Canvas: () => <div data-testid="canvas" /
 vi.mock('@react-three/drei', () => ({ OrbitControls: () => null }));
 vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
 vi.mock('../src/three/LocalEnvironment', () => ({ LocalEnvironment: () => null }));
+import { resetPlayerCache } from '../src/api/queries';
 import { CodexPanel } from '../src/codex/CodexPanel';
 import { MonsterDetail } from '../src/codex/MonsterDetail';
 import { PeriodicTable } from '../src/codex/PeriodicTable';
@@ -169,4 +170,12 @@ it('over the island (no room open), the detail is the only layer: the island is 
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(useUi.getState().panel).toBe('none');
   expect(document.querySelector('[inert]')).toBeNull();
+});
+
+it('a change of player closes the detail and the room under it, not only the detail', async () => {
+  act(() => useUi.getState().open('codex'));
+  act(() => useUi.getState().open('monster', 'h2o'));
+  expect(useUi.getState()).toMatchObject({ panel: 'monster', behind: 'codex' });
+  await resetPlayerCache(new QueryClient());
+  expect(useUi.getState()).toMatchObject({ panel: 'none', behind: 'none', selectedChemicalId: null });
 });

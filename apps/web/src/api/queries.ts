@@ -63,7 +63,7 @@ export function useMe() {
  * a removed query does not notify its mounted observer (App), which would keep the old screen.
  */
 export async function resetPlayerCache(qc: QueryClient): Promise<void> {
-  useUi.getState().close(); // an open panel (e.g. MonsterDetail) belongs to the previous player
+  useUi.getState().closeAll(); // an open panel (e.g. MonsterDetail, and the room under it) belongs to the previous player
   qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
   await qc.resetQueries({ queryKey: ['me'] });
 }

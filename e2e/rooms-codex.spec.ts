@@ -189,10 +189,14 @@ async function framesOver(page: Page, ticks: number) {
   return (await islandProbe(page, (pr: Probe) => pr.frames())) - before;
 }
 
-/** The detail's own 3D canvas draws: two pictures of it taken apart differ. */
-async function expectCanvasDraws(detail: Locator, label: string) {
+/**
+ * The detail's own 3D canvas keeps drawing: once its model has loaded and settled (2 s, as for the screenshots), two
+ * pictures of it taken apart still differ (the idle motion), so the change is not the model arriving.
+ */
+async function expectCanvasDraws(page: Page, detail: Locator, label: string) {
   const canvas = detail.locator('.cdx-stage canvas');
   await expect(canvas).toBeVisible();
+  await page.waitForTimeout(2_000);
   const first = await canvas.screenshot();
   await expect.poll(async () => !(await canvas.screenshot()).equals(first), { timeout: 15_000, message: label }).toBe(true);
 }
@@ -211,7 +215,7 @@ test('the detail over the island from a monster click, and over the Codex: its o
   expect(await page.getByTestId('island').evaluate((d) => d.closest('[inert]') !== null), 'the island is inert behind the card').toBe(true);
   // No room: the island keeps drawing behind the card, and the card's own canvas draws.
   expect(await framesOver(page, 10), 'island frames behind the card').toBeGreaterThan(0);
-  await expectCanvasDraws(detail, 'detail canvas over the island');
+  await expectCanvasDraws(page, detail, 'detail canvas over the island');
   await expectFocusTrapped(page, detail, page.getByRole('banner').getByRole('button', { name: 'Codex', exact: true }), 'detail over the island');
   await detail.getByRole('button', { name: 'Đóng' }).click();
   await expect(detail).toHaveCount(0);
@@ -223,7 +227,7 @@ test('the detail over the island from a monster click, and over the Codex: its o
   expect(await framesOver(page, 30), 'island frames behind the Codex').toBe(0);
   await room.locator('.cdx-card').filter({ hasText: 'H₂' }).getByRole('button', { name: 'Xem' }).click();
   await expect(detail).toBeVisible();
-  await expectCanvasDraws(detail, 'detail canvas over the Codex');
+  await expectCanvasDraws(page, detail, 'detail canvas over the Codex');
   expect(await framesOver(page, 30), 'island frames behind the Codex and the card').toBe(0);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
