@@ -91,8 +91,9 @@ it('a started session closes the breeding room; Escape and the close button clos
   act(() => useUi.setState({ panel: 'breeding' }));
   fireEvent.click(screen.getByRole('dialog'));
   expect(useUi.getState().panel).toBe('breeding');
+  // Full screen (spec §4): the scene behind the room does not close it; only "Đóng" and Escape do.
   fireEvent.click(screen.getByTestId('breeding-backdrop'));
-  expect(useUi.getState().panel).toBe('none');
+  expect(useUi.getState().panel).toBe('breeding');
 });
 
 it('with no monsters it says how to get one', () => {

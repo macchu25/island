@@ -79,14 +79,14 @@ export function LabScreen() {
         <div data-hud><QuestPanel /></div>
       </div>
       <div data-hud className="absolute bottom-4 left-4 flex flex-col gap-2">
-        <SessionList onCollected={setResult} />
+        {panel !== 'breeding' && <SessionList onCollected={setResult} />}
         {panel !== 'expedition' && <TripList label="Chuyến khai thác đang chạy" />}
         {panel !== 'workshop' && <JobList label="Việc đang làm ở xưởng" />}
       </div>
       {panel === 'codex' && <CodexPanel />}
       {panel === 'table' && <PeriodicTable />}
       {panel === 'monster' && <MonsterDetail />}
-      {panel === 'breeding' && <BreedingPanel />}
+      {panel === 'breeding' && <BreedingPanel onCollected={setResult} />}
       {panel === 'market' && <MarketPanel />}
       {panel === 'expedition' && <ExpeditionPanel />}
       {panel === 'workshop' && <WorkshopPanel />}

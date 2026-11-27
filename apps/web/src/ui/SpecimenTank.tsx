@@ -38,6 +38,8 @@ export interface SpecimenTankProps {
   /** Powered down (a locked item): dark steel liquid, the emitter off, no bubbles and no float. Pass a static,
    *  darkened picture (Silhouette), not a sway sprite. */
   off?: boolean;
+  /** Lit but still: no bubbles and no float (something finished, waiting to be taken out). */
+  still?: boolean;
 }
 
 /**
@@ -46,10 +48,11 @@ export interface SpecimenTankProps {
  * floating in the middle while 9 or 10 bubbles rise from the base (about half in a stream from the emitter) and fade
  * at the surface.
  * Motion is CSS only (transform and opacity), seeded by `seed`. Under reduced motion the bubbles stand still at fixed
- * heights and the item does not float. Powered down (`off`), the tank is dark and still.
+ * heights and the item does not float. Powered down (`off`), the tank is dark and still. `still`: lit, but no bubbles
+ * and no float.
  * Decorative: the tank is hidden from assistive tech except its plate.
  */
-export function SpecimenTank({ seed, tint, size = 'md', children, plate, off = false }: SpecimenTankProps) {
+export function SpecimenTank({ seed, tint, size = 'md', children, plate, off = false, still = false }: SpecimenTankProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const bubbles = useMemo(() => bubblesFor(seed, size), [seed, size]);
   const float = useMemo(() => floatFor(seed), [seed]);
@@ -63,11 +66,12 @@ export function SpecimenTank({ seed, tint, size = 'md', children, plate, off = f
   } as CSSProperties;
 
   return (
-    <span ref={ref} className={`hud-tank${size === 'sm' ? ' hud-tank--sm' : ''}`} data-off={off ? '' : undefined} style={style}>
+    <span ref={ref} className={`hud-tank${size === 'sm' ? ' hud-tank--sm' : ''}`} data-off={off ? '' : undefined}
+      data-still={still && !off ? '' : undefined} style={style}>
       <span aria-hidden="true" className="hud-tank-cap" />
       <span aria-hidden="true" className="hud-tank-glass">
         <span className="hud-tank-liquid">
-          {!off && bubbles.map((b, i) => (
+          {!off && !still && bubbles.map((b, i) => (
             <span key={i} className="hud-tank-bubble" style={{
               left: `${b.x}%`,
               '--b-size': `${b.size}px`,

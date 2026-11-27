@@ -9,7 +9,7 @@ import { ROOM_ACCENTS } from '../../src/ui';
  */
 const SRC = join(__dirname, '../../src/');
 const read = (p: string) => readFileSync(SRC + p, 'utf8');
-const files = ['ui', 'market', 'workshop', 'labs'].flatMap((d) => readdirSync(SRC + d).filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => `${d}/${f}`));
+const files = ['ui', 'market', 'workshop', 'labs', 'breeding'].flatMap((d) => readdirSync(SRC + d).filter((f) => /\.(css|tsx?)$/.test(f)).map((f) => `${d}/${f}`));
 const LITERALS = /\b(34 227 245|125 242 252|160 248 255|182 242 58|74 222 128|245 46 156)\b|#(22e3f5|7df2fc|b6f23a|4ade80|f52e9c)\b|rgb_?\(\s*34[ _]227/gi;
 
 it('no accent, lime, mint or magenta literal outside the channel definitions', () => {
@@ -18,7 +18,7 @@ it('no accent, lime, mint or magenta literal outside the channel definitions', (
     read(f).split('\n').forEach((line, i) => {
       if (!line.match(LITERALS)) return;
       const definesChannel = f === 'ui/tokens.css' && /^\s*--[a-z-]+-rgb:/.test(line);
-      const definesPalette = f === 'ui/RoomShell.tsx' && /^const (CYAN|AMBER|INDIGO): AccentPalette =/.test(line);
+      const definesPalette = f === 'ui/RoomShell.tsx' && /^const (CYAN|AMBER|INDIGO|VIOLET): AccentPalette =/.test(line);
       if (!definesChannel && !definesPalette) found.push(`${f}:${i + 1}: ${line.trim()}`);
     });
   }
@@ -26,7 +26,7 @@ it('no accent, lime, mint or magenta literal outside the channel definitions', (
 });
 
 it('the accent colours are declared again on the room frame, where RoomShell sets the channels', () => {
-  const block = read('ui/tokens.css').match(/:root,\s*\.room-frame\s*\{([^}]*)\}/)?.[1] ?? '';
+  const block = read('ui/tokens.css').match(/:root,\s*\.room-frame,\s*\.room-accent\s*\{([^}]*)\}/)?.[1] ?? '';
   for (const token of ['--hud:', '--hud-bright:', '--line:', '--line-strong:']) expect(block).toContain(token);
 });
 
@@ -70,7 +70,7 @@ function roomTokens(p: (typeof ROOM_ACCENTS)[keyof typeof ROOM_ACCENTS]): Record
   return {
     ...decls(ruleBody(':root')),
     '--hud-rgb': p.rgb, '--hud-bright-rgb': p.bright, '--hud-pale-rgb': p.pale, '--hud-ink': p.ink, '--title': p.title,
-    ...decls(ruleBody(':root, .room-frame')),
+    ...decls(ruleBody(':root, .room-frame, .room-accent')),
   };
 }
 const resolve = (v: string, t: Record<string, string>): string => {
@@ -203,4 +203,39 @@ it('labs: owned marks use mint; the buy button keeps lime', () => {
   expect(ruleBody('.hud-light--ok')).toContain('var(--ok)');
   expect(ruleBody('.hud-light--ok')).not.toContain('--xu');
   expect(read('labs/LabFoot.tsx')).toContain('<Button variant="buy"');
+});
+
+/* The breeding room has its own accent: an ultraviolet told apart from Chợ (cyan), Xưởng (amber) and Thí nghiệm (indigo)
+   at a glance, never read as mint (ready), lime (Xu) or the magenta of errors. Violet, not pink, not a pastel. */
+it('the breeding accent is its own ultraviolet, at least 30° of hue from cyan, amber, indigo, mint, lime and magenta', () => {
+  const t = decls(ruleBody(':root'));
+  const breeding = ROOM_ACCENTS.breeding.rgb;
+  const others = [ROOM_ACCENTS.market.rgb, ROOM_ACCENTS.workshop.rgb, ROOM_ACCENTS.labs.rgb, t['--ok-rgb']!, t['--xu-rgb']!, t['--alert-rgb']!];
+  for (const other of others) expect(hueGap(breeding, other), other).toBeGreaterThanOrEqual(30);
+  // Violet, not blue and not pink: hue between 262° and 290°.
+  expect(hue(breeding)).toBeGreaterThanOrEqual(262);
+  expect(hue(breeding)).toBeLessThanOrEqual(290);
+  // Not a pastel: the weakest channel is at most half the strongest.
+  const ch = breeding.split(' ').map(Number);
+  expect(Math.min(...ch) / Math.max(...ch)).toBeLessThanOrEqual(0.5);
+});
+
+/* A locked option chip looks like a disabled kit button: the same opaque hatch plate and the same grey label (5.9:1). */
+it('a locked option chip uses the disabled button plate and label colour; a picked one uses the accent and its ink', () => {
+  expect(decls(ruleBody('.hud-opt:disabled::before')).background).toBe(decls(ruleBody('.hud-btn:disabled::before')).background);
+  expect(decls(ruleBody('.hud-opt:disabled')).color).toBe(decls(ruleBody('.hud-btn:disabled')).color);
+  expect(decls(ruleBody(".hud-opt[aria-pressed='true']")).color).toBe('var(--hud-ink)');
+  expect(decls(ruleBody(".hud-opt[aria-pressed='true']::before")).background).toBe('var(--hud)');
+  expect(decls(ruleBody('.hud-opt'))['min-height']).toBe('48px');
+  // A price on a plain chip is lime (Xu); on a picked or locked chip it takes the label colour.
+  expect(decls(ruleBody('.hud-opt-price')).color).toBe('var(--xu)');
+  expect(ruleBody(".hud-opt[aria-pressed='true'] .hud-opt-price, .hud-opt:disabled .hud-opt-price")).toContain('color: inherit');
+});
+
+it('breeding: ready marks use mint; the first-discoverer badge is a lime reward; "Bắt đầu" is the room accent', () => {
+  const breeding = read('breeding/breeding.css');
+  expect(breeding.match(/\.brd-incub-time--done\s*\{([^}]*)\}/)![1]).toContain('var(--ok)');
+  expect(ruleBody('.hud-incub--done')).toContain('var(--ok)');
+  expect(breeding.match(/\.brd-badge--first\s*\{([^}]*)\}/)![1]).toContain('background: var(--xu)');
+  expect(read('breeding/BreedingPanel.tsx')).toContain('<Button variant="primary"');
 });

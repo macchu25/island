@@ -220,6 +220,11 @@
     linear-gradient(180deg, #333f4d, #1c2632 35%, #111821);
 }
 
+/* Lit but still (a finished item waiting to be taken out): no bubbles are rendered and the item does not float. */
+.hud-tank[data-still] .hud-tank-float {
+  animation: none;
+}
+
 /* Reduced motion: no float, the bubbles stand still at fixed heights. Last, so it wins over the small tank's float. */
 @media (prefers-reduced-motion: reduce) {
   .hud-tank-float,

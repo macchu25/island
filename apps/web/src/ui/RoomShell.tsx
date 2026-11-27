@@ -20,6 +20,9 @@ const CYAN: AccentPalette = { rgb: '34 227 245', bright: '125 242 252', pale: '1
 const AMBER: AccentPalette = { rgb: '255 159 67', bright: '255 196 122', pale: '255 216 168', ink: '#2a1300', title: '#ffe2c0' };
 /* Cold indigo (#7A8CFF), a saturated blue-violet, not a pastel: ink 6.4:1 on it, 5.3:1 on hull; title 12.5:1 on hull. */
 const INDIGO: AccentPalette = { rgb: '122 140 255', bright: '166 180 255', pale: '196 206 255', ink: '#070b2e', title: '#dfe4ff' };
+/* Ultraviolet (#BA68FF), the light of a sterile cloning lab: a saturated violet, not a pink or a pastel. Ink 6.0:1 on it,
+   4.9:1 on hull; title 12.6:1 on hull. Hue 273°: 41° from indigo, 54° from the magenta of errors. */
+const VIOLET: AccentPalette = { rgb: '186 104 255', bright: '208 150 255', pale: '226 196 255', ink: '#12052a', title: '#efe0ff' };
 
 /** Accent of each room. Codex and the periodic table share 'codex'. Style 4: a room that has not moved to this style
  * yet glows cyan; it gets its own palette here when it moves. Lime stays the colour of Xu in every room. */
@@ -28,10 +31,25 @@ export const ROOM_ACCENTS = {
   expedition: CYAN,
   workshop: AMBER,
   labs: INDIGO,
-  breeding: CYAN,
+  breeding: VIOLET,
   codex: CYAN,
 } as const satisfies Record<string, AccentPalette>;
 export type RoomAccent = keyof typeof ROOM_ACCENTS;
+
+/**
+ * The CSS channels of a room's accent, for a layer that shows a room's colours outside its frame (a result shown over
+ * the room). Put them on an element with the class `room-accent`, where tokens.css builds --hud, --line, ... from them.
+ */
+export function accentVars(accent: RoomAccent): CSSProperties {
+  const palette: AccentPalette = ROOM_ACCENTS[accent];
+  return {
+    '--hud-rgb': palette.rgb,
+    '--hud-bright-rgb': palette.bright,
+    '--hud-pale-rgb': palette.pale,
+    '--hud-ink': palette.ink,
+    '--title': palette.title,
+  } as CSSProperties;
+}
 
 export interface RoomTab {
   id: string;
@@ -100,13 +118,8 @@ export function RoomShell({ name, accent, backdrop, band, onClose, tabs, error, 
   };
 
   // The accent goes on the room frame; tokens.css builds --hud, --line, ... from it there.
-  const palette: AccentPalette = ROOM_ACCENTS[accent];
   const style = {
-    '--hud-rgb': palette.rgb,
-    '--hud-bright-rgb': palette.bright,
-    '--hud-pale-rgb': palette.pale,
-    '--hud-ink': palette.ink,
-    '--title': palette.title,
+    ...accentVars(accent),
     ...(backdrop ? { '--room-backdrop': `url("${backdrop}")` } : {}),
   } as CSSProperties;
 

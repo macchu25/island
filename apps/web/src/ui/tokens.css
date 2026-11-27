@@ -57,9 +57,11 @@
 }
 
 /* Accent colours built from the channels. A custom property resolves where it is declared, so these are declared again on
-   every room frame: there they pick up the room's own --hud-rgb. */
+   every room frame (and on a .room-accent layer that shows a room's colours outside its frame): there they pick up the
+   room's own --hud-rgb. */
 :root,
-.room-frame {
+.room-frame,
+.room-accent {
   --hud: rgb(var(--hud-rgb));
   --hud-bright: rgb(var(--hud-bright-rgb));
   --line: rgb(var(--hud-rgb) / 0.22);
@@ -843,4 +845,204 @@
   .hud-device-body {
     justify-content: flex-start;
   }
+}
+
+/* ---------- Instrument: a control on a console, a small screen with its picture, its label and option chips (Instrument) ----------
+   Its own size container: from 420 px the options sit right of the screen under the label, narrower they take the
+   full width under both. The screen is decorative. */
+
+.hud-instr {
+  container: hud-instr / inline-size;
+  min-width: 0;
+}
+.hud-instr-in {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-areas: 'screen label' 'opts opts';
+  align-items: center;
+  gap: 8px 12px;
+}
+.hud-instr-screen {
+  grid-area: screen;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 100%, rgb(var(--hud-rgb) / 0.18), transparent),
+    linear-gradient(rgb(var(--hud-rgb) / 0.08) 1px, transparent 1px) 0 0 / 8px 8px,
+    linear-gradient(90deg, rgb(var(--hud-rgb) / 0.08) 1px, transparent 1px) 0 0 / 8px 8px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.4);
+}
+.hud-instr-screen > svg {
+  width: 40px;
+  height: 40px;
+}
+.hud-instr-label {
+  grid-area: label;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-soft);
+}
+.hud-instr-opts {
+  grid-area: opts;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@container hud-instr (min-width: 420px) {
+  .hud-instr-in {
+    grid-template-areas: 'screen label' 'screen opts';
+    align-items: start;
+    gap: 6px 14px;
+  }
+  .hud-instr-screen {
+    align-self: start;
+    margin-top: 2px;
+  }
+}
+
+/* ---------- Option chip: one value of an instrument (OptionChip) ----------
+   A 48 px cut-corner plate with an indicator lamp. Picked: the plate fills with the accent and the lamp turns from a
+   hollow ring into a solid square (shape, not only colour). Locked: the same opaque hatch plate and grey label as a
+   disabled kit button (5.9:1 and 7.4:1), no lamp. The plate is ::before, so the focus outline stays whole. */
+
+.hud-opt {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  min-height: 48px;
+  max-width: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 0.3em;
+  padding: 6px 14px 6px 30px;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  color: var(--fg);
+  user-select: none;
+  outline: none;
+}
+.hud-opt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  background: rgb(var(--hud-rgb) / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.4);
+  transition: background-color 120ms;
+}
+/* The lamp: a hollow ring; a solid square when picked. */
+.hud-opt::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--hud-rgb) / 0.75);
+}
+.hud-opt[aria-pressed='true'] {
+  color: var(--hud-ink);
+}
+.hud-opt[aria-pressed='true']::before {
+  background: var(--hud);
+  box-shadow: 0 0 14px -4px rgb(var(--hud-rgb) / 0.9);
+}
+.hud-opt[aria-pressed='true']::after {
+  border-radius: 0;
+  background: var(--hud-ink);
+  box-shadow: none;
+}
+.hud-opt-price {
+  color: var(--xu);
+}
+.hud-opt[aria-pressed='true'] .hud-opt-price,
+.hud-opt:disabled .hud-opt-price {
+  color: inherit;
+}
+@media (hover: hover) {
+  .hud-opt:enabled:not([aria-pressed='true']):hover::before {
+    background: rgb(var(--hud-rgb) / 0.2);
+  }
+}
+.hud-opt:enabled:not([aria-pressed='true']):active::before {
+  background: rgb(var(--hud-rgb) / 0.32);
+}
+.hud-opt:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.hud-opt:disabled {
+  cursor: not-allowed;
+  padding-left: 14px;
+  color: var(--fg-soft);
+}
+.hud-opt:disabled::before {
+  background: repeating-linear-gradient(-45deg, rgb(var(--steel-rgb) / 0.2) 0 4px, rgb(var(--steel-rgb) / 0.08) 4px 8px), var(--abyss);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.28);
+}
+.hud-opt:disabled::after {
+  display: none;
+}
+
+/* ---------- Incubator: a timed process in a small specimen tank (Incubator) ----------
+   The tank (60 × 68 px) with its status light left of the text, the foot row (time or action) under the text.
+   Done (ready): a mint edge and mint brackets; the tank is lit but still. */
+
+.hud-incub {
+  --cut: 12px;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-areas: 'tank body' 'tank foot';
+  align-items: center;
+  gap: 6px 14px;
+  padding: 12px 14px 12px 12px;
+}
+.hud-incub-tank {
+  grid-area: tank;
+  position: relative;
+  display: block;
+  align-self: start;
+  width: 60px;
+  height: 68px;
+}
+.hud-incub-tank > .hud-tank--sm {
+  width: 60px;
+  height: 68px;
+}
+.hud-incub-light {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+}
+.hud-incub-body {
+  grid-area: body;
+  min-width: 0;
+}
+.hud-incub-foot {
+  grid-area: foot;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.hud-incub--done {
+  --edge: linear-gradient(155deg, var(--ok), rgb(var(--ok-rgb) / 0.4) 30%, rgb(var(--ok-rgb) / 0.28) 70%, var(--ok));
+  --bracket: var(--ok);
 }

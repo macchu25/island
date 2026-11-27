@@ -1,63 +1,25 @@
-import { MAX_COUNT_PER_INPUT, conditionFee, type BreedingRequest, type Conditions } from '@chemimon/shared';
-import { useEffect, useRef, useState } from 'react';
+import { MAX_COUNT_PER_INPUT, conditionFee, type BreedingRequest, type CollectResponse, type Conditions } from '@chemimon/shared';
+import { useRef, useState } from 'react';
 import { useCatalog, useEconomy, useLabs, useMe } from '../api/queries';
-import { formatFormula } from '../monsters/formatFormula';
-import { MonsterThumb } from '../monsters/MonsterThumb';
 import { useUi } from '../state/ui';
-import { ConditionPicker, DEFAULT_CONDITIONS } from './ConditionPicker';
+import { Button, Card, PriceTag, RoomShell } from '../ui';
 import { labError } from '../labs/errors';
+import { BreedingMachine, type Owned, type Slot } from './BreedingMachine';
+import { BREEDING_ART } from './breedingArt';
+import { ConditionPicker, DEFAULT_CONDITIONS } from './ConditionPicker';
+import { IncubatorRack } from './IncubatorRack';
+import { MonsterTray } from './MonsterTray';
 import { errorMessage, useStartBreeding } from './useBreeding';
 
-interface Slot {
-  id: string;
-  count: number;
-}
+const noop = () => {};
 
-/** One owned species as the picker shows it. */
-interface Owned {
-  id: string;
-  name: string;
-  formula: string;
-  color: string;
-  assetKey: string;
-  count: number;
-}
-
-function SlotCard({ name, slot, info, onChange }: {
-  name: 'A' | 'B';
-  slot: Slot | null;
-  info: Owned | undefined;
-  onChange(s: Slot | null): void;
-}) {
-  if (!slot || !info) {
-    return (
-      <div data-testid={`slot-${name}`}
-        className="flex h-36 w-36 flex-col items-center justify-center rounded-lg border-2 border-dashed border-white/30 text-center text-sm opacity-80">
-        <span className="text-2xl font-bold">{name}</span>
-        <span>{name === 'A' ? 'Chọn quái bên dưới' : '(không bắt buộc)'}</span>
-      </div>
-    );
-  }
-  const max = Math.min(MAX_COUNT_PER_INPUT, info.count);
-  return (
-    <div data-testid={`slot-${name}`} className="relative flex w-36 flex-col items-center rounded-lg bg-white/10 p-2">
-      <button type="button" aria-label={`Bỏ ${name}`} onClick={() => onChange(null)} className="absolute right-1 top-0">✕</button>
-      <MonsterThumb assetKey={info.assetKey} color={info.color} formula={info.formula} size={72} />
-      <span className="text-sm font-bold">{info.name}</span>
-      <span className="text-xs opacity-80">{formatFormula(info.formula)}</span>
-      <span className="mt-1 flex items-center gap-2">
-        <button type="button" aria-label={`Giảm ${name}`} disabled={slot.count <= 1}
-          onClick={() => onChange({ ...slot, count: slot.count - 1 })} className="rounded bg-white/10 px-2">−</button>
-        <span aria-label={`Số lượng ${name}`}>{slot.count}</span>
-        <button type="button" aria-label={`Tăng ${name}`} disabled={slot.count >= max}
-          onClick={() => onChange({ ...slot, count: slot.count + 1 })} className="rounded bg-white/10 px-2">+</button>
-      </span>
-    </div>
-  );
-}
-
-/** The breeding room: opened by clicking the breeding building (or the header button). */
-export function BreedingPanel() {
+/**
+ * The breeding room: opened by clicking the breeding building (or the header button "Lai tạo").
+ * The machine (pods A and B) sits on top with the monster tray under it; the condition instruments and the incubators
+ * (running sessions) beside them from 1024 px, below them on a phone. The fee and "Bắt đầu" stay in the action bar at the
+ * foot of the room. `onCollected` receives a harvest made in the room (the island shows the result).
+ */
+export function BreedingPanel({ onCollected = noop }: { onCollected?(r: CollectResponse): void }) {
   const me = useMe().data;
   const catalog = useCatalog().data;
   const economy = useEconomy().data;
@@ -72,12 +34,6 @@ export function BreedingPanel() {
   const [b, setB] = useState<Slot | null>(null);
   const [conditions, setConditions] = useState<Conditions>(DEFAULT_CONDITIONS);
   const [toast, setToast] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [close]);
 
   const counts = new Map((me?.inventory ?? []).filter((s) => s.count > 0).map((s) => [s.chemicalId, s.count]));
   // Catalog order (elements first, then compounds), only species the player owns now.
@@ -133,59 +89,48 @@ export function BreedingPanel() {
     });
   };
 
+  const footer = (
+    <>
+      {toast && (
+        <div className="hud-note hud-note--err brd-note brd-toast">
+          <span aria-hidden="true" className="hud-mark text-sm">!</span>
+          <p role="status" className="min-w-0 flex-1 break-words font-semibold text-fg">{toast}</p>
+        </div>
+      )}
+      {prices && (
+        <span data-testid="breeding-fee" className="brd-fee">
+          Chi phí: <PriceTag>{fee} Xu</PriceTag>
+        </span>
+      )}
+      <Button variant="primary" disabled={!ea || !prices || start.isPending || short > 0} reason={short > 0 ? `Thiếu ${short} Xu` : undefined}
+        onClick={submit} className="brd-start">
+        Bắt đầu
+      </Button>
+    </>
+  );
+
   return (
-    // Dark backdrop over the island; a click on it (outside the room) closes the room.
-    <div data-testid="breeding-backdrop" className="absolute inset-0 z-20 bg-black/50"
-      onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-    <div role="dialog" aria-modal="true" aria-label="Phòng lai tạo"
-      className="absolute inset-x-2 bottom-4 top-12 flex flex-col gap-3 overflow-auto rounded-xl bg-slate-900 p-4 text-white shadow-2xl md:inset-x-[12%]">
-      <div className="flex items-center">
-        <h2 className="flex-1 text-lg font-bold">Phòng lai tạo</h2>
-        <button type="button" aria-label="Đóng" onClick={close}>✕</button>
+    <RoomShell name="Phòng lai tạo" accent="breeding" backdrop={BREEDING_ART.backdrop} band={BREEDING_ART.band}
+      onClose={close} testId="breeding-backdrop" footer={footer}>
+      <div className="brd-room">
+        <div className="brd-main">
+          <BreedingMachine a={ea} b={eb} infoOf={infoOf} onChangeA={(s) => (s ? setA(s) : removeA())} onChangeB={setB} />
+          <MonsterTray owned={owned} podOf={(id) => (ea?.id === id ? 'A' : eb?.id === id ? 'B' : null)} onPick={pick} />
+        </div>
+        <div className="brd-side">
+          <Card className="brd-conds">
+            <ConditionPicker value={conditions} onChange={setConditions} prices={prices} labs={economy?.labs} owned={lockInfo} />
+            {labsQuery.isError && (
+              <div className="hud-note hud-note--err brd-note mt-3">
+                <span aria-hidden="true" className="hud-mark text-sm">!</span>
+                <p className="min-w-0 flex-1 break-words text-sm font-semibold text-fg">Không tải được Phòng thí nghiệm, thử lại sau.</p>
+              </div>
+            )}
+            <p className="brd-conds-hint">Mở thêm điều kiện ở Phòng thí nghiệm.</p>
+          </Card>
+          <IncubatorRack onCollected={onCollected} />
+        </div>
       </div>
-
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <SlotCard name="A" slot={ea} info={infoOf(ea?.id)} onChange={(s) => (s ? setA(s) : removeA())} />
-        <span className="text-2xl">+</span>
-        <SlotCard name="B" slot={eb} info={infoOf(eb?.id)} onChange={setB} />
-      </div>
-
-      <section aria-label="Quái của bạn">
-        <h3 className="mb-2 font-bold">Quái của bạn ({owned.length})</h3>
-        {owned.length === 0 ? (
-          <p className="text-sm opacity-80">Bạn chưa có quái nào. Dùng Máy chiết nguyên tố để nhận quái.</p>
-        ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
-            {owned.map((o) => {
-              const picked = o.id === ea?.id || o.id === eb?.id;
-              return (
-                <button key={o.id} type="button" data-testid={`pick-${o.id}`} aria-pressed={picked}
-                  aria-label={`${o.name} ${formatFormula(o.formula)}, có ${o.count}`} onClick={() => pick(o.id)}
-                  className={`relative flex flex-col items-center rounded-lg p-1 ${picked ? 'bg-emerald-600/40 ring-2 ring-emerald-400' : 'bg-white/5 hover:bg-white/15'}`}>
-                  <span className="absolute right-1 top-0.5 text-xs font-bold">×{o.count}</span>
-                  <MonsterThumb assetKey={o.assetKey} color={o.color} formula={o.formula} size={72} />
-                  <span className="w-full truncate text-xs font-bold">{o.name}</span>
-                  <span className="text-xs opacity-80">{formatFormula(o.formula)}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <ConditionPicker value={conditions} onChange={setConditions} prices={prices} labs={economy?.labs} owned={lockInfo} />
-      {labsQuery.isError && <p className="text-xs text-amber-300">Không tải được Phòng thí nghiệm, thử lại sau.</p>}
-      <p className="text-xs opacity-70">Mở thêm điều kiện ở Phòng thí nghiệm.</p>
-      <div className="flex items-center gap-3">
-        {prices && <span data-testid="breeding-fee" className="text-sm">Chi phí: {fee} Xu</span>}
-        {short > 0 && <span className="text-sm text-red-300">Thiếu {short} Xu</span>}
-        <button type="button" disabled={!ea || !prices || start.isPending || short > 0} onClick={submit}
-          className="rounded bg-emerald-600 px-4 py-1.5 font-bold disabled:opacity-50">
-          Bắt đầu
-        </button>
-        {toast && <p role="status" className="text-sm text-amber-300">{toast}</p>}
-      </div>
-    </div>
-    </div>
+    </RoomShell>
   );
 }

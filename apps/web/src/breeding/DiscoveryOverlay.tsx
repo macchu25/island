@@ -1,22 +1,47 @@
 import type { CollectResponse } from '@chemimon/shared';
 import { Canvas } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
 import { useCatalog } from '../api/queries';
 import { formatFormula } from '../monsters/formatFormula';
 import { MonsterModel } from '../monsters/MonsterModel';
+import { Button, accentVars } from '../ui';
 
+/**
+ * What a harvest gave: each product revealed in 3D (its own small canvas, which draws even while a room pauses the
+ * island), its name and count, and the "Khám phá mới!" and "Người khám phá đầu tiên!" badges. Shown over the island or
+ * over the breeding room, in the breeding room's colours. "Đóng" (or Escape) closes it; Escape closes only the result,
+ * not the room behind it.
+ */
 export function DiscoveryOverlay({ result, onClose }: { result: CollectResponse; onClose(): void }) {
   const catalog = useCatalog().data;
+  const closeRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    closeRef.current?.querySelector('button')?.focus();
+    // Capture phase on window: runs before the room's own Escape handler, and stops it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
   return (
-    <div role="dialog" aria-label="Kết quả" className="absolute inset-0 flex items-center justify-center bg-black/70 text-white">
-      <div className="rounded bg-slate-800 p-4">
-        <ul className="flex gap-4">
+    <div role="dialog" aria-label="Kết quả" style={accentVars('breeding')}
+      className="room-accent brd-result fixed inset-0 z-40 flex items-center justify-center overflow-y-auto p-4 font-body text-fg">
+      <div className="hud-panel hud-panel--accent brd-result-card">
+        <ul className="brd-result-list">
           {result.products.map((p) => {
             const monster = catalog?.monsters.find((m) => m.chemicalId === p.chemicalId);
             const formula = catalog?.chemicals.find((c) => c.id === p.chemicalId)?.formula;
             const label = formula ? formatFormula(formula) : p.chemicalId;
             return (
-              <li key={p.chemicalId} data-testid="product" className="w-40 text-center">
-                <div className="h-32">
+              <li key={p.chemicalId} data-testid="product" className="brd-result-item">
+                <div className="brd-result-stage">
                   {monster && (
                     <Canvas camera={{ position: [0, 1, 3], fov: 40 }}>
                       <ambientLight intensity={0.9} />
@@ -25,16 +50,18 @@ export function DiscoveryOverlay({ result, onClose }: { result: CollectResponse;
                     </Canvas>
                   )}
                 </div>
-                <div>{monster?.displayName ?? p.chemicalId} ×{p.count}</div>
-                {result.newDiscoveries.includes(p.chemicalId) && <div>Khám phá mới!</div>}
+                <div className="brd-result-name">{monster?.displayName ?? p.chemicalId} ×{p.count}</div>
+                {result.newDiscoveries.includes(p.chemicalId) && <div className="brd-badge">Khám phá mới!</div>}
                 {result.firstDiscoveries.includes(p.chemicalId) && (
-                  <div className="rounded bg-yellow-400 px-1 text-black">Người khám phá đầu tiên!</div>
+                  <div className="brd-badge brd-badge--first">Người khám phá đầu tiên!</div>
                 )}
               </li>
             );
           })}
         </ul>
-        <button type="button" className="mt-3" onClick={onClose}>Đóng</button>
+        <div ref={closeRef} className="brd-result-foot">
+          <Button variant="primary" onClick={onClose}>Đóng</Button>
+        </div>
       </div>
     </div>
   );

@@ -31,6 +31,11 @@ const LABS: Record<string, [number, number]> = {
   'band.webp': [1600, 320],
 };
 
+const BREEDING: Record<string, [number, number]> = {
+  'backdrop.webp': [1600, 900],
+  'band.webp': [1600, 320],
+};
+
 function walk(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -92,6 +97,22 @@ describe('room assets', () => {
     expect(art).toContain("'/assets/rooms/labs/backdrop.webp'");
     expect(art).toContain("'/assets/rooms/labs/band.webp'");
     const elsewhere = walk(SRC).filter((f) => !f.endsWith('labsArt.ts') && readFileSync(f, 'utf8').includes('/assets/rooms/labs/'));
+    expect(elsewhere).toEqual([]);
+  });
+
+  it('breeding has its painted scene and band, as WebP at their painted size', () => {
+    for (const [name, size] of Object.entries(BREEDING)) {
+      const file = join(ROOMS, 'breeding', name);
+      expect(existsSync(file), name).toBe(true);
+      expect(webpSize(file), name).toEqual(size);
+    }
+  });
+
+  it('the breeding room points at its own scene (loaded only when the room opens, through RoomShell)', () => {
+    const art = readFileSync(join(SRC, 'breeding/breedingArt.ts'), 'utf8');
+    expect(art).toContain("'/assets/rooms/breeding/backdrop.webp'");
+    expect(art).toContain("'/assets/rooms/breeding/band.webp'");
+    const elsewhere = walk(SRC).filter((f) => !f.endsWith('breedingArt.ts') && readFileSync(f, 'utf8').includes('/assets/rooms/breeding/'));
     expect(elsewhere).toEqual([]);
   });
 
