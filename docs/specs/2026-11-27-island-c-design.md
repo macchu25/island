@@ -1,0 +1,135 @@
+# Island C: rebuild the home island as a detailed 3D scene
+
+Status: DRAFT for user approval. Nothing here is built except the throwaway sample corner (`art/blender/island_c/`, commits d952a82 and aa3b12e on branch `island-c`).
+
+## 1. Intent
+
+The user rejected the current island as childish. They picked painting C-A (`art/gemini/island/island-c-a.png`, branch `art-gemini`): an alchemist's workshop island at golden hour, with stone, timber, brass, glass, cobbled paths, pines and a rocky shore. They asked whether the painting could be rebuilt in Blender, saw a sample corner, and accepted the direction.
+
+The island is the first thing a player sees and the screen they spend the most time on. It must look like a finished game, and it must still be the same playable board: same places, same clicks, same monsters.
+
+## 2. Goals, non-goals, anti-goals
+
+Goals
+- G1. The whole island (7 habitats, 6 buildings, shore, sea, sky) matches the painting's style closely enough that the user accepts it side by side with the painting from the game camera.
+- G2. What the player sees in the browser is what was approved. The look is judged in the game engine (three.js), never in a Blender render.
+- G3. Every gameplay contract of the current island keeps working with no change to game logic (section 4).
+- G4. Runs at ≥ 55 fps mean on desktop and ≥ 30 fps on a mid-range phone with all 46 species on the island (the existing targets in README).
+- G5. Textures can be swapped (stand-ins today, Gemini Batch 5 later) without re-exporting models.
+
+Non-goals
+- Day/night cycle, weather, animated water simulation, animated trees.
+- New buildings, new habitats, layout changes, new gameplay.
+- The mining dock redesign (ship trip to mining islands). The dock building stays the entry point; that feature gets its own design.
+- Restyling monsters. They stay flat-colour models with no textures.
+- Rooms (they stay sci-fi style 4).
+
+Anti-goals (a failure even if it "works")
+- A scene that looks good in Blender but pale and flat in the game.
+- A phone that cannot hold 30 fps, or a first load that leaves the player looking at an empty sea for many seconds.
+- Monsters that are hard to see, or whose colours shift so that a chemical no longer looks like itself (copper must stay copper).
+- A habitat floor cluttered with props so that monsters overlap scenery.
+- Shipping a half-old, half-new island to players.
+
+## 3. Facts the design rests on (measured in the repo)
+
+- Camera: map-style controls: pan, zoom (distance 7 to 120), tilt (polar 0.35 to 1.1 rad) and free rotation around the vertical axis. Because the player can rotate and zoom to 7 units, a pre-rendered painted background cannot be used. The island must be real geometry.
+- Current island: one `island.glb` (1.35 MB, budget ≤ 60,000 triangles, flat colours, no textures) plus 6 building files (53 to 152 KB each). Total about 2 MB.
+- Layout: `apps/web/src/island/layout.json` is the single source of truth, read by both the web code and the Blender scripts.
+- Monsters: one instance per owned species, up to 46, each ≤ 5,000 triangles, standing at floor height 0.025 on a hex lattice inside 0.82 × the habitat radius.
+- Sample corner (2 of 13 places plus shore): 82,493 triangles drawn, of which 43,741 are instanced copies; 3.63 MB; 28 embedded images; 10 texture slots. Self-estimate: about 60 % of the painting with stand-in textures.
+- The sample viewer (three.js) is paler than the Blender render: no bloom, weak lantern pools.
+
+## 4. Contracts that must not change
+
+| Contract | Value |
+|---|---|
+| Places and sizes | `layout.json` unchanged: island ellipse, 6 buildings, 7 habitats with their x, z, r |
+| Habitat floor | flat, top at y = 0.025; inside 0.8 × r nothing taller than 0.1; scenery only on the rim |
+| Building plot | model stays inside its radius r, origin at base centre, front faces +Z, height 2.5 to 5.0 (the click volume is sized from the model's top) |
+| Asset keys | manifest keys `island`, `breeding`, `extractor`, `codex`, `market`, `dock`, `workshop` keep working; new keys are additions |
+| Scene names used by code and tests | `building-<id>`, `hit-<id>`, `island-monster-<id>`, `sign-<id>`, `breeding-running`, `terrain`, `sea` |
+| Camera limits and start view | unchanged |
+| Fallback | if an asset is missing or fails, the current primitive fallback still renders |
+| Signs, blob shadows, running glow | still readable on the new ground |
+
+## 5. Approaches considered
+
+A. One big scene, one file. Extend the sample script to the whole island and export a single .glb with embedded textures.
+- Simple. But the file would be about 15 to 20 MB with every texture embedded, nothing shows until all of it has loaded, and a texture swap needs a full re-export.
+
+B. Base + zone modules + shared material library (chosen).
+- `island-base` (terrain, shore, paths, sea), one module per place (13), and one shared scatter set (grass, flowers, pebbles, pines). Models carry material slot names only; textures are separate files loaded once by a material library in the game.
+- Base shows first, places fill in. Textures are downloaded once and shared. A texture swap is a file swap. Each module has its own budget and can be built and reviewed alone.
+- Cost: a loader that maps slot names to materials, and a contract for slot names.
+
+C. Painted background with 3D only for monsters and buildings.
+- Would match the painting exactly, at almost no rendering cost. Ruled out by the camera (rotation and zoom to 7 units), unless the camera is locked, which is a gameplay change the user has not asked for.
+
+Chosen: B. Reason: it is the only one that meets G2, G4 and G5 together.
+
+## 6. Design
+
+### 6.1 Assets
+- Source stays scripted Blender (existing rule: recipes are the source, .glb is committed build output). The sample script is rewritten as a package, one recipe per place, sharing helpers. The sample corner's code is reference, not a base to patch (it is a spike).
+- Files under `apps/web/public/assets/island-c/`: `base.glb`, 13 place modules, `scatter.glb` (the instanced kinds), `materials/<slot>.webp` plus `<slot>_n.webp` and `<slot>_mr.webp`, and a manifest listing files, triangle counts and bytes.
+- Material slots (10): cobblestone, stone-slabs, grass, rock, brick, sandstone, brass, timber, plaster, slate-roof. Glass, water, glow and flat colours are code-defined materials, not texture slots.
+- Texture sizes: colour 1024 px, normal and roughness/metal 512 px. Stand-ins ship until Gemini Batch 5 arrives; the swap is a file replacement plus a visual check.
+
+### 6.2 Budgets (replace the old island budgets in `docs/specs/2026-11-20-island-and-models.md`)
+
+| Item | High tier | Low tier |
+|---|---|---|
+| Island triangles drawn (all modules, instances counted each time) | ≤ 350,000 | ≤ 150,000 |
+| Draw calls for the island | ≤ 150 | ≤ 100 |
+| Shadow map (static, rendered once after load) | 2048 px | 1024 px |
+| Normal maps | on | off |
+| Pixel ratio cap | 1.75 | 1.5 |
+| Download, island total | ≤ 12 MB (same files; the low tier draws fewer instances) | |
+| Per place module | ≤ 30,000 triangles, ≤ 1 MB | same file |
+
+Monsters add up to 46 × 5,000 = 230,000 triangles in the worst case; the budgets above are set with that in mind.
+
+### 6.3 Quality tiers
+- Two tiers. The low tier draws about 40 % of the scatter instances (the instance lists are ordered so that a prefix of each list is a valid sparse version), drops normal maps and uses the smaller shadow map.
+- Choice: start from a device hint (coarse pointer and small screen → low), then measure frame time during the first seconds on the island and step down once if the mean is under 30 fps. Never step up during a session. No settings UI in this project.
+
+### 6.4 Look in the game engine
+- Lighting copies the sample viewer's numbers: low warm sun (about 17° elevation), cool fill, sunset gradient sky, AgX tone mapping, fog toward the horizon colour.
+- No full-screen post-processing (bloom) because of the phone budget. Lantern, fire and glass glow use two cheap pieces instead: additive glow sprites at the light sources and additive light-pool decals on the ground under lanterns.
+- Monster readability: monsters get a neutral fill light or an environment contribution so their colours stay close to their thumbnails under the warm sun. Acceptance: a screenshot of all 46 on the island is reviewed against the thumbnail sheet; any species the user cannot recognise is a defect.
+- Water: one mesh, deep-teal gradient, scrolling normal map, foam ring baked into vertex colour. No reflection pass.
+
+### 6.5 Loading
+- Order: material library and `base.glb` first, then place modules by distance from the start view, then scatter. Until a module arrives, its place shows the flat floor from the base (never an empty hole). The existing primitive fallback remains for failures.
+
+### 6.6 Rollout
+- Built behind a switch (URL flag in development). Players keep the current island until all 13 places, the base and the look pass review. Then the default flips in one change and the old island files are removed in a follow-up.
+
+## 7. Order of work (each step ends with something the user can look at)
+
+1. Engine slice: material library, loader, lighting, tiers and loading order in the game, using the sample corner's two places re-exported in the new format. Result: the corner inside the real game behind the switch.
+2. Performance rehearsal: the corner's density repeated over the whole island with 46 monsters, measured on desktop and on the user's phone. The tier numbers in 6.2 are confirmed or changed here, before any more modelling.
+3. Base: whole terrain, shore, paths, sea.
+4. Places in batches of 3 to 4, each with its crop of the painting as reference (the crop boxes come from `art/reference/island-guide.json`). Order: the remaining habitats first (quarry, crystal, spring, gas, noble, halogen), then buildings (extractor, codex, market, dock, workshop).
+5. Texture swap when Batch 5 arrives (any time after step 1).
+6. Whole-island review with the user, flip the default, remove old files.
+
+## 8. Risks
+
+- Performance on phones is the main risk; step 2 exists to find out early. If the low tier cannot hold 30 fps, the fallbacks are, in order: fewer scatter instances, merged static geometry per place, 512 px colour textures.
+- The game look may stay behind the Blender look without bloom. Step 1 shows this on the first day; the user judges it there.
+- Stand-in textures cap the quality at about 60 % of the painting until Batch 5 arrives.
+- 13 hand-scripted places is a lot of modelling. Each place is reviewed against its painting crop, and the batch size keeps a bad direction from spreading.
+
+## 9. Left to the builder
+
+File and function layout of the Blender package; exact instance counts per place inside the budgets; glow sprite and decal sizes; the frame-time measurement window; test names. Unit tests must cover: manifest and budget guards, slot-name mapping, tier selection, loading order, and the floor contract (nothing taller than 0.1 inside 0.8 × r) checked from the exported files.
+
+## 10. Calls made by the designer (not by the user)
+
+- Approach B and the two-tier scheme.
+- No bloom; sprites and decals instead.
+- Download budget grows from about 2 MB to ≤ 12 MB.
+- Old island stays for players until the whole new island is accepted.
+- Floor height stays 0.025 (the sample used 0.03 and must be corrected).
