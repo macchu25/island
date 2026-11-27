@@ -198,3 +198,16 @@ Findings so far:
 - The breeding file draws 9,718 triangles and 6 calls at run time, as in the manifest (its glass was drawn in two passes, 10,234 and 7, until it became single-sided).
 
 The budgets in 6.2 stay provisional until the phone row above is filled in.
+
+## 12. Desktop only (user decision, 2026-11-27)
+
+The user stated that the game is not a phone app: phones are out of scope. Effects on this design:
+- G4 becomes: at least 55 fps mean on a desktop with a discrete or recent integrated GPU, with all 46 species on the island. The 30 fps phone target is dropped.
+- The low tier stays only as a safety net for weak desktop graphics (measure, then step down once). Its numbers no longer need to fit a phone. The device hint "coarse pointer and small screen starts low" stays harmless and gets no further work.
+- The phone row in section 11 is replaced by a desktop reading from the owner's machine. The budgets in 6.2 can be raised after that reading: the high tier is the normal case.
+- No further phone layout or phone measurement work in any plan.
+
+## 13. Open after the rehearsal (user feedback, 2026-11-27)
+
+- "The island is a bit small": with detailed buildings the 13 places look cramped on the current layout (island ellipse 21 x 17, plots 2.2 to 5.0). A larger island needs its own layout file for island C (the classic island's files are authored for the current layout). Size to be agreed with the user before the base is built.
+- Camera: the game uses map controls (left drag pans, right drag rotates, wheel zooms). The sample viewer rotated on left drag. Which scheme the game should use is the user's call.
