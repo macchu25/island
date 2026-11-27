@@ -9,6 +9,7 @@ export { PriceTag } from './PriceTag';
 export { ProgressRing } from './ProgressRing';
 export { ROOM_ACCENTS, RoomShell, type AccentPalette, type RoomAccent, type RoomShellProps, type RoomTab } from './RoomShell';
 export { Silhouette } from './Silhouette';
+export { SpecimenTank, type SpecimenTankProps } from './SpecimenTank';
 export { StatusLine, type StatusNote } from './StatusLine';
 export { Stepper, type StepperProps } from './Stepper';
 export { TimeIcon } from './TimeIcon';

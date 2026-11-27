@@ -1,11 +1,15 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { Button, CoinIcon, HexFrame, TimeIcon } from '../ui';
+import { Button, CoinIcon, SpecimenTank, TimeIcon } from '../ui';
 import { stallArt } from './marketArt';
 
 /** What the open order asks for, already resolved to a picture and the frozen copy. */
 export interface StallOrder {
   buyer: string;
   thumb: ReactNode;
+  /** The goods' id: seeds the bubbles of its small tank. */
+  seed: string;
+  /** The goods' colour (#rrggbb) for the tank's liquid; none for a product. */
+  tint?: string;
   /** "Cần 3 N₂", then `have` "(bạn có 4)": together the frozen line "Cần 3 N₂ (bạn có 4)"; the count never wraps apart. */
   need: string;
   have: string;
@@ -82,7 +86,7 @@ function OrderCard({ order }: { order: StallOrder }) {
         <span className="min-w-0 break-words">{order.buyer}</span>
       </p>
       <div className="flex min-w-0 items-center gap-3">
-        <HexFrame>{order.thumb}</HexFrame>
+        <SpecimenTank size="sm" seed={order.seed} tint={order.tint}>{order.thumb}</SpecimenTank>
         <span className="min-w-0 break-words font-semibold leading-snug">
           {order.need}{' '}<span className={`whitespace-nowrap ${order.enough ? 'text-ok' : 'text-fg-soft'}`}>{order.have}</span>
         </span>

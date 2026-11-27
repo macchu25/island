@@ -105,8 +105,8 @@ export function MarketPanel() {
             const n = Math.max(1, Math.min(qty[o.id] ?? 1, max));
             const price = floor[o.id] ?? 0;
             return (
-              <CrateCard key={o.id} id={o.id} testId="crate" name={o.name}
-                thumb={<MonsterThumb assetKey={o.assetKey} color={o.color} formula={o.formula} size={112} />}
+              <CrateCard key={o.id} id={o.id} testId="crate" name={o.name} tint={o.color}
+                thumb={<MonsterThumb assetKey={o.assetKey} color={o.color} formula={o.formula} size={104} />}
                 sub={`${formatFormula(o.formula)} ×${o.count}`} priceTag={`${price} Xu / con`}
                 n={n} max={max} canSell={!sell.isPending && price >= 1}
                 onStep={(v) => setQty((q) => ({ ...q, [o.id]: v }))}
@@ -121,7 +121,7 @@ export function MarketPanel() {
             const price = o.def?.floorPrice ?? 0;
             return (
               <CrateCard key={key} id={o.productId} testId="product-row" name={name}
-                thumb={<ProductThumb assetKey={o.def?.assetKey ?? o.productId} name={name} size={96} />}
+                thumb={<ProductThumb assetKey={o.def?.assetKey ?? o.productId} name={name} size={88} />}
                 sub={`×${o.count}`} priceTag={`Giá sàn: ${price} Xu`}
                 n={n} max={max} canSell={!sell.isPending && price >= 1}
                 onStep={(v) => setQty((q) => ({ ...q, [key]: v }))}

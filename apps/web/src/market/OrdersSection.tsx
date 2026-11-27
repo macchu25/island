@@ -80,6 +80,7 @@ export function OrdersSection() {
       return {
         buyer: o.buyer, line: o.line, reward: o.reward, timeLeft,
         thumb: <ProductThumb assetKey={product?.assetKey ?? o.productId} name={name} size={44} />,
+        seed: o.productId,
         need: `Cần ${o.count} ${name}`, have: `(bạn có ${have})`, enough: have >= o.count,
         canGive: !(have < o.count || left <= 0 || deliver.isPending),
         onGive: () => give(o),
@@ -90,7 +91,8 @@ export function OrdersSection() {
     const have = counts.get(chemicalId) ?? 0;
     return {
       buyer: o.buyer, line: o.line, reward: o.reward, timeLeft,
-      thumb: <MonsterThumb assetKey={monster?.assetKey ?? chemicalId} color={monster?.color ?? '#888888'} formula={formula} size={64} />,
+      thumb: <MonsterThumb assetKey={monster?.assetKey ?? chemicalId} color={monster?.color ?? '#888888'} formula={formula} size={58} />,
+      seed: chemicalId, tint: monster?.color,
       need: `Cần ${o.count} ${formatFormula(formula)}`, have: `(bạn có ${have})`, enough: have >= o.count,
       canGive: !(have < o.count || left <= 0 || deliver.isPending),
       onGive: () => give(o),

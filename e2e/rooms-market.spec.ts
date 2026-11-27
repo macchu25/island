@@ -134,6 +134,26 @@ test('Chợ: keyboard focus draws a visible ring on a tab, "Đóng", "Giao" and 
   await expectFocusRing(step, 'Tăng h2');
 });
 
+test('Chợ: with motion allowed, the specimen tanks bubble and the creature floats', async ({ page }) => {
+  const mk = await mockMarket(page);
+  await newPlayer(page, DESKTOP, 'mkm');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const market = await show(page, mk, 'B', 'sell');
+  const tank = market.getByTestId('crate').first().locator('.hud-tank');
+  await expect(tank).toHaveAttribute('data-run', '');
+  const motion = await tank.evaluate((t) => {
+    const read = (el: Element | null) => {
+      const s = el ? getComputedStyle(el) : null;
+      return s ? { name: s.animationName, state: s.animationPlayState } : null;
+    };
+    return { bubble: read(t.querySelector('.hud-tank-bubble')), float: read(t.querySelector('.hud-tank-float')) };
+  });
+  expect(motion).toEqual({ bubble: { name: 'hud-bubble', state: 'running' }, float: { name: 'hud-float', state: 'running' } });
+  // Reduced motion: nothing moves.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(() => tank.evaluate((t) => getComputedStyle(t.querySelector('.hud-tank-bubble')!).animationName)).toBe('none');
+});
+
 /* ---------- Screenshots (@shots, `pnpm e2e:shots`) ---------- */
 
 /** Both tabs of a state at this size: the viewport shot and, when something is hidden below the fold, the tall shot. */

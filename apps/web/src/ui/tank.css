@@ -1,0 +1,210 @@
+/* ---------- Specimen tank (SpecimenTank): a glass capsule from a science-fiction lab ----------
+   Layers, back to front: the metal cap, the glass (liquid with its bubbles, the floating item, the glass highlight), the
+   base plate with the emitter glow, and the plate text (an opaque chip). The tank fills its box.
+   Motion: transform and opacity only, at most 9 animated elements per tank (8 bubbles and the float). Every animation is
+   paused until the tank is near the viewport (SpecimenTank sets data-run). R4: nothing here has a filter. */
+
+.hud-tank {
+  --tank-tint: var(--hud);
+  /* The liquid: the item's colour mixed toward the room slate, so 46 colours still read as one set. */
+  --tank-top: color-mix(in srgb, var(--tank-tint) 46%, #1b2330);
+  --tank-low: color-mix(in srgb, var(--tank-tint) 22%, #0b121c);
+  --tank-surface: color-mix(in srgb, var(--tank-tint) 35%, white);
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Metal cap: a little wider than the glass, with a lit seam where it meets the glass. */
+.hud-tank-cap {
+  position: absolute;
+  top: 0;
+  left: 6%;
+  right: 6%;
+  height: 10%;
+  border-radius: 6px 6px 2px 2px;
+  background:
+    linear-gradient(90deg, rgb(255 255 255 / 0.04), rgb(255 255 255 / 0.18) 30%, rgb(255 255 255 / 0.03) 60%, rgb(0 0 0 / 0.25)),
+    linear-gradient(180deg, #4a5b6e, #2a3644 55%, #1a2430);
+  box-shadow: 0 1px 0 rgb(var(--hud-rgb) / 0.55), inset 0 0 0 1px rgb(var(--steel-rgb) / 0.35);
+}
+
+/* The glass: dark, darker at the sides so it reads as a cylinder, with a thin lit rim. */
+.hud-tank-glass {
+  position: absolute;
+  top: 9%;
+  bottom: 18%;
+  left: 10%;
+  right: 10%;
+  overflow: hidden;
+  border-radius: 14px 14px 6px 6px / 10px 10px 6px 6px;
+  background: linear-gradient(90deg, rgb(6 11 18 / 0.92), rgb(20 31 44 / 0.7) 45%, rgb(6 11 18 / 0.92));
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.32), inset 0 0 16px rgb(0 0 0 / 0.55);
+}
+
+/* The liquid fills the glass up to its surface line, lit from below by the emitter. */
+.hud-tank-liquid {
+  position: absolute;
+  inset: 12% 0 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 60% 30% at 50% 100%, rgb(var(--hud-rgb) / 0.35), transparent),
+    linear-gradient(90deg, rgb(0 0 0 / 0.38), transparent 30%, transparent 70%, rgb(0 0 0 / 0.38)),
+    linear-gradient(180deg, var(--tank-top), var(--tank-low));
+  opacity: 0.92;
+}
+/* The surface: a brighter line across the top of the liquid. */
+.hud-tank-liquid::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--tank-surface) 25%, var(--tank-surface) 75%, transparent);
+  box-shadow: 0 0 8px var(--tank-surface);
+  opacity: 0.8;
+}
+
+/* A bubble is a column as tall as the liquid with the circle drawn at its foot: rising by 100 % of its own height
+   brings the circle to the surface, whatever the tank's size. */
+.hud-tank-bubble {
+  --b-size: 4px;
+  position: absolute;
+  bottom: 0;
+  width: var(--b-size);
+  height: 100%;
+  background: radial-gradient(circle closest-side, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.32) 55%, rgb(255 255 255 / 0.75) 80%, transparent)
+    bottom / 100% var(--b-size) no-repeat;
+  opacity: 0;
+  animation: hud-bubble var(--b-dur) cubic-bezier(0.45, 0, 0.8, 0.6) var(--b-delay) infinite;
+}
+@keyframes hud-bubble {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  82% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translate(var(--b-drift), -100%);
+    opacity: 0;
+  }
+}
+
+/* The item floats in the middle of the liquid: a few px up and down and a very slight tilt. */
+.hud-tank-float {
+  position: absolute;
+  inset: 6% 0 4%;
+  display: grid;
+  place-items: center;
+  animation: hud-float var(--float-dur) ease-in-out var(--float-delay) infinite alternate;
+}
+@keyframes hud-float {
+  from {
+    transform: translateY(3px) rotate(calc(var(--float-tilt) * -1));
+  }
+  to {
+    transform: translateY(-3px) rotate(var(--float-tilt));
+  }
+}
+.hud-tank-item {
+  display: grid;
+  place-items: center;
+}
+
+/* The glass highlight: a soft vertical streak on the left, a thinner one on the right. */
+.hud-tank-shine {
+  position: absolute;
+  inset: 4% 0 4%;
+  background:
+    linear-gradient(90deg, transparent 12%, rgb(255 255 255 / 0.16) 17%, rgb(255 255 255 / 0.04) 24%, transparent 27%,
+      transparent 82%, rgb(255 255 255 / 0.08) 85%, transparent 88%);
+  pointer-events: none;
+}
+
+/* Base plate: brushed metal with the emitter, a strip of the room accent glowing up into the liquid. */
+.hud-tank-base {
+  position: absolute;
+  bottom: 0;
+  left: 3%;
+  right: 3%;
+  height: 20%;
+  clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%, 0 6px);
+  background:
+    linear-gradient(90deg, transparent 8%, rgb(var(--hud-pale-rgb) / 0.95) 22%, rgb(var(--hud-pale-rgb) / 0.95) 78%, transparent 92%) top / 100% 2px no-repeat,
+    radial-gradient(ellipse 46% 40% at 50% 0, rgb(var(--hud-rgb) / 0.55), transparent),
+    linear-gradient(180deg, #3b4a5b, #1f2a37 35%, #121a24);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.3);
+}
+/* Text on the base plate: centred on it, on its own opaque chip (the caller's). */
+.hud-tank-plate {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 20%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Animations run only while the tank is near the viewport. */
+.hud-tank:not([data-run]) :is(.hud-tank-bubble, .hud-tank-float) {
+  animation-play-state: paused;
+}
+
+/* Small tank: a picture in a line of text, the same footprint as a medium hex frame (52 × 58 px). */
+.hud-tank--sm {
+  width: 52px;
+  height: 58px;
+  flex-shrink: 0;
+}
+.hud-tank--sm .hud-tank-glass {
+  bottom: 13%;
+  left: 7%;
+  right: 7%;
+  border-radius: 8px 8px 3px 3px / 6px 6px 3px 3px;
+}
+.hud-tank--sm .hud-tank-base {
+  height: 14%;
+}
+.hud-tank--sm .hud-tank-cap {
+  left: 3%;
+  right: 3%;
+  border-radius: 3px 3px 1px 1px;
+}
+.hud-tank--sm .hud-tank-base {
+  clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 3px, 100% 100%, 0 100%, 0 3px);
+}
+.hud-tank--sm .hud-tank-float {
+  inset: 2% 0;
+}
+@keyframes hud-float-sm {
+  from {
+    transform: translateY(1.5px) rotate(calc(var(--float-tilt) * -1));
+  }
+  to {
+    transform: translateY(-1.5px) rotate(var(--float-tilt));
+  }
+}
+.hud-tank--sm .hud-tank-float {
+  animation-name: hud-float-sm;
+}
+
+/* Reduced motion: no float, the bubbles stand still at fixed heights. Last, so it wins over the small tank's float. */
+@media (prefers-reduced-motion: reduce) {
+  .hud-tank-float,
+  .hud-tank-bubble {
+    animation: none;
+  }
+  .hud-tank-bubble {
+    opacity: 0.7;
+    transform: translateY(var(--b-still));
+  }
+}
