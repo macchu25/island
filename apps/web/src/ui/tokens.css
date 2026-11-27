@@ -795,8 +795,9 @@
   height: 96px;
   place-items: center;
 }
+/* The picture fills the square; inside a Silhouette only the picture itself, never the lock badge's icon. */
 .hud-device-pic > *,
-.hud-device-pic svg {
+.hud-device-pic > .hud-sealed > svg {
   width: 100%;
   height: 100%;
 }
