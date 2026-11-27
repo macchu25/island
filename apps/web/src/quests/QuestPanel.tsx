@@ -8,6 +8,11 @@ import { StatusLight } from '../ui';
 export const QUESTS_SHOWN = 3;
 /** How long the "quest done" line stays after a quest completes. */
 export const QUEST_DONE_MS = 4000;
+/** Below this width the panel starts closed (open it would cover a third of a phone's screen); the toggle opens it. */
+export const QUESTS_CLOSED_BELOW = '(max-width: 639.98px)';
+
+/** Open on first render from 640 px; closed on a phone. Once the player toggles it, it stays as they left it. */
+const startsOpen = () => typeof window === 'undefined' || typeof window.matchMedia !== 'function' || !window.matchMedia(QUESTS_CLOSED_BELOW).matches;
 
 /** `current` is the next thing to do: only it shows its hint, on a faint accent sub-plate, so the panel stays short. */
 function QuestRow({ q, current }: { q: QuestView; current: boolean }) {
@@ -30,7 +35,7 @@ function QuestRow({ q, current }: { q: QuestView; current: boolean }) {
 /** Small side panel that tells the player what to do next. */
 export function QuestPanel() {
   const quests = useQuests().data?.quests;
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(startsOpen);
   const [justDone, setJustDone] = useState<string | null>(null);
   const seenDone = useRef<Set<string> | null>(null);
 

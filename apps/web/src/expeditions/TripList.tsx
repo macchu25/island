@@ -54,10 +54,10 @@ export function TripList({ label = 'Chuyến khai thác' }: { label?: string }) 
             <li key={t.id} data-testid="trip" data-state={ready ? 'done' : 'running'}
               className={`hud-panel hud-run pointer-events-auto ${ready ? 'hud-incub--done' : ''}`}>
               <StatusLight tone={ready ? 'ok' : 'standby'} />
-              <div className="min-w-0 flex-1 text-sm">
-                <p className="break-words font-semibold">{places.find((p) => p.id === t.placeId)?.name ?? t.placeId} · {fmt(t.chemicalId)}</p>
+              <div className="min-w-0 flex-1 text-sm max-sm:flex max-sm:items-center max-sm:gap-2">
+                <p className="break-words font-semibold max-sm:min-w-0 max-sm:flex-1 max-sm:truncate">{places.find((p) => p.id === t.placeId)?.name ?? t.placeId} · {fmt(t.chemicalId)}</p>
                 {!ready && (
-                  <p className="mt-0.5 flex items-center gap-1.5 tabular-nums text-fg-soft"><TimeIcon size={18} /><span>{formatRemaining(left)}</span></p>
+                  <p className="mt-0.5 flex shrink-0 items-center gap-1.5 tabular-nums text-fg-soft max-sm:mt-0"><TimeIcon size={18} /><span>{formatRemaining(left)}</span></p>
                 )}
               </div>
               {ready && <Button variant="primary" className="shrink-0" disabled={collect.isPending} onClick={() => doCollect(t.id)}>Nhận</Button>}

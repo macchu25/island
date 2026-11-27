@@ -12,6 +12,16 @@
 
 /* ---------- Top bar ---------- */
 
+/* Below the phone's notch, when it has one. */
+.hud-top {
+  padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+}
+@media (min-width: 640px) {
+  .hud-top {
+    padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+  }
+}
+
 .hud-brand {
   color: var(--title);
   letter-spacing: 0.14em;
@@ -173,20 +183,30 @@
     padding: 0.5rem 0.5rem calc(var(--hud-dock-h) + 1rem + env(safe-area-inset-bottom, 0px));
   }
   .hud-slot-quests {
+    grid-area: 1 / 1;
+    justify-self: end;
     width: min(20rem, 100%);
   }
   .hud-slot-runs {
-    width: calc(min(20rem, 100%) + 8px);
-  }
-  .hud-slot-quests {
-    grid-area: 1 / 1;
-    justify-self: end;
-  }
-  .hud-slot-runs {
     grid-area: 2 / 1;
+    width: calc(min(20rem, 100%) + 8px);
   }
   .hud-slot-ext {
     grid-area: 3 / 1;
+  }
+}
+
+/* Until the quests have loaded, the quest slot keeps the size of the panel's first state, so the island's start view
+   (it reads the [data-hud] rectangles once, when the canvas first gets its size) already avoids it: open with 3 quests
+   from 640 px (18 rem, the panel measures 280 to 290 px), the 60 px header on a phone (the panel starts closed there).
+   While it waits the slot is empty, so it takes no pointer events. */
+.hud-slot-quests[data-pending] {
+  min-height: 18rem;
+  pointer-events: none;
+}
+@media (max-width: 639.98px) {
+  .hud-slot-quests[data-pending] {
+    min-height: 60px;
   }
 }
 
@@ -301,6 +321,21 @@
   align-items: center;
   gap: 12px;
   padding: 12px 12px 12px 14px;
+}
+
+/* Phone: one line per row (light, text cut with an ellipsis, time, a smaller button that keeps the 48 px height). The
+   cut is visual only: the whole text stays in the DOM for assistive tech. */
+@media (max-width: 639.98px) {
+  .hud-run {
+    gap: 8px;
+    padding: 4px 6px 4px 12px;
+    min-height: 56px;
+  }
+  .hud-run .hud-btn {
+    padding: 0.3rem 0.75rem;
+    font-size: 0.8125rem;
+    letter-spacing: 0.06em;
+  }
 }
 
 /* A square ghost plate for "Ẩn kết quả" (✕): 48 px, the label in soft grey. */

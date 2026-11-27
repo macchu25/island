@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
-  DESKTOP, MIN, OUT, PHONE, SHORT, SHOTS, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets, iso, jobsFull,
+  DESKTOP, MIN, OUT, PHONE, SHORT, SHOTS, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets, iso, jobsFull, jobsOne,
   keyboardFocus, mockBreeding, newPlayer, sessionsMix, shotTimeouts, type Size,
 } from './helpers/rooms';
 import { islandProbe, openIsland, type Probe } from './probe';
@@ -57,20 +57,52 @@ async function mockTrips(page: Page) {
 }
 
 /**
- * Workshop jobs for the rows (jobsFull: one running, one done); the collect gives 1 Thanh thép. Only /api/workshop is
+ * Workshop jobs for the rows (by default jobsFull: one running, one done); the collect gives 1 Thanh thép. Only /api/workshop is
  * changed: mockWorkshop also rewrites /api/me, which would drop the mocked breeding sessions (route.fetch skips them).
  */
-async function mockJobs(page: Page) {
+async function mockJobs(page: Page, jobs: () => unknown[] = jobsFull) {
   const state = { on: false };
   await page.route('**/api/workshop', async (route) => {
     if (!state.on || route.request().method() !== 'GET') return route.fallback();
     const res = await route.fetch();
     const body = (await res.json()) as { jobs: unknown[] };
-    body.jobs = jobsFull();
+    body.jobs = jobs();
     await route.fulfill({ response: res, json: body });
   });
   await page.route('**/api/workshop/jobs/*/collect', (route) => route.fulfill({ json: { product: { productId: 'steel', count: 1 } } }));
   return state;
+}
+
+/**
+ * How much of the screen the HUD plates cover (every kit panel and notice, sampled every 2 px), and the tallest
+ * full-width band of screen rows that no plate touches (where the island shows), both as shares of the screen.
+ */
+const coverage = (page: Page) => page.evaluate(() => {
+  const plates = Array.from(document.querySelectorAll('.hud-panel, .hud-note')).map((e) => e.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0);
+  const step = 2;
+  let covered = 0;
+  let total = 0;
+  let run = 0;
+  let band = 0;
+  for (let y = 1; y < innerHeight; y += step) {
+    let any = false;
+    for (let x = 1; x < innerWidth; x += step) {
+      total++;
+      if (plates.some((r) => x >= r.left && x < r.right && y >= r.top && y < r.bottom)) { covered++; any = true; }
+    }
+    run = any ? 0 : run + 1;
+    band = Math.max(band, run);
+  }
+  return { area: Math.round((covered / total) * 1000) / 10, band: Math.round(((band * step) / innerHeight) * 1000) / 10 };
+});
+
+/** The quests answer 3 s late: a cold load, where the start view is computed before the quest panel has drawn. */
+async function slowQuests(page: Page) {
+  await page.route('**/api/quests', async (route) => {
+    await new Promise((r) => setTimeout(r, 3_000));
+    await route.fallback();
+  });
 }
 
 /* ---------- Assertions (part of `pnpm e2e`) ---------- */
@@ -169,10 +201,25 @@ for (const size of [DESKTOP, PHONE]) {
 }
 
 for (const size of [DESKTOP, PHONE]) {
-  test(`start view at ${size.name}: no HUD plate covers a building; the island drags from a gap between HUD plates`, async ({ page }) => {
+  test(`start view at ${size.name}, quests loading late: the quest slot already has its size; no HUD plate covers a building; the island drags from a gap between HUD plates`, async ({ page }) => {
     test.setTimeout(120_000);
     await newPlayer(page, size, 'hudcam');
-    await openIsland(page, 6);
+    await slowQuests(page);
+    // While the quests load (the start view is computed then), the empty quest slot already holds the panel's first size.
+    await page.goto('/?e2e=1');
+    await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
+    const slot = page.locator('.hud-slot-quests');
+    await expect(slot).toHaveAttribute('data-pending', 'true');
+    expect((await box(slot)).height, 'quest slot height while the quests load').toBeGreaterThanOrEqual(size === PHONE ? 56 : 280);
+    await openIsland(page, 6, true);
+    await expect(slot).not.toHaveAttribute('data-pending');
+    // The panel's first state: open from 640 px, closed on a phone.
+    await expect(questsOf(page).getByRole('button', { name: /Nhiệm vụ/ })).toHaveAttribute('aria-expanded', size === PHONE ? 'false' : 'true');
+    if (size === PHONE) {
+      const c = await coverage(page);
+      console.log(`HUD coverage at rest, ${size.name}: plates ${c.area} % of the screen, island band ${c.band} % of the height`);
+      expect(c.band, 'the island keeps at least 45 % of the screen height').toBeGreaterThanOrEqual(45);
+    }
     const canvas = await box(page.getByTestId('island').locator('canvas'));
     for (const b of BUILDINGS) {
       const p = await islandProbe(page, (pr: Probe, n: string) => pr.screenOf(n, 1.5), `building-${b}`);
@@ -193,6 +240,30 @@ for (const size of [DESKTOP, PHONE]) {
     expect(Math.hypot(after.x - before.x, after.z - before.z), 'the drag moved the camera').toBeGreaterThan(0.5);
   });
 }
+
+test('390x844 with 3 running rows: one line each, the time whole, 48 px buttons; the HUD coverage is reported', async ({ page }) => {
+  const brd = await mockBreeding(page);
+  brd.sessions = sessionsMix;
+  const jobs = await mockJobs(page, jobsOne);
+  jobs.on = true;
+  await newPlayer(page, PHONE, 'hudcov');
+  const runs = page.locator('.hud-slot-runs');
+  const rows = runs.locator('[data-testid="session"], [data-testid="job"]');
+  await expect(rows).toHaveCount(3);
+  for (const row of await rows.all()) {
+    expect((await box(row)).height, 'one-line row').toBeLessThanOrEqual(60);
+    for (const b of await row.getByRole('button').all()) expect((await box(b)).height).toBeGreaterThanOrEqual(47.5);
+  }
+  // The job's time stays whole after the cut, and the row still reads the whole sentence.
+  const job = runs.getByTestId('job');
+  await expect(job).toContainText(/^Đang làm .+, còn 25 phút$/);
+  const left = job.getByText(/^còn /);
+  const lb = await box(left);
+  expect(lb.x + lb.width, 'the time is inside its row').toBeLessThanOrEqual((await box(job)).x + (await box(job)).width);
+  const c = await coverage(page);
+  console.log(`HUD coverage with 3 rows, 390x844: plates ${c.area} % of the screen, island band ${c.band} % of the height`);
+  await expectNoSideScroll(page, '3 rows');
+});
 
 /* ---------- Screenshots (@shots, `pnpm e2e:shots`) ---------- */
 
@@ -239,8 +310,9 @@ async function shootHud(page: Page, size: Size) {
   await openIsland(page, 6);
   await shot(page, `hud-${size.name}-rest`);
   const toggle = questsOf(page).getByRole('button', { name: /Nhiệm vụ/ });
+  // The other state of the quest panel: closed from 640 px, open on a phone (where it starts closed).
   await toggle.click();
-  await shot(page, `hud-${size.name}-quests-closed`);
+  await shot(page, `hud-${size.name}-quests-${size === PHONE ? 'open' : 'closed'}`);
   await toggle.click();
 
   // Running: two sessions (one ready), two jobs (one done), two trips (one back).

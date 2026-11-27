@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('../src/api/client', async (orig) => ({ ...(await orig<typeof import('../src/api/client')>()), apiFetch: vi.fn(() => new Promise(() => {})) }));
 import { Hud } from '../src/hud/Hud';
+import { QUESTS_CLOSED_BELOW, QuestPanel } from '../src/quests/QuestPanel';
 import { TopBar } from '../src/hud/TopBar';
 import { startView, type NdcRect } from '../src/island/camera';
 import { LAYOUT } from '../src/island/layout';
@@ -51,6 +52,45 @@ it('a list hides while its own room is open', () => {
   expect(screen.queryByRole('region', { name: 'Máy đang chạy' })).toBeNull();
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
+/** A screen as wide as a phone (below 640 px) or a desktop, as matchMedia reports it. */
+const screenIs = (phone: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === QUESTS_CLOSED_BELOW && phone, addEventListener() {}, removeEventListener() {} }));
+
+it('on a phone the quest panel starts closed (header and count only); the toggle opens it and it stays open', () => {
+  screenIs(true);
+  render(<QueryClientProvider client={client()}><QuestPanel /></QueryClientProvider>);
+  const toggle = screen.getByRole('button', { name: /Nhiệm vụ/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByLabelText('Đã xong')).toHaveTextContent('0/1');
+  expect(screen.queryByTestId('quest-a')).toBeNull();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByTestId('quest-a')).toBeInTheDocument();
+});
+
+it('from 640 px the quest panel starts open, as before', () => {
+  screenIs(false);
+  render(<QueryClientProvider client={client()}><QuestPanel /></QueryClientProvider>);
+  expect(screen.getByRole('button', { name: /Nhiệm vụ/ })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByTestId('quest-a')).toBeInTheDocument();
+});
+
+it('while the quests load, the quest slot is marked pending and hud.css gives it the first state\'s height', () => {
+  const qc = client();
+  qc.removeQueries({ queryKey: ['quests'] });
+  const { container, unmount } = render(<QueryClientProvider client={qc}><Hud room="none" onCollected={() => {}} /></QueryClientProvider>);
+  const slot = container.querySelector('.hud-slot-quests')!;
+  expect(slot).toHaveAttribute('data-pending', 'true');
+  expect(slot).toBeEmptyDOMElement();
+  unmount();
+  render(<QueryClientProvider client={client()}><Hud room="none" onCollected={() => {}} /></QueryClientProvider>);
+  expect(document.querySelector('.hud-slot-quests')).not.toHaveAttribute('data-pending');
+  const css = readFileSync(join(__dirname, '../src/hud/hud.css'), 'utf8');
+  expect(css).toMatch(/\.hud-slot-quests\[data-pending\] \{\s*min-height: 18rem;/);
+  expect(css).toMatch(/@media \(max-width: 639\.98px\) \{\s*\.hud-slot-quests\[data-pending\] \{\s*min-height: 60px;/);
+});
+
 /* ---------- Contrast of the HUD text over the island ---------- */
 
 /** WCAG relative luminance of [r, g, b] (0..255). */
@@ -89,8 +129,8 @@ it.each(Object.entries(TEXT))('%s holds 4.5:1 on the HUD plate over white and ov
 /* ---------- The phone layout leaves the start view a place for the island ---------- */
 
 type Px = [number, number, number, number];
-/** Start view for HUD rectangles given in px (left, top, right, bottom) on a w x h screen: is it a real fit, and which
- *  buildings (at sign height) end up under a plate. */
+/** Start view for HUD rectangles given in px (left, top, right, bottom) on a w x h screen: which buildings (at sign
+ *  height) end up under a plate. (When no distance fits, startView ignores the HUD and buildings land under plates.) */
 function frame(w: number, h: number, rects: Px[]) {
   const ndc = rects.map(([l, t, r, b]): NdcRect => ({ x0: (l / w) * 2 - 1, x1: (r / w) * 2 - 1, y0: 1 - (b / h) * 2, y1: 1 - (t / h) * 2 }));
   const view = startView(w / h, 45, ndc);
@@ -102,13 +142,14 @@ function frame(w: number, h: number, rects: Px[]) {
     const n = new Vector3(p.x, 1.5, p.z).project(cam);
     return ndc.some((q) => n.x > q.x0 && n.x < q.x1 && n.y > q.y0 && n.y < q.y1);
   }).map(([id]) => id);
-  return { fallback: JSON.stringify(view) === JSON.stringify(startView(w / h, 45)), covered };
+  return covered;
 }
 
 it('390x844: the quest panel on top and the extractor above the dock leave the island a band; both on top do not', () => {
-  // The bar, the quest panel (open, 3 quests), the extractor tile, the dock: their sizes at 390 px in the e2e shots.
+  // The bar, the quest panel (closed: its header; open: 3 quests), the extractor tile, the dock, as the e2e shots measure them.
   const bar: Px = [8, 8, 382, 66];
   const dock: Px = [8, 696, 382, 836];
-  expect(frame(390, 844, [bar, [62, 76, 382, 360], [8, 616, 382, 688], dock])).toEqual({ fallback: false, covered: [] });
-  expect(frame(390, 844, [bar, [62, 76, 382, 148], [62, 156, 382, 440], dock]).fallback).toBe(true);
+  expect(frame(390, 844, [bar, [62, 76, 382, 136], [8, 616, 382, 688], dock])).toEqual([]);
+  expect(frame(390, 844, [bar, [62, 76, 382, 360], [8, 616, 382, 688], dock])).toEqual([]);
+  expect(frame(390, 844, [bar, [62, 76, 382, 148], [62, 156, 382, 440], dock]).length).toBeGreaterThan(0);
 });

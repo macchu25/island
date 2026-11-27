@@ -26,7 +26,7 @@ export function TopBar() {
   const logout = useLogout();
   const open = useUi((s) => s.open);
   return (
-    <header data-hud className="relative shrink-0 px-2 pt-2 sm:px-3 sm:pt-3">
+    <header data-hud className="hud-top relative shrink-0 px-2 sm:px-3">
       <div className="hud-panel pointer-events-auto flex flex-wrap items-center gap-x-4 px-4 py-1.5 font-body text-fg">
         <h1 className="hud-brand font-display text-lg font-semibold leading-[3rem]">CHEMIMON</h1>
         <span className="min-w-0 flex-1 basis-16 truncate text-sm leading-[3rem] text-fg-soft">{me?.player.displayName}</span>

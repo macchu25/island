@@ -22,8 +22,14 @@ export function JobList({ label = 'Việc đang làm' }: { label?: string }) {
               className={`hud-panel hud-run pointer-events-auto ${ready ? 'hud-incub--done' : ''}`}>
               <StatusLight tone={ready ? 'ok' : 'standby'} />
               {!ready && <TimeIcon size={18} />}
-              <p className={`min-w-0 flex-1 break-words text-sm ${ready ? 'font-semibold text-ok' : ''}`}>
-                {ready ? `${name(j.productId)} đã xong` : `Đang làm ${name(j.productId)}, còn ${span(left)}`}
+              {/* On a phone the line is cut before "còn N", so the time stays whole; the text is the same sentence. */}
+              <p className={`min-w-0 flex-1 break-words text-sm max-sm:flex ${ready ? 'font-semibold text-ok' : ''}`}>
+                {ready ? <span className="max-sm:truncate">{`${name(j.productId)} đã xong`}</span> : (
+                  <>
+                    <span className="max-sm:min-w-0 max-sm:truncate">{`Đang làm ${name(j.productId)}, `}</span>
+                    <span className="max-sm:ml-1 max-sm:shrink-0 max-sm:whitespace-nowrap">{`còn ${span(left)}`}</span>
+                  </>
+                )}
               </p>
               {ready && <Button variant="primary" className="shrink-0" disabled={collecting} onClick={() => collect(j.id)}>Nhận</Button>}
             </li>
