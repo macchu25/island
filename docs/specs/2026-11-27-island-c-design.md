@@ -170,3 +170,29 @@ File and function layout of the Blender package; exact instance counts per place
 - The layout contract wins over the painting where they disagree.
 - Old island stays for players until the whole new island is accepted.
 - Floor height stays 0.025 (the sample used 0.03 and must be corrected).
+
+## 11. Rehearsal results (plan 1, step 2)
+
+Measured 2026-11-27 with `?island=c&rehearsal=1`: the finished corner repeated over all 13 plots (4 turned copies of base and scatter, the breeding file on every building plot, the metal file on every habitat plot), 46 species on the island, start view, shadow pass excluded. Triangle and draw-call numbers do not depend on the device.
+
+| Tier | Island triangles | Total triangles | Draw calls: total / island | Pixel ratio cap |
+|---|---|---|---|---|
+| High | 357,998 | 483,886 | 619 / 192 | 1.75 |
+| Low | 268,566 | 394,454 | 619 / 192 | 1.5 |
+
+Monsters alone: 125,888 triangles and 427 draw calls for 46 species (each monster has up to 8 materials, plus its label, badge and blob shadow).
+
+Frame rate:
+
+| Device | Tier | fps (mean) | Stalls over 1 s | Notes |
+|---|---|---|---|---|
+| Development machine, software GL | high | 8.6 | not recorded | not meaningful: no GPU |
+| Owner's phone (model to be named) | | | | to be measured by the owner |
+
+Findings so far:
+- The low tier in this rehearsal is 268,566 island triangles, above the 250,000 starting budget in 6.2: unique geometry is 225,000-class already, so the low tier needs either fewer scatter instances than 40 % or lighter place modules.
+- Island draw calls are 192 in the rehearsal because base and scatter are each drawn 4 times; a real island draws them once (about 110 expected). 
+- Draw calls are dominated by the monsters (427 of 619), not by the island. If the phone misses 30 fps, the first thing to reduce is the number of materials per monster, not island detail.
+- The breeding file draws about 10,234 triangles and 7 calls at run time (its glass is drawn in two passes), against 9,718 and 6 in the manifest.
+
+The budgets in 6.2 stay provisional until the phone row above is filled in.
