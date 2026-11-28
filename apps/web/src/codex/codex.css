@@ -1,0 +1,217 @@
+/* Codex, Bảng tuần hoàn and the monster detail (style 4): the data archive, in the ice-silver accent (RoomShell
+   ROOM_ACCENTS.codex). Kit pieces do most of the work (hud-panel, HexFrame, Silhouette, OptionChip, Button, hud-stage);
+   this file lays them out. Contrast notes give the ratio on the opaque fill the text sits on. */
+
+/* ---------- Codex: an index card per chemical ---------- */
+
+.cdx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 12px;
+}
+.cdx-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 16px 14px 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cdx-card > .hud-hex {
+  margin-bottom: 8px;
+}
+.cdx-name {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--fg);
+}
+.cdx-formula {
+  font-size: 0.95rem;
+  color: var(--fg);
+}
+/* Held: mint, like every "have" count. */
+.cdx-count {
+  font-size: 0.9rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ok);
+}
+/* Mined, never bred: a dashed ring before the words (not finished yet; a shape, not only a colour). */
+.cdx-note {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fg-soft);
+}
+.cdx-note::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  border: 1.5px dashed currentColor;
+  border-radius: 9999px;
+}
+.cdx-by {
+  font-size: 0.8rem;
+  color: var(--fg-soft);
+}
+/* "Xem" at the foot of the card, full width. */
+.cdx-open {
+  align-self: stretch;
+  margin-top: auto;
+  padding-top: 10px;
+}
+/* Unknown: "???" in steel, and a compound's element symbols on small plates. */
+.cdx-unknown {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: var(--fg-soft);
+}
+.cdx-syms {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.cdx-sym {
+  padding: 1px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fg-soft);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.35);
+}
+
+/* ---------- Bảng tuần hoàn: a holo wall display ----------
+   Cells are coloured by block on an opaque fill (the block tint over the well), so their text does not depend on the
+   scene: a lit cell's label (--fg) and a dim cell's label (--fg-soft) hold 4.5:1 or more on every block colour
+   (tokens.test.ts). The table keeps its cell size and scrolls sideways inside its own frame on a narrow screen. */
+
+.cdx-table-frame {
+  padding: 12px;
+}
+.cdx-table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  /* Room for the focus outline inside the scroller. */
+  padding: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--hud-rgb) / 0.45) transparent;
+}
+.cdx-table {
+  display: grid;
+  grid-template-columns: repeat(18, minmax(3rem, 1fr));
+  /* Seven periods, a gap, then the lanthanides and actinides. */
+  grid-template-rows: repeat(7, minmax(3rem, auto)) 0.75rem repeat(2, minmax(3rem, auto));
+  gap: 4px;
+}
+.cdx-cell[data-block='s'] {
+  --cell-rgb: 255 128 96;
+}
+.cdx-cell[data-block='p'] {
+  --cell-rgb: 79 195 247;
+}
+.cdx-cell[data-block='d'] {
+  --cell-rgb: 245 200 66;
+}
+.cdx-cell[data-block='f'] {
+  --cell-rgb: 185 140 255;
+}
+.cdx-cell {
+  display: flex;
+  min-height: 3rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 2px;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--fg-soft);
+  background: linear-gradient(rgb(var(--cell-rgb) / 0.1), rgb(var(--cell-rgb) / 0.1)), var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--cell-rgb) / 0.3);
+}
+/* Owned: lit, a brighter edge and glow, the monster's colour dot and the count. */
+.cdx-cell--live {
+  color: var(--fg);
+  background: linear-gradient(rgb(var(--cell-rgb) / 0.3), rgb(var(--cell-rgb) / 0.3)), var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--cell-rgb) / 0.9), 0 0 10px -3px rgb(var(--cell-rgb) / 0.9);
+  outline: none;
+  transition: background-color 120ms;
+}
+@media (hover: hover) {
+  .cdx-cell--live:hover {
+    background: linear-gradient(rgb(var(--cell-rgb) / 0.42), rgb(var(--cell-rgb) / 0.42)), var(--well);
+  }
+}
+.cdx-cell--live:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.cdx-dot {
+  width: 10px;
+  height: 10px;
+  margin-bottom: 2px;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 1px rgb(var(--well-rgb) / 0.8);
+}
+.cdx-cell-count {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Monster detail: a floating card (no backdrop of its own) ---------- */
+
+.cdx-detail {
+  --cut: 18px;
+  /* Opaque glass: the card floats over a busy room with no dimmer, so nothing behind may show through its text. */
+  --fill: linear-gradient(180deg, rgb(26 46 62), rgb(14 24 36));
+  display: flex;
+  width: min(30rem, 100%);
+  flex-direction: column;
+  gap: 6px;
+  margin: auto;
+  padding: 20px 20px 22px;
+  overflow-wrap: anywhere;
+}
+.cdx-detail-close {
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+}
+/* The 3D model's stage (kit hud-stage); the canvas fills it. */
+.cdx-stage {
+  height: 16rem;
+}
+.cdx-detail-name {
+  margin-top: 8px;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--title);
+  text-shadow: 0 0 12px rgb(var(--hud-rgb) / 0.45);
+}
+.cdx-detail-formula {
+  font-size: 1rem;
+  font-weight: 600;
+}
+.cdx-detail-blurb {
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.cdx-detail-meta {
+  font-size: 0.875rem;
+  color: var(--fg-soft);
+}

@@ -52,7 +52,7 @@ export function ExpeditionPanel() {
     <div data-testid="expedition-backdrop" className="absolute inset-0 z-20 bg-black/50"
       onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
     <div role="dialog" aria-modal="true" aria-label="Bến khai thác"
-      className="absolute inset-x-2 bottom-4 top-12 flex flex-col gap-3 overflow-auto rounded-xl bg-slate-900 p-4 text-white shadow-2xl md:inset-x-[12%]">
+      className="expedition-sheet absolute flex flex-col gap-3 overflow-auto rounded-xl bg-slate-900 p-4 text-white shadow-2xl">
       <div className="flex items-center">
         <h2 className="flex-1 text-lg font-bold">Bến khai thác</h2>
         <button type="button" aria-label="Đóng" onClick={close}>✕</button>

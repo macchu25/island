@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../src/api/client', async (orig) => ({ ...(await orig<typeof import('../src/api/client')>()), apiFetch: vi.fn() }));
@@ -97,4 +98,36 @@ it('lists owned products with the floor price and sells one by productId', async
   const calls = mocked.mock.calls.filter((c) => c[0] === '/api/market/sell');
   expect(calls).toHaveLength(1);
   expect(JSON.parse((calls[0]![2] as { body: string }).body)).toEqual({ productId: 'can', count: 2 });
+});
+
+it('is the Chợ room: full screen, the scene does not close it, "Đóng" does; the scene pictures are the market ones', async () => {
+  setup();
+  const dialog = screen.getByRole('dialog', { name: 'Chợ' });
+  expect(dialog.getAttribute('style')).toContain('/assets/rooms/market/backdrop.webp');
+  await userEvent.click(screen.getByTestId('market-backdrop'));
+  expect(useUi.getState().panel).toBe('market');
+  await userEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+  expect(useUi.getState().panel).toBe('none');
+});
+
+it('each good sits in a pod with its price tag, count, stepper and Bán; one click on Bán sells', async () => {
+  mocked.mockResolvedValue({ coins: 12, inventory: [{ chemicalId: 'h2', count: 98 }] });
+  setup([{ chemicalId: 'h2', count: 99 }, { chemicalId: 'o2', count: 2 }]);
+  const crate = screen.getByTestId('sell-h2').closest('[data-testid="crate"]') as HTMLElement;
+  expect(crate).not.toBeNull();
+  expect(crate).toHaveTextContent('Mon-h2');
+  expect(crate).toHaveTextContent('×99');
+  expect(crate).toHaveTextContent('2 Xu / con');
+  expect(within(crate).getByLabelText('Số lượng h2')).toHaveTextContent('1');
+  for (const img of crate.querySelectorAll('img')) expect(img.getAttribute('alt')).toBe('');
+  fireEvent.click(screen.getByTestId('sell-h2'));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Đã bán 1 H₂: +2 Xu'));
+  expect(mocked.mock.calls.filter((c) => c[0] === '/api/market/sell')).toHaveLength(1);
+});
+
+it('a stack of 120 still stops the stepper at 99', () => {
+  setup([{ chemicalId: 'h2', count: 120 }]);
+  for (let i = 0; i < 120; i++) fireEvent.click(screen.getByLabelText('Tăng h2'));
+  expect(screen.getByLabelText('Số lượng h2')).toHaveTextContent('99');
+  expect(screen.getByLabelText('Tăng h2')).toBeDisabled();
 });

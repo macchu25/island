@@ -9,6 +9,7 @@ export interface Probe {
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
   worldOf(name: string): { x: number; y: number; z: number } | null;
   camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
+  frames(): number;
   limits: { island: { cx: number; cz: number; rx: number; rz: number }; targetFraction: number; maxDistance: number; monsterScale: number };
 }
 

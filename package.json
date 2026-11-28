@@ -15,6 +15,7 @@
     "db:migrate": "bash scripts/with-db.sh pnpm --filter @chemimon/api db:migrate",
     "db:seed": "bash scripts/with-db.sh pnpm --filter @chemimon/api db:seed",
     "e2e": "pnpm db:up && playwright test -c e2e/playwright.config.ts",
+    "e2e:shots": "pnpm db:up && E2E_SHOTS=1 playwright test -c e2e/playwright.config.ts",
     "island-c:pack": "node art/blender/island_c/pack.mjs apps/web/public/assets/island-c"
   },
   "devDependencies": {

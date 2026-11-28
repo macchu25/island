@@ -7,7 +7,7 @@ import { LabScreen } from './lab/LabScreen';
 function AuthScreen() {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   return (
-    <main className="mx-auto max-w-sm p-6">
+    <main className="screen-safe mx-auto max-w-sm">
       <h1 className="mb-4 text-2xl font-bold">CHEMIMON</h1>
       <div role="tablist" className="mb-4 flex gap-2">
         <button role="tab" aria-selected={tab === 'login'} onClick={() => setTab('login')}>Đăng nhập</button>
@@ -25,7 +25,7 @@ export function App() {
   // Only without data: a failed background refetch keeps the lab (and its result overlay) on screen.
   if (me.isError && me.data === undefined) {
     return (
-      <main className="mx-auto max-w-sm p-6">
+      <main className="screen-safe mx-auto max-w-sm">
         <h1 className="mb-4 text-2xl font-bold">CHEMIMON</h1>
         <p role="alert" className="mb-2">Không kết nối được máy chủ.</p>
         <button type="button" disabled={me.isFetching} onClick={() => void me.refetch()} className="rounded bg-black px-3 py-1 text-white">

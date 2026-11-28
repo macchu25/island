@@ -22,3 +22,13 @@ function position(z: number): { row: number; col: number } {
 export const periodicLayout: Record<number, Cell> = Object.fromEntries(
   symbols.map((symbol, i) => [i + 1, { ...position(i + 1), symbol }]),
 );
+
+/** The block a cell lies in, from its place in the table: s (groups 1 and 2), p (groups 13 to 18, He with them),
+ *  d (groups 3 to 12) or f (the two rows under the table). The table colours its cells by block. */
+export type Block = 's' | 'p' | 'd' | 'f';
+export function periodicBlock({ row, col }: Pick<Cell, 'row' | 'col'>): Block {
+  if (row >= 9) return 'f';
+  if (col <= 2) return 's';
+  if (col >= 13) return 'p';
+  return 'd';
+}

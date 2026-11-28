@@ -1,53 +1,43 @@
-import { useEffect, useRef, useState } from 'react';
-import { useCollectJob, useWorkshop } from '../api/queries';
+import { ErrorNote, ResultNote } from '../hud/RunNotes';
 import { span } from '../market/span';
-import { workshopError } from './errors';
+import { Button, StatusLight, TimeIcon } from '../ui';
+import { useJobs } from './useJobs';
 
-/** Running workshop jobs: "Đang làm X, còn N phút", then "Nhận". After a collect, a result line shows what came back. */
+/**
+ * Running workshop jobs on the island (outside the workshop room): "Đang làm X, còn N phút", then "Nhận". After a
+ * collect, a result line shows what came back. The workshop room draws the same jobs as fabricator bays.
+ */
 export function JobList({ label = 'Việc đang làm' }: { label?: string }) {
-  const data = useWorkshop().data;
-  const collect = useCollectJob();
-  const busy = useRef(false);
-  const [now, setNow] = useState(() => Date.now());
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<string | null>(null);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const running = (data?.jobs ?? []).filter((j) => j.status === 'running');
+  const { running, now, name, error, result, collecting, collect, hideResult } = useJobs();
   if (running.length === 0 && !result && !error) return null;
-  const name = (id: string) => data?.products.find((p) => p.id === id)?.name ?? id;
-  const doCollect = (id: string) => {
-    if (busy.current) return;
-    busy.current = true;
-    setError(null);
-    collect.mutate(id, {
-      onSuccess: (body) => setResult(`Nhận về: ${body.product.count} ${name(body.product.productId)}`),
-      onError: (e) => { setResult(null); setError(workshopError(e)); },
-      onSettled: () => { busy.current = false; },
-    });
-  };
+  // One kit row per job: a status light, "Đang làm X, còn N" after a clock (or "X đã xong" in mint), then "Nhận".
   return (
-    <section aria-label={label} className="rounded bg-black/60 p-3 text-white">
-      <ul>
+    <section aria-label={label} className="flex flex-col gap-2 font-body text-fg">
+      <ul className="flex flex-col gap-2">
         {running.map((j) => {
           const left = new Date(j.readyAt).getTime() - now;
+          const ready = left <= 0;
           return (
-            <li key={j.id} data-testid="job" className="mb-1 flex items-center gap-2 text-sm">
-              <span className="flex-1">{left > 0 ? `Đang làm ${name(j.productId)}, còn ${span(left)}` : `${name(j.productId)} đã xong`}</span>
-              {left <= 0 && <button type="button" disabled={collect.isPending} onClick={() => doCollect(j.id)}>Nhận</button>}
+            <li key={j.id} data-testid="job" data-state={ready ? 'done' : 'running'}
+              className={`hud-panel hud-run pointer-events-auto ${ready ? 'hud-incub--done' : ''}`}>
+              <StatusLight tone={ready ? 'ok' : 'standby'} />
+              {!ready && <TimeIcon size={18} />}
+              {/* On a phone the line is cut before "còn N", so the time stays whole; the text is the same sentence. */}
+              <p className={`min-w-0 flex-1 break-words text-sm max-sm:flex ${ready ? 'font-semibold text-ok' : ''}`}>
+                {ready ? <span className="max-sm:truncate">{`${name(j.productId)} đã xong`}</span> : (
+                  <>
+                    <span className="max-sm:min-w-0 max-sm:truncate">{`Đang làm ${name(j.productId)}, `}</span>
+                    <span className="max-sm:ml-1 max-sm:shrink-0 max-sm:whitespace-nowrap">{`còn ${span(left)}`}</span>
+                  </>
+                )}
+              </p>
+              {ready && <Button variant="primary" className="shrink-0" disabled={collecting} onClick={() => collect(j.id)}>Nhận</Button>}
             </li>
           );
         })}
       </ul>
-      {result && (
-        <div data-testid="job-result" className="mt-1 flex items-start gap-2 text-sm text-emerald-300">
-          <p className="flex-1">{result}</p>
-          <button type="button" aria-label="Ẩn kết quả" onClick={() => setResult(null)}>✕</button>
-        </div>
-      )}
-      {error && <p role="status" className="text-sm text-amber-300">{error}</p>}
+      {result && <ResultNote testId="job-result" onHide={hideResult}><p>{result}</p></ResultNote>}
+      {error && <ErrorNote message={error} />}
     </section>
   );
 }

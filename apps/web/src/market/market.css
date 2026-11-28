@@ -1,0 +1,245 @@
+/* Chợ room, style 4: display bays (Đơn hàng) and glass storage pods (Thu mua). Colours and the shared parts (panel,
+   button, plate, price tag, hex frame, stepper, notices) come from ui/tokens.css; this file holds only what is the
+   market's own. Text always sits on dark glass, never straight on the scene.
+   Paint rule (R4): the keeper image is the only element here with a filter, and nothing here is transformed. */
+
+/* ---------- Đơn hàng: display bays ---------- */
+
+.market-bay {
+  --cut: 18px;
+  container-type: inline-size;
+  padding-bottom: 14px;
+}
+
+/* Ceiling light strip of the bay. */
+.market-bay-light {
+  position: absolute;
+  top: 1px;
+  left: 26px;
+  right: 26px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--hud) 20%, var(--hud) 80%, transparent);
+  box-shadow: 0 0 14px 1px rgb(var(--hud-rgb) / 0.55);
+  opacity: 0.85;
+}
+.market-bay[data-state='cooling'] .market-bay-light {
+  background: linear-gradient(90deg, transparent, rgb(var(--steel-rgb) / 0.5) 20%, rgb(var(--steel-rgb) / 0.5) 80%, transparent);
+  box-shadow: none;
+}
+
+/* Keeper column and the card side by side; from 460 px of bay width the keeper gets a bigger column. */
+.market-bay-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: end;
+  column-gap: 10px;
+  padding: 12px 12px 0;
+}
+@container (min-width: 460px) {
+  .market-bay-body {
+    grid-template-columns: 150px minmax(0, 1fr);
+    column-gap: 14px;
+  }
+}
+/* No keeper (cooling, or a stall the art does not know): the card takes the whole row at every bay width. Two classes,
+   so it wins over the rule above. */
+.market-bay-body.market-bay-body--solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* The keeper on a lit pedestal. Box: the square picture frame on top, the pedestal disc across its foot.
+   Layers, back to front: beam, disc, keeper, the pedestal's front lip (it hides where a render is cut off). */
+.market-keeper {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1.12;
+  pointer-events: none;
+}
+.market-keeper-beam {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  top: 8%;
+  bottom: 12%;
+  clip-path: polygon(22% 0, 78% 0, 100% 100%, 0 100%);
+  background: linear-gradient(0deg, rgb(var(--hud-rgb) / 0.3), rgb(var(--hud-rgb) / 0.08) 55%, transparent);
+}
+.market-keeper-disc {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 79.9%;
+  height: 10.7%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--hud-pale-rgb) / 0.75), rgb(var(--hud-rgb) / 0.32) 55%, #1b2533 100%);
+  box-shadow:
+    0 0 0 1.5px rgb(var(--hud-rgb) / 0.9),
+    0 0 18px 3px rgb(var(--hud-rgb) / 0.4);
+}
+.market-keeper-frame {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  aspect-ratio: 1;
+}
+.market-keeper-img {
+  position: absolute;
+  max-width: none;
+  object-fit: contain;
+  /* Cooled a little towards the scene, with a thin cyan rim on top and a soft halo. */
+  filter: saturate(0.9) brightness(0.96) drop-shadow(0 -1px 0 rgb(var(--hud-pale-rgb) / 0.55)) drop-shadow(0 0 10px rgb(var(--hud-rgb) / 0.3));
+}
+/* Front lip: solid below the disc's front edge, see-through inside the disc, with a lit rim along the edge. */
+.market-keeper-lip {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 85.25%;
+  bottom: 0;
+  border-radius: 0 0 12px 12px;
+  background:
+    radial-gradient(ellipse 50% 36.4% at 50% 0, transparent 96%, rgb(var(--hud-bright-rgb) / 0.95) 97.5%, transparent 99.5%),
+    radial-gradient(ellipse 50% 36.4% at 50% 0, transparent 99%, #22303f 100%);
+  box-shadow: inset 0 -2px 0 rgb(var(--hud-rgb) / 0.35);
+}
+.market-keeper-lip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, transparent 40%, rgb(8 12 19 / 0.55));
+}
+
+/* From 1200 px (4 bays in a row): the keeper stands above the card; cards fill the bay so their footers line up. */
+@media (min-width: 1200px) {
+  .market-bay-body {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .market-bay-body > .market-order,
+  .market-bay-body > .market-idle,
+  .market-bay-body > .market-shutter {
+    flex: 1;
+  }
+  .market-keeper {
+    width: 150px;
+    align-self: center;
+  }
+}
+@media (min-width: 1600px) {
+  .market-keeper {
+    width: 210px;
+  }
+}
+
+/* Order card: the HUD panel in the bay. Below 300 px of card width, "Giao" takes its own row. */
+.market-order {
+  --cut: 12px;
+  container-type: inline-size;
+}
+.market-give {
+  flex-basis: 100%;
+}
+@container (min-width: 300px) {
+  .market-give {
+    flex-basis: auto;
+    min-width: 104px;
+  }
+}
+
+/* Buyer status light: mint (ready) when the order can be filled now. */
+.market-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--fg-dim);
+}
+.market-dot--ready {
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+}
+
+/* Powered-down bay: a closed shutter of dark slats and the standby plate. */
+.market-shutter {
+  position: relative;
+  display: flex;
+  min-height: 196px;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 12px;
+  background:
+    repeating-linear-gradient(180deg, #111a26 0 13px, #0b121c 13px 15px, rgb(var(--steel-rgb) / 0.14) 15px 16px),
+    #0b121c;
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.22), inset 0 18px 24px -12px rgb(0 0 0 / 0.6);
+}
+.market-standby {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgb(var(--well-rgb) / 0.94);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.3);
+}
+
+/* No order yet: a quiet panel next to the keeper. */
+.market-idle {
+  display: flex;
+  min-height: 150px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 12px;
+  background:
+    linear-gradient(rgb(var(--hud-rgb) / 0.04) 1px, transparent 1px) 0 0 / 100% 12px,
+    rgb(12 19 29 / 0.75);
+  outline: 1px dashed rgb(var(--hud-rgb) / 0.3);
+  outline-offset: -1px;
+}
+
+/* ---------- Thu mua: glass storage pods ---------- */
+
+.market-shelves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+/* From 768 px: rows of fixed-width pods, centred, so a short stock does not stretch or hug the left. */
+@media (min-width: 768px) {
+  .market-shelves {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 18px;
+  }
+  .market-shelves > .market-pod {
+    width: 196px;
+  }
+}
+/* From 1200 px: 6 pods per row in the 1280 px content width. */
+@media (min-width: 1200px) {
+  .market-shelves {
+    gap: 16px;
+  }
+  .market-shelves > .market-pod {
+    width: 184px;
+  }
+}
+
+.market-pod {
+  --cut: 12px;
+  padding: 10px 10px 12px;
+}
+.market-pod-cell {
+  position: relative;
+  width: 100%;
+  max-width: 160px;
+  height: 150px;
+  margin: 0 auto;
+}

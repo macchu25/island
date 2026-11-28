@@ -1,0 +1,558 @@
+/* Phòng lai tạo room, style 4: the breeding machine (two pod tanks joined by a conduit to the output port), the monster
+   tray, the condition instruments and the incubators. Colours and the shared parts (panel, button, price tag, stepper,
+   specimen tank, instrument, option chip, incubator, notices) come from ui/tokens.css and ui/tank.css; the room's accent
+   is ultraviolet (ROOM_ACCENTS.breeding); lime stays the colour of Xu, mint means ready. Text always sits on dark glass,
+   never on the scene.
+   Paint rule (R4): no filter here; the only transforms are the kit tank's float and bubbles, which carry no filter. */
+
+/* ---------- Layout ----------
+   Phone and tablet: one column (machine, tray, conditions, incubators); "Bắt đầu" stays in the action bar at the foot.
+   From 1024 px: the machine and the tray on the left, the conditions and the incubators on the right. When the screen
+   is 540 px tall or more, the room fits the screen: the machine stays in view, the tray and the right column scroll on
+   their own (that rule is at the end of this file, so it wins over the parts' own sizes). */
+
+.brd-room,
+.brd-main,
+.brd-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+@media (min-width: 1024px) {
+  .brd-room {
+    display: grid;
+    max-width: 1320px;
+    margin: 0 auto;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 30rem);
+    align-items: start;
+    gap: 20px;
+  }
+}
+@media (min-width: 1440px) {
+  .brd-room {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 36rem);
+  }
+}
+/* ---------- The machine: pod A, the output port, pod B; a conduit behind them from tank to tank ----------
+   Its own size container. Narrow: each pod is a column (a 96 × 120 tank over its text), the port 40 px between.
+   From 600 px: each pod is a row with its 120 × 150 tank on the inner side, next to the 120 px port column. */
+
+.brd-machine {
+  --cut: 16px;
+  container: brd-machine / inline-size;
+  flex-shrink: 0;
+}
+.brd-machine-in {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 4px;
+  padding: 14px 12px 16px;
+}
+
+/* The conduit: a steel pipe at the tanks' middle height, from the glass of tank A to the glass of tank B (the tank glass
+   starts 10 % in from its box). Lit (accent core and glow) while pod A holds a monster. */
+.brd-conduit {
+  position: absolute;
+  top: 71px;
+  left: calc(12px + (100% - 72px) / 4 + 38px);
+  right: calc(12px + (100% - 72px) / 4 + 38px);
+  height: 8px;
+  background:
+    linear-gradient(rgb(var(--hud-rgb) / 0.3), rgb(var(--hud-rgb) / 0.3)) center / 100% 2px no-repeat,
+    linear-gradient(180deg, #4a5b6e, #26313f 55%, #141c27);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.3);
+}
+.brd-machine[data-flow] .brd-conduit {
+  background:
+    linear-gradient(rgb(var(--hud-pale-rgb)), rgb(var(--hud-pale-rgb))) center / 100% 2px no-repeat,
+    linear-gradient(180deg, #4a5b6e, #26313f 55%, #141c27);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.3), 0 0 12px rgb(var(--hud-rgb) / 0.75);
+}
+
+/* The output port: a hexagonal coupling where the conduit meets, with the "+" of the two pods. */
+.brd-port {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: 36px;
+  height: 40px;
+  margin-top: 40px;
+  justify-self: center;
+  place-items: center;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(160deg, rgb(var(--hud-rgb) / 0.85), rgb(var(--hud-rgb) / 0.3) 50%, rgb(var(--hud-rgb) / 0.75));
+}
+.brd-port > span {
+  display: grid;
+  width: calc(100% - 4px);
+  height: calc(100% - 4px);
+  place-items: center;
+  clip-path: inherit;
+  background: radial-gradient(circle, rgb(var(--hud-rgb) / 0.25), rgb(var(--well-rgb)) 70%);
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--title);
+}
+.brd-machine:not([data-flow]) .brd-port {
+  background: linear-gradient(160deg, rgb(var(--steel-rgb) / 0.6), rgb(var(--steel-rgb) / 0.2) 50%, rgb(var(--steel-rgb) / 0.5));
+}
+.brd-machine:not([data-flow]) .brd-port > span {
+  background: rgb(var(--well-rgb));
+  color: var(--fg-soft);
+}
+
+.brd-pod {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.brd-pod-tank {
+  display: block;
+  width: 96px;
+  height: 120px;
+  flex-shrink: 0;
+}
+/* The letter of an empty pod, glowing in the liquid. */
+.brd-pod-letter {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 600;
+  line-height: 1;
+  color: rgb(var(--hud-pale-rgb) / 0.8);
+  text-shadow: 0 0 14px rgb(var(--hud-rgb) / 0.9);
+}
+/* The letter of a filled pod, on its own chip on the tank's base plate. */
+.brd-pod-plate {
+  display: grid;
+  min-width: 22px;
+  height: 18px;
+  place-items: center;
+  padding: 0 6px;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--title);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.6);
+}
+.brd-pod-info {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.brd-pod-info > span:last-child {
+  align-self: center;
+}
+.brd-pod-head {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 6px;
+}
+.brd-pod-name {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  color: var(--fg);
+}
+.brd-pod-formula {
+  margin-top: 2px;
+  font-size: 0.9rem;
+  color: var(--fg-soft);
+}
+.brd-pod-drop {
+  flex-shrink: 0;
+}
+.brd-pod-hint {
+  padding: 4px 2px 0;
+  text-align: center;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  color: var(--fg-soft);
+}
+
+@container brd-machine (min-width: 600px) {
+  .brd-machine-in {
+    grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1fr);
+    align-items: center;
+    padding: 16px;
+  }
+  .brd-conduit {
+    top: calc(50% - 4px);
+    left: calc(16px + (100% - 160px) / 2 - 12px);
+    right: calc(16px + (100% - 160px) / 2 - 12px);
+  }
+  .brd-port {
+    width: 48px;
+    height: 54px;
+    margin-top: 0;
+  }
+  .brd-pod {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+  }
+  /* Pod A's tank sits on its right, next to the port; pod B's on its left. */
+  .brd-pod[data-side='a'] {
+    flex-direction: row-reverse;
+  }
+  .brd-pod-tank {
+    width: 120px;
+    height: 150px;
+  }
+  .brd-pod-info {
+    flex: 1;
+  }
+  .brd-pod-info > span:last-child {
+    align-self: flex-start;
+  }
+  .brd-pod-hint {
+    text-align: left;
+  }
+}
+
+/* ---------- The tray: compact cards of the owned monsters, scrolling inside the tray ---------- */
+
+.brd-tray {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 12px 12px 16px;
+}
+.brd-tray-head {
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+.brd-tray-empty {
+  padding-bottom: 6px;
+  font-size: 0.95rem;
+  color: var(--fg-soft);
+}
+.brd-tray-grid {
+  display: grid;
+  max-height: 340px;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  /* Rows take their cards' height even when the tray is shorter than its cards (it scrolls). */
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the focus outline inside the scroller. */
+  padding: 5px;
+  margin: -5px;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--hud-rgb) / 0.45) transparent;
+}
+.brd-card {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-width: 0;
+  min-height: 48px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 10px 10px;
+  color: var(--fg);
+  outline: none;
+}
+.brd-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  background: rgb(var(--hud-rgb) / 0.06);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.22);
+  transition: background-color 120ms;
+}
+@media (hover: hover) {
+  .brd-card:hover::before {
+    background: rgb(var(--hud-rgb) / 0.15);
+  }
+}
+.brd-card:active::before {
+  background: rgb(var(--hud-rgb) / 0.26);
+}
+/* Picked: a lit double edge, a brighter fill and the pod letter, so it reads without colour too. */
+.brd-card[aria-pressed='true']::before {
+  background: rgb(var(--hud-rgb) / 0.24);
+  box-shadow: inset 0 0 0 2px var(--hud), inset 0 0 18px rgb(var(--hud-rgb) / 0.35);
+}
+.brd-card:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.brd-card-count {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-soft);
+}
+/* On the lit fill of a picked card the grey would fall to 4.3:1 over a white pixel: count and formula turn full white
+   (8.5:1 there). */
+.brd-card[aria-pressed='true'] .brd-card-count,
+.brd-card[aria-pressed='true'] .brd-card-formula {
+  color: var(--fg);
+}
+.brd-card-pod {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--hud-ink);
+  background: var(--hud);
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+.brd-card-name {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.brd-card-formula {
+  font-size: 0.8rem;
+  color: var(--fg-soft);
+}
+
+/* ---------- Conditions: the five instruments on one console ---------- */
+
+.brd-conds {
+  --cut: 16px;
+  flex-shrink: 0;
+}
+.brd-instruments {
+  display: flex;
+  flex-direction: column;
+}
+.brd-instr + .brd-instr {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.brd-conds-hint {
+  margin-top: 14px;
+  font-size: 0.9rem;
+  color: var(--fg-soft);
+}
+
+/* Instrument pictures (InstrumentPicture): accent strokes over a wider faint stroke (the glow). */
+.brd-schem {
+  display: block;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.brd-schem-glow {
+  stroke: rgb(var(--hud-rgb) / 0.3);
+  stroke-width: 4;
+}
+.brd-schem-line {
+  stroke: rgb(var(--hud-bright-rgb));
+  stroke-width: 1.5;
+}
+.brd-schem-tick {
+  stroke: rgb(var(--hud-rgb) / 0.65);
+  stroke-width: 1.2;
+}
+.brd-schem-needle {
+  stroke: rgb(var(--hud-pale-rgb));
+  stroke-width: 2;
+}
+.brd-schem-hot {
+  fill: rgb(var(--hud-pale-rgb));
+  stroke: none;
+}
+.brd-schem-hot-line {
+  stroke: rgb(var(--hud-pale-rgb));
+  stroke-width: 1.6;
+}
+.brd-schem-fill {
+  fill: rgb(var(--hud-rgb) / 0.22);
+  stroke: none;
+}
+
+/* ---------- Incubators (running sessions) ---------- */
+
+.brd-sessions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.brd-incubators {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .brd-incubators {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.brd-incub-time {
+  display: inline-flex;
+  min-height: 48px;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.brd-incub-time--done {
+  color: var(--ok);
+}
+.brd-harvest {
+  min-width: 140px;
+}
+
+/* ---------- Notices and the action bar ---------- */
+
+.brd-note {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+}
+.brd-toast {
+  flex: 1 1 18rem;
+}
+.brd-fee {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--fg-soft);
+}
+.brd-start {
+  min-width: 168px;
+}
+
+/* ---------- The harvest result (DiscoveryOverlay), over the island or over the room ---------- */
+
+.brd-result {
+  background: rgb(var(--abyss-rgb) / 0.84);
+}
+.brd-result-card {
+  --cut: 18px;
+  max-width: 100%;
+  margin: auto;
+  padding: 22px 22px 20px;
+}
+.brd-result-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+}
+.brd-result-item {
+  display: flex;
+  width: 13rem;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+/* The reveal stage (kit .hud-stage); the 3D canvas fills it. */
+.brd-result-stage {
+  width: 100%;
+  height: 9rem;
+}
+.brd-result-name {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.brd-badge {
+  padding: 5px 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--title);
+  background: rgb(var(--hud-rgb) / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.6);
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+/* First discoverer is a reward: lime plate, dark label (12.1:1). */
+.brd-badge--first {
+  color: var(--xu-ink);
+  background: var(--xu);
+  box-shadow: none;
+}
+.brd-result-foot {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+/* ---------- From 1024 × 540: the room fits the screen (after the parts, so it wins over their own sizes) ---------- */
+
+@media (min-width: 1024px) and (min-height: 540px) {
+  .brd-room {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .brd-main {
+    min-height: 0;
+  }
+  /* The tray takes the height its cards need, up to what is left under the machine; then its cards scroll. */
+  .brd-tray {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  .brd-tray-grid {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
+  .brd-side {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--hud-rgb) / 0.45) transparent;
+  }
+}
+/* A short desktop screen (under 680 px): the pod tanks drop to the phone size, so the tray keeps more rows in view. */
+@media (min-width: 1024px) and (max-height: 679px) {
+  .brd-machine .brd-pod-tank {
+    width: 96px;
+    height: 120px;
+  }
+}
