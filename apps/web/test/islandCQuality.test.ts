@@ -1,25 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLIMB_ABOVE_STORED_S,
   CLIMB_FPS,
+  DROP_FORCE_MS,
   DROP_FPS,
   HARD_STALL_MS,
   HITCH_FRAMES,
+  JUDGE_AFTER_S,
   LEVELS,
   localLevelStore,
   parseQuality,
   pixelRatio,
   POINTER_QUIET_MS,
   QualityController,
+  RATCHET_S,
   SETTLE_S,
   STABLE_S,
   START_LEVEL,
   STORAGE_KEY,
   tierOf,
+  WATCHDOG_DROP,
+  WATCHDOG_MS,
   WINDOW_S,
   type Level,
   type LevelStore,
 } from '../src/island/c/quality';
-import { PointerGate } from '../src/island/c/pointer';
+import { POINTER_STALE_MS, PointerGate } from '../src/island/c/pointer';
 
 describe('quality ladder table', () => {
   it('holds the five bundles', () => {
@@ -99,7 +105,7 @@ function harness(search = '', store = memStore()) {
     run(Math.ceil(SETTLE_S / 0.016) + 1, 16);
   };
   c.assetsReady(c.level);
-  return { c, store, run, applied, settle, tick: (ms: number) => (t += ms) };
+  return { c, store, run, applied, settle, tick: (ms: number) => (t += ms), now: () => t };
 }
 
 describe('quality controller', () => {
@@ -158,7 +164,7 @@ describe('quality controller', () => {
     expect(h.c.level, 'never climbs back to the failed level').toBe(2);
   });
 
-  it('one frame over 1000 ms drops a level at once, with the same lock', () => {
+  it('one frame over 1000 ms drops a level at once; the first one does not lock the ceiling', () => {
     const h = harness();
     h.c.ready();
     h.run(130, 16); // -> 2
@@ -166,8 +172,48 @@ describe('quality controller', () => {
     h.run(10, 16);
     expect(h.run(1, HARD_STALL_MS + 1)).toBe(1);
     expect(h.c.level).toBe(1);
-    expect(h.c.snapshot().ceiling).toBe(1);
+    expect(h.c.snapshot().ceiling, 'one stall is not enough to lock').toBe(4);
     expect(h.c.changes.at(-1)!.reason).toBe('stall');
+  });
+
+  it('ratchet: a second frame over 1000 ms within 30 s locks the ceiling below the level it hit; after 30 s it does not', () => {
+    const h = harness();
+    h.c.ready();
+    h.run(130, 16); // -> 2
+    h.settle();
+    h.run(1, 1500); // stall 1 at level 2: -> 1, no lock
+    h.settle();
+    expect(h.run(130, 16), 'climbs back').toBe(1);
+    expect(h.c.level).toBe(2);
+    h.settle();
+    h.run(1, 1500); // stall 2 within 30 s, at level 2: -> 1, ceiling 1
+    expect(h.c.level).toBe(1);
+    expect(h.c.snapshot().ceiling).toBe(1);
+    // Far apart: no lock.
+    const f = harness();
+    f.c.ready();
+    f.run(130, 16); // -> 2
+    f.settle();
+    f.run(1, 1500); // -> 1
+    f.settle();
+    f.run(130, 16); // -> 2
+    f.settle();
+    f.run(Math.ceil((RATCHET_S * 1000) / 25), 25); // 40 fps: neither a climb nor a drop
+    f.run(1, 1500);
+    expect(f.c.level).toBe(1);
+    expect(f.c.snapshot().ceiling, 'more than 30 s after the first').toBe(4);
+  });
+
+  it('ratchet: a stall and a slow window within 30 s lock (a slow window always locks)', () => {
+    const h = harness();
+    h.c.ready();
+    h.run(130, 16); // -> 2
+    h.settle();
+    h.run(1, 1500); // -> 1, no lock
+    h.settle();
+    h.run(60, 40); // 25 fps: slow window at 1
+    expect(h.c.level).toBe(0);
+    expect(h.c.snapshot().ceiling).toBe(0);
   });
 
   it('ignores the first frame after the tab is visible again', () => {
@@ -210,7 +256,7 @@ describe('quality controller', () => {
   it('a change decided before the pause waits until the resume; resume without pause does nothing', () => {
     const h = harness();
     h.c.ready();
-    h.run(1, HARD_STALL_MS + 500, false); // a stall during a drag: a drop waits for a quiet pointer
+    h.run(Math.ceil(2000 / 40), 40, false); // a slow window during a drag: a drop waits for a quiet pointer
     expect(h.c.level).toBe(1);
     h.c.pause();
     expect(h.c.poll(true), 'the poll applies nothing behind a room').toBe(false);
@@ -253,7 +299,7 @@ describe('quality controller', () => {
     expect(h.c.level).toBe(2);
     h.run(1, 1800); // a third: the level itself is too heavy
     expect(h.c.level).toBe(1);
-    expect(h.c.snapshot().ceiling).toBe(1);
+    expect(h.c.snapshot().ceiling, 'the first stall of the session does not lock').toBe(4);
     // While still waiting for the textures, too.
     const w = harness();
     w.c.ready();
@@ -263,15 +309,47 @@ describe('quality controller', () => {
     expect(w.c.level).toBe(1);
   });
 
-  it('never changes while a pointer is down; applies the change on a quiet frame', () => {
+  it('a climb never lands while a pointer is down; it lands on a quiet frame', () => {
     const h = harness();
     h.c.ready();
     h.run(500, 16, false); // good windows while dragging
     expect(h.c.level).toBe(1);
-    h.run(1, HARD_STALL_MS + 500, false); // and a stall: a drop is now waiting
-    expect(h.c.level).toBe(1);
     expect(h.run(1, 16, true)).toBe(1);
+    expect(h.c.level).toBe(2);
+  });
+
+  it('pointer gate exceptions: a drop from a frame over 1000 ms lands at once, during a drag too, and wins over a waiting climb', () => {
+    const h = harness();
+    h.c.ready();
+    h.run(500, 16, false); // a climb waits for the release
+    expect(h.run(1, HARD_STALL_MS + 500, false)).toBe(1);
     expect(h.c.level, 'the drop wins over the waiting climb').toBe(0);
+    expect(h.c.changes.at(-1)).toMatchObject({ from: 1, to: 0, reason: 'stall' });
+  });
+
+  it('pointer gate exceptions: any drop that waited 2 s lands during a drag (by a frame or the poll)', () => {
+    const h = harness();
+    h.c.ready();
+    h.run(130, 16); // -> 2
+    h.settle();
+    h.run(50, 40, false); // a slow window during a drag: a drop waits (decided on the 50th frame)
+    expect(h.c.level).toBe(2);
+    h.run(Math.floor((DROP_FORCE_MS - 100) / 40), 40, false);
+    expect(h.c.level, 'under 2 s').toBe(2);
+    h.run(4, 40, false);
+    expect(h.c.level, 'after 2 s, still dragging').toBe(1);
+    // The poll does it too when no frame comes.
+    const p = harness();
+    p.c.ready();
+    p.run(130, 16); // -> 2
+    p.settle();
+    p.run(50, 40, false);
+    expect(p.c.level).toBe(2);
+    p.tick(DROP_FORCE_MS - 1);
+    expect(p.c.poll(false)).toBe(false);
+    p.tick(1);
+    expect(p.c.poll(false)).toBe(true);
+    expect(p.c.level).toBe(1);
   });
 
   it('a forced level never changes', () => {
@@ -290,7 +368,7 @@ describe('quality controller', () => {
     }
   });
 
-  it('stores a level stable for 6 s and starts from it next time, with one level of headroom', () => {
+  it('stores a level stable for 6 s and starts from it next time; the one climb above it waits for 20 s of good frames', () => {
     const store = memStore();
     const h = harness('', store);
     h.c.ready();
@@ -303,7 +381,13 @@ describe('quality controller', () => {
     expect(next.c.level).toBe(2);
     expect(next.c.snapshot()).toMatchObject({ source: 'stored', ceiling: 3 });
     next.c.ready();
-    next.run(130, 16);
+    next.run(Math.floor((CLIMB_ABOVE_STORED_S * 1000 - 2100) / 16), 16);
+    expect(next.c.level, 'not before 20 s of good windows').toBe(2);
+    // One window that is not good starts the 20 s again.
+    next.run(1, 60);
+    next.run(Math.floor((CLIMB_ABOVE_STORED_S * 1000 - 2100) / 16), 16);
+    expect(next.c.level).toBe(2);
+    next.run(Math.ceil((CLIMB_ABOVE_STORED_S * 1000) / 16), 16);
     expect(next.c.level).toBe(3);
     next.settle();
     next.run(2000, 16);
@@ -341,6 +425,91 @@ describe('quality controller', () => {
   });
 });
 
+describe('quality controller: watchdog, context loss before ready, slow frames during a change', () => {
+  it('watchdog: no frame for 3 s (visible, not paused, context kept, after ready) drops two levels on the next frame, past the pointer gate', () => {
+    const store = memStore(3);
+    const h = harness('', store);
+    h.c.ready();
+    h.settle();
+    h.run(10, 16);
+    expect(h.c.level).toBe(3);
+    h.tick(WATCHDOG_MS - 1);
+    expect(h.c.watchdog(true)).toBe(false);
+    h.tick(1);
+    expect(h.c.watchdog(true)).toBe(true);
+    expect(h.c.watchdog(true), 'once per gap').toBe(false);
+    expect(h.c.poll(true), 'not from the poll: on the next frame that arrives').toBe(false);
+    expect(h.c.level).toBe(3);
+    // The frame that ends the gap is long; it is not a second stall (no ratchet lock), and the pointer is down.
+    expect(h.run(1, WATCHDOG_MS + 200, false)).toBe(1);
+    expect(h.c.level).toBe(3 - WATCHDOG_DROP);
+    expect(h.c.changes.at(-1)).toMatchObject({ from: 3, to: 1, reason: 'watchdog' });
+    expect(h.c.snapshot().ceiling, 'the first stall of the session does not lock').toBe(4);
+  });
+
+  it('watchdog stays quiet while hidden, paused, lost, before ready, for a forced level, and right after the tab or a room returns', () => {
+    const before = harness('', memStore(3));
+    before.tick(10_000);
+    expect(before.c.watchdog(true), 'before ready').toBe(false);
+    const forced = harness('?quality=4');
+    forced.c.ready();
+    forced.tick(10_000);
+    expect(forced.c.watchdog(true), 'forced').toBe(false);
+    const h = harness('', memStore(3));
+    h.c.ready();
+    h.settle();
+    h.tick(10_000);
+    expect(h.c.watchdog(false), 'hidden tab').toBe(false);
+    h.c.tabVisible();
+    h.tick(WATCHDOG_MS - 1);
+    expect(h.c.watchdog(true), 'the tab came back: the gap starts then').toBe(false);
+    h.c.pause();
+    h.tick(10_000);
+    expect(h.c.watchdog(true), 'behind a room').toBe(false);
+    h.c.resume();
+    h.tick(WATCHDOG_MS - 1);
+    expect(h.c.watchdog(true), 'the room closed: the gap starts then').toBe(false);
+    h.c.contextLost(true);
+    h.tick(10_000);
+    expect(h.c.watchdog(true), 'context lost').toBe(false);
+    h.c.contextRestored(true);
+    h.tick(WATCHDOG_MS - 1);
+    expect(h.c.watchdog(true), 'restored: the gap starts then').toBe(false);
+  });
+
+  it('a context loss before ready does not skip the ready gate after the restore', () => {
+    const h = harness();
+    h.c.contextLost(true);
+    expect(h.c.snapshot().phase).toBe('lost');
+    h.c.contextRestored(true);
+    expect(h.c.snapshot().phase, 'back to waiting for ready').toBe('waiting');
+    h.applied();
+    expect(h.run(1000, 8), 'nothing measured before ready').toBe(0);
+    expect(h.c.level).toBe(0);
+    h.c.ready();
+    expect(h.c.snapshot().phase).toBe('measuring');
+  });
+
+  it('frames of 500 to 999 ms during a change are judged once the phase has lasted more than 1 s', () => {
+    // Waiting for the change to land (changing): 700 ms frames for 4 s drop the level.
+    const h = harness();
+    h.c.ready();
+    expect(h.run(125, 16)).toBe(1); // -> 2, changing
+    h.run(Math.ceil((JUDGE_AFTER_S * 1000) / 700), 700);
+    expect(h.c.level, 'not in the first second').toBe(2);
+    h.run(4, 700);
+    expect(h.c.level).toBe(1);
+    expect(h.c.changes.at(-1)!.reason).toBe('slow');
+    // Settling: same.
+    const s = harness();
+    s.c.ready();
+    s.run(125, 16); // -> 2
+    s.applied(); // settling (one frame adds at most 0.1 s of settle)
+    s.run(Math.ceil((JUDGE_AFTER_S * 1000) / 700) + 4, 700);
+    expect(s.c.level).toBe(1);
+  });
+});
+
 describe('level store', () => {
   it('reads and writes {v, level} under its key; any failure is "no stored level"', () => {
     const data = new Map<string, string>();
@@ -370,6 +539,39 @@ describe('level store', () => {
 });
 
 describe('pointer gate', () => {
+  it('a lost release cannot hold "down": pointermove without buttons, pointercancel, blur, 5 s without a pointer event', () => {
+    let t = 1000;
+    const g = new PointerGate(() => t);
+    const canvas = document.createElement('canvas');
+    const off = g.attach(canvas);
+    const down = () => canvas.dispatchEvent(new Event('pointerdown'));
+    const move = (buttons: number) => {
+      const e = new Event('pointermove');
+      Object.defineProperty(e, 'buttons', { value: buttons });
+      window.dispatchEvent(e);
+    };
+    down();
+    move(1);
+    expect(g.isDown, 'a drag').toBe(true);
+    move(0);
+    expect(g.isDown, 'a move with no button pressed').toBe(false);
+    down();
+    window.dispatchEvent(new Event('pointercancel'));
+    expect(g.isDown).toBe(false);
+    down();
+    window.dispatchEvent(new Event('blur'));
+    expect(g.isDown).toBe(false);
+    down();
+    t += POINTER_STALE_MS - 1;
+    expect(g.isDown).toBe(true);
+    move(1); // still dragging: the 5 s start again
+    t += POINTER_STALE_MS - 1;
+    expect(g.quiet()).toBe(false);
+    t += 1;
+    expect(g.isDown, '5 s without any pointer event').toBe(false);
+    off();
+  });
+
   it('is quiet only with no pointer down and 300 ms after the release; blur clears a lost release', () => {
     let t = 1000;
     const g = new PointerGate(() => t);

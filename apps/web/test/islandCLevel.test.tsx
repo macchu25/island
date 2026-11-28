@@ -145,6 +145,28 @@ describe('useQuality in the frame loop', () => {
     expect(last().level, 'a stall after the settle is real').toBe(0);
   });
 
+  it('watchdog: frames stop for 3 s, the next frame drops two levels (pointer down or not); the timer runs without the readout', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    try {
+      const store = memStore();
+      store.write(3);
+      let down = true;
+      const gate = { quiet: () => !down } as unknown as PointerGate;
+      const h = await mount(true, { search: '', store }, gate);
+      h.assets();
+      await adv(h.r, 70, 0.016); // the start level has landed and settled
+      expect(h.last().level).toBe(3);
+      // No frame: the 500 ms timer sees the gap.
+      await act(async () => void vi.advanceTimersByTime(3500));
+      expect(h.last().level, 'nothing changes without a frame').toBe(3);
+      await adv(h.r, 1, 3.5);
+      expect(h.last().level, 'two levels down on the next frame, while the pointer is down').toBe(1);
+      down = false;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('context loss: preventDefault, drop one level, no sampling; restore bumps the rebuild generation once', async () => {
     const h = await mount(true);
     await adv(h.r, 130, 0.016); // -> 2
@@ -255,6 +277,40 @@ describe('useIslandReady', () => {
       expect(hung.c.calls).toBe(1);
     } finally {
       DefaultLoadingManager.itemEnd('hung.glb');
+    }
+  });
+});
+
+describe('development sweep (qsweep=1)', () => {
+  it('starts at 0 once ready and steps 0,1,2,3,4,3,2,1,0 every 3 s, logging each step', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const seen: QualityState[] = [];
+      function Probe({ ready }: { ready: boolean }) {
+        seen.push(useQuality(ready, null, false, qenv('?qsweep=1')).state);
+        return null;
+      }
+      const r = await ReactThreeTestRenderer.create(<Probe ready={false} />);
+      const last = () => seen[seen.length - 1]!;
+      expect(last()).toMatchObject({ level: 0, source: 'forced' });
+      await act(async () => void vi.advanceTimersByTime(10_000));
+      expect(last().level, 'not before ready').toBe(0);
+      await act(async () => { await r.update(<Probe ready />); });
+      const levels: Level[] = [];
+      for (let i = 0; i < 9; i++) {
+        await act(async () => { await r.advanceFrames(2, 0.016); });
+        levels.push(last().level);
+        await act(async () => void vi.advanceTimersByTime(3000));
+      }
+      expect(levels).toEqual([0, 1, 2, 3, 4, 3, 2, 1, 0]);
+      const log = window.__islandSweepLog!;
+      expect(log.map((s) => s.level)).toEqual([0, 1, 2, 3, 4, 3, 2, 1, 0]);
+      expect(log.every((s) => s.frames === 2 && s.maxUploadsPerFrame === 0)).toBe(true);
+      await act(async () => void vi.advanceTimersByTime(30_000));
+      expect(last().level, 'the sweep ends at 0').toBe(0);
+    } finally {
+      vi.useRealTimers();
+      delete window.__islandSweepLog;
     }
   });
 });

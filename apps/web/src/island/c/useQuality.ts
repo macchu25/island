@@ -2,8 +2,20 @@ import { useProgress } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { e2eProbeEnabled } from '../E2EProbe';
+import { guardStaleDeletes } from './contextGuard';
 import type { PointerGate } from './pointer';
-import { localLevelStore, QualityController, type Level, type LevelChange, type LevelStore, type QualitySnapshot } from './quality';
+import {
+  localLevelStore,
+  QualityController,
+  sweepEnabled,
+  SWEEP_LEVELS,
+  SWEEP_STEP_MS,
+  WATCHDOG_TICK_MS,
+  type Level,
+  type LevelChange,
+  type LevelStore,
+  type QualitySnapshot,
+} from './quality';
 import { COMPILE_GIVE_UP_S, GATE_STEP_S, IDLE_GIVE_UP_S, WARMUP_S } from './tier';
 
 /** Frames above this are stalls: kept out of the readout's mean. */
@@ -11,10 +23,29 @@ export const MAX_SAMPLE_MS = 1000;
 /** A waiting level change is also applied from a timer, so a stalled frame loop cannot hold it. */
 export const POLL_MS = 250;
 
+/** One step of the development sweep (`qsweep=1`). */
+export interface SweepStep {
+  level: Level;
+  /** renderer.info.programs before the step and at its end. */
+  progsBefore: number;
+  progsAfter: number;
+  /** Longest frame of the step (ms). */
+  longestFrameMs: number;
+  /** Most `initTexture` calls in one frame of the step. */
+  maxUploadsPerFrame: number;
+  /** Most new GPU textures (rise of renderer.info.memory.textures) in one frame of the step, shadow map frames apart. */
+  maxNewTexturesPerFrame: number;
+  /** Same, in frames where the shadow map was resized (its new depth texture). */
+  maxNewTexturesShadowFrame: number;
+  frames: number;
+}
+
 declare global {
   interface Window {
     /** Level changes of this page (`?e2e` only): when, from, to, why. */
     __islandLevelLog?: LevelChange[];
+    /** The development sweep's steps (`qsweep=1`). */
+    __islandSweepLog?: SweepStep[];
   }
 }
 
@@ -26,6 +57,8 @@ export interface QualityEnv {
 export function readQualityEnv(): QualityEnv {
   return { search: typeof window === 'undefined' ? '' : window.location.search, store: localLevelStore() };
 }
+
+const DEV = import.meta.env.DEV;
 
 /** The controller's snapshot plus `generation`, which counts restored WebGL contexts (the rebuild key). */
 export interface QualityState extends QualitySnapshot {
@@ -41,6 +74,7 @@ export interface QualityState extends QualitySnapshot {
  * `paused` is true while a full-screen room covers the island (PauseBehindRooms stops the frame loop): treated like
  * a hidden tab, so nothing is sampled, nothing changes, and the frames right after it are not judged. The resume is
  * signalled from the first frame after the pause (a frame can run before an effect would).
+ * A WATCHDOG_TICK_MS timer runs the controller's watchdog (no frame for WATCHDOG_MS: two levels down on the next frame).
  */
 export function useQuality(
   ready: boolean,
@@ -49,7 +83,9 @@ export function useQuality(
   env: QualityEnv = readQualityEnv(),
 ): { state: QualityState; assetsReady: (level: Level) => void } {
   const gl = useThree((s) => s.gl);
-  const [ctl] = useState(() => new QualityController(env.search, env.store));
+  const sweep = sweepEnabled(env.search, DEV);
+  // The sweep starts at level 0 as a forced level (never measured, never stored).
+  const [ctl] = useState(() => new QualityController(sweep ? '?quality=0' : env.search, env.store));
   const [state, setState] = useState<QualityState>(() => ({ ...ctl.snapshot(), generation: 0 }));
   const gateRef = useRef(gate);
   gateRef.current = gate;
@@ -76,8 +112,15 @@ export function useQuality(
   }, [ctl]);
 
   // Registered after the renderer's own listeners, so three.js has restored its GL state before the rebuild runs.
+  // The delete guard (contextGuard.ts) keeps disposals after a restore from deleting objects of the lost context.
   useEffect(() => {
     const canvas = gl.domElement;
+    let guard: { remove(): void } | null = null;
+    try {
+      guard = guardStaleDeletes(gl.getContext(), canvas);
+    } catch {
+      // No context to guard (a mocked renderer): nothing to delete either.
+    }
     const onLost = (e: Event) => {
       e.preventDefault();
       ctl.contextLost(quiet());
@@ -92,6 +135,7 @@ export function useQuality(
     return () => {
       canvas.removeEventListener('webglcontextlost', onLost, false);
       canvas.removeEventListener('webglcontextrestored', onRestored, false);
+      guard?.remove();
     };
   }, [gl, ctl, quiet, publish]);
 
@@ -101,6 +145,17 @@ export function useQuality(
     }, POLL_MS);
     return () => clearInterval(t);
   }, [ctl, quiet, publish]);
+
+  useQualitySweep(sweep && ready, ctl, publish);
+
+  // The watchdog: a frame loop that stopped (frames stamped by `frame`) drops two levels when frames come back.
+  // Its own timer, so it runs whether or not the readout is shown.
+  useEffect(() => {
+    const t = setInterval(() => {
+      ctl.watchdog(typeof document === 'undefined' || !document.hidden);
+    }, WATCHDOG_TICK_MS);
+    return () => clearInterval(t);
+  }, [ctl]);
 
   useFrame((_, delta) => {
     if (ready) ctl.ready();
@@ -157,4 +212,67 @@ export function useIslandReady(filesSettled: boolean): boolean {
     if (st.warm >= WARMUP_S) setReady(true);
   });
   return ready;
+}
+
+/**
+ * `qsweep=1`, development builds only: once the scene is ready, steps the (forced) level through SWEEP_LEVELS every SWEEP_STEP_MS and logs,
+ * per step, the shader program count before and after, the longest frame, the most `initTexture` calls in one frame
+ * and the largest rise of renderer.info.memory.textures in one frame (`window.__islandSweepLog`).
+ */
+function useQualitySweep(on: boolean, ctl: QualityController, publish: () => void) {
+  const gl = useThree((s) => s.gl);
+  const rec = useRef<{ step: SweepStep | null; uploads: number; textures: number; shadowAt: number }>({ step: null, uploads: 0, textures: -1, shadowAt: -1 });
+  useEffect(() => {
+    if (!on) return;
+    const log: SweepStep[] = [];
+    window.__islandSweepLog = log;
+    const r = rec.current;
+    const init = gl.initTexture.bind(gl);
+    gl.initTexture = (t) => {
+      r.uploads += 1;
+      init(t);
+    };
+    const begin = (level: Level) => {
+      if (r.step) r.step.progsAfter = gl.info.programs?.length ?? 0;
+      r.step = { level, progsBefore: gl.info.programs?.length ?? 0, progsAfter: 0, longestFrameMs: 0, maxUploadsPerFrame: 0, maxNewTexturesPerFrame: 0, maxNewTexturesShadowFrame: 0, frames: 0 };
+      log.push(r.step);
+    };
+    begin(ctl.level);
+    let i = 0;
+    const t = setInterval(() => {
+      i += 1;
+      if (i >= SWEEP_LEVELS.length) {
+        if (r.step) r.step.progsAfter = gl.info.programs?.length ?? 0;
+        r.step = null;
+        clearInterval(t);
+        return;
+      }
+      begin(SWEEP_LEVELS[i]!);
+      if (ctl.force(SWEEP_LEVELS[i]!)) publish();
+    }, SWEEP_STEP_MS);
+    return () => {
+      clearInterval(t);
+      gl.initTexture = init;
+    };
+  }, [on, gl, ctl, publish]);
+  // Runs before the scene's own frame callbacks of the same frame are counted: the numbers of frame n are read at n + 1.
+  useFrame((_, delta) => {
+    const r = rec.current;
+    const step = r.step;
+    const textures = gl.info.memory.textures;
+    if (!on || !step) {
+      r.textures = textures;
+      return;
+    }
+    step.frames += 1;
+    step.longestFrameMs = Math.max(step.longestFrameMs, Math.round(delta * 1000));
+    step.maxUploadsPerFrame = Math.max(step.maxUploadsPerFrame, r.uploads);
+    const rise = r.textures >= 0 ? textures - r.textures : 0;
+    if (r.shadowAt === gl.info.render.frame - 1) step.maxNewTexturesShadowFrame = Math.max(step.maxNewTexturesShadowFrame, rise);
+    else step.maxNewTexturesPerFrame = Math.max(step.maxNewTexturesPerFrame, rise);
+    r.uploads = 0;
+    r.textures = textures;
+    // The shadow pass of the coming render (a static map renders only on request).
+    r.shadowAt = gl.shadowMap.needsUpdate ? gl.info.render.frame : -1;
+  });
 }
