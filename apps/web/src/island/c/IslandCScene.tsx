@@ -63,8 +63,13 @@ function skyMaterial(strength: number): ShaderMaterial {
   });
 }
 
-/** Sky dome, fog, AgX tone mapping and the sky as environment, all restored when variant C unmounts. */
-function Atmosphere() {
+/**
+ * Sky dome, fog, AgX tone mapping and the sky as environment, all restored when variant C unmounts.
+ * `generation` counts restored WebGL contexts: the PMREM environment is a render target that three.js does not
+ * refill after a restore (it would sample as black), so each new generation builds it again (new texture, so the
+ * water's own envMap follows it too).
+ */
+function Atmosphere({ generation = 0 }: { generation?: number }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const sky = useMemo(() => {
@@ -83,10 +88,18 @@ function Atmosphere() {
   );
   // Before the first frame, so nothing is drawn with the classic tone mapping.
   useLayoutEffect(() => {
-    const prev = { toneMapping: gl.toneMapping, exposure: gl.toneMappingExposure, fog: scene.fog, env: scene.environment, envI: scene.environmentIntensity };
+    const prev = { toneMapping: gl.toneMapping, exposure: gl.toneMappingExposure, fog: scene.fog };
     gl.toneMapping = TONE.mapping;
     gl.toneMappingExposure = TONE.exposure;
     scene.fog = new Fog(lin(SKY.horizon).multiplyScalar(FOG.factor), FOG.near, FOG.far);
+    return () => {
+      gl.toneMapping = prev.toneMapping;
+      gl.toneMappingExposure = prev.exposure;
+      scene.fog = prev.fog;
+    };
+  }, [gl, scene]);
+  useLayoutEffect(() => {
+    const prev = { env: scene.environment, envI: scene.environmentIntensity };
     let dispose = () => {};
     try {
       const pmrem = new PMREMGenerator(gl);
@@ -106,23 +119,21 @@ function Atmosphere() {
       // No environment on a context that cannot render to a cube target: lights alone still work.
     }
     return () => {
-      gl.toneMapping = prev.toneMapping;
-      gl.toneMappingExposure = prev.exposure;
-      scene.fog = prev.fog;
       scene.environment = prev.env;
       scene.environmentIntensity = prev.envI;
       dispose();
     };
-  }, [gl, scene]);
+  }, [gl, scene, generation]);
   return <primitive object={sky} />;
 }
 
 /**
  * The low golden-hour sun with the island's one static shadow map. A level change sets the map size and asks
  * for exactly one shadow re-render (the scatter count changes in the same commit, before the next frame). At
- * level 0 the sun casts no shadow (monsters keep their blob shadows).
+ * level 0 the sun casts no shadow (monsters keep their blob shadows). A restored WebGL context (`generation`)
+ * asks for one re-render too: the static map's contents are not kept by three.js.
  */
-export function SunLight({ level }: { level: Level }) {
+export function SunLight({ level, generation = 0 }: { level: Level; generation?: number }) {
   const gl = useThree((s) => s.gl);
   const [light, setLight] = useState<DirectionalLight | null>(null);
   const target = useMemo(() => new Object3D(), []);
@@ -133,8 +144,9 @@ export function SunLight({ level }: { level: Level }) {
     if (!light) return;
     light.castShadow = size > 0;
     if (size > 0) light.shadow.mapSize.set(size, size);
+    // Read on every run: three.js replaces gl.shadowMap when it restores a lost context.
     gl.shadowMap.needsUpdate = true;
-  }, [light, size, gl]);
+  }, [light, size, gl, generation]);
   const { left, right, top, bottom, near, far } = SUN.box;
   return (
     <>
@@ -211,9 +223,11 @@ export function IslandCWorld({
   onFiles,
   onTextures,
   beforeApply,
+  generation = 0,
 }: {
   manifest: IslandCManifest;
   level: Level;
+  generation?: number;
   running?: boolean;
   rehearsal?: boolean;
   onReady?: () => void;
@@ -238,7 +252,7 @@ export function IslandCWorld({
   const model = useCallback((id: BuildingId, onTop: (top: number) => void) => <ModulePlace id={id} onTop={onTop} />, []);
   return (
     <>
-      <SunLight level={level} />
+      <SunLight level={level} generation={generation} />
       <FillLights />
       <ModuleLoader
         manifest={manifest}
@@ -302,10 +316,11 @@ export function IslandCScene({
   if (!manifest) return null;
   return (
     <>
-      <Atmosphere />
+      <Atmosphere generation={quality.generation} />
       <IslandCWorld
         manifest={manifest}
         level={level}
+        generation={quality.generation}
         running={running}
         rehearsal={rehearsal}
         onReady={onReady}

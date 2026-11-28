@@ -15,6 +15,7 @@ import {
   DoubleSide,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  PMREMGenerator,
   Texture,
   TextureLoader,
   type DirectionalLight,
@@ -418,6 +419,40 @@ describe('island C looks', () => {
     const m = (named(r.scene, 'base-lamps')[0] as Mesh).material as MeshBasicMaterial;
     expect(m.isMeshBasicMaterial).toBe(true);
     expect(m.side).toBe(DoubleSide);
+  });
+});
+
+describe('island C WebGL context recovery', () => {
+  it('a lost context is prevented; a restore rebuilds the sky environment and the static shadow map once', async () => {
+    const targets: { texture: Texture; dispose: ReturnType<typeof vi.fn> }[] = [];
+    const fromScene = vi.spyOn(PMREMGenerator.prototype, 'fromScene').mockImplementation(() => {
+      const rt = { texture: new Texture(), dispose: vi.fn() };
+      targets.push(rt);
+      return rt as unknown as ReturnType<PMREMGenerator['fromScene']>;
+    });
+    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=c&water=1" /></>));
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    await act(async () => { await r.advanceFrames(3, 0.016); });
+    expect(fromScene).toHaveBeenCalledTimes(1);
+    const first = targets[0]!;
+    expect(grabbedScene!.environment).toBe(first.texture);
+    const canvas = grabbed!.domElement;
+    const lost = new Event('webglcontextlost', { cancelable: true });
+    await act(async () => void canvas.dispatchEvent(lost));
+    expect(lost.defaultPrevented).toBe(true);
+    expect(fromScene, 'nothing is rebuilt while the context is lost').toHaveBeenCalledTimes(1);
+    grabbed!.shadowMap.needsUpdate = false;
+    await act(async () => void canvas.dispatchEvent(new Event('webglcontextrestored')));
+    await act(async () => { await r.advanceFrames(2, 0.016); });
+    expect(fromScene).toHaveBeenCalledTimes(2);
+    expect(first.dispose).toHaveBeenCalledTimes(1);
+    expect(grabbedScene!.environment).toBe(targets[1]!.texture);
+    // The restore handler of three.js replaces the shadow map object; the rebuild asks the current one.
+    expect(grabbed!.shadowMap.needsUpdate).toBe(true);
+    // The water follows the new environment (detailed water on: water=1).
+    expect(((named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial).envMap).toBe(targets[1]!.texture);
+    await act(async () => { await r.advanceFrames(5, 0.016); });
+    expect(fromScene, 'once per restore').toHaveBeenCalledTimes(2);
   });
 });
 
