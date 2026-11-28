@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { gameUrl } from './game';
 
 /**
  * Shared steps of the room specs (rooms-market.spec.ts, rooms-workshop.spec.ts, rooms-labs.spec.ts,
@@ -61,7 +62,7 @@ export async function newPlayer(page: Page, size: Size, prefix: string) {
   });
   expect(reg.status()).toBe(201);
   await page.setViewportSize({ width: size.width, height: size.height });
-  await page.goto('/');
+  await page.goto(gameUrl());
   await expect(page.getByRole('banner').getByLabel('Số Xu')).toHaveText('200 Xu');
 }
 

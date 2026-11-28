@@ -3,6 +3,7 @@ import {
   DESKTOP, MIN, OUT, PHONE, SHORT, SHOTS, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets, iso, jobsFull, jobsOne,
   keyboardFocus, mockBreeding, newPlayer, sessionsMix, shotTimeouts, type Size,
 } from './helpers/rooms';
+import { gameUrl } from './helpers/game';
 import { islandProbe, openIsland, type Probe } from './probe';
 
 /**
@@ -206,7 +207,7 @@ for (const size of [DESKTOP, PHONE]) {
     await newPlayer(page, size, 'hudcam');
     await slowQuests(page);
     // While the quests load (the start view is computed then), the empty quest slot already holds the panel's first size.
-    await page.goto('/?e2e=1');
+    await page.goto(gameUrl('e2e=1'));
     await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
     const slot = page.locator('.hud-slot-quests');
     await expect(slot).toHaveAttribute('data-pending', 'true');
