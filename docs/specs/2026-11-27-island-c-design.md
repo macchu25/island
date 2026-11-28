@@ -215,9 +215,17 @@ The user stated that the game is not a phone app: phones are out of scope. Effec
 ## 14. Island C is the main map; the old map goes (user decision, 2026-11-27)
 
 "Use the new map as the main one, drop the old map." Effects:
-- The classic island is removed when the full island C exists (base and all 13 places). Until then it stays the default URL so the game is playable, and it only has to keep working: the rule that it must stay byte-for-byte unchanged no longer applies.
+- Island C is the default map as of 2026-11-28 (the owner asked for everything to be merged). Until the base and all 13 places are built, the unbuilt plots show stand-ins: the finished corner's content repeated (`standins=0` shows only what is really built). The classic island is reachable only with `island=classic`; it is deleted when the full island C exists, and until then it only has to keep working (the e2e gate specs still run on it).
 - No fallback to the classic island is kept after the flip; the primitive fallback island remains for file failures.
 
 ## 15. Freeze on the owner's desktop (reported 2026-11-27)
 
 "Right after the new map loads I can drag it for a moment, then the map freezes." Not reproduced under software GL. Response: a five-level quality ladder that starts low and climbs while the frame rate allows, a render pixel budget per level (the old high tier could render 11 megapixels on a 2560x1440 monitor), recovery from a lost WebGL context, and a readout that names the GPU and shows the time since the last frame. This replaces the two tiers of section 6.3. Fix round (2026-11-28): level changes never change a shader program (normal maps off means a shared 1x1 flat normal texture; the sun casts at every level, level 0 with a 512 static shadow map instead of none) and land in stages, one texture upload per frame.
+
+### 15.1 What the freeze turned out to be (2026-11-28)
+
+Two causes were found by reading the code; neither shows under software GL.
+1. Camera controls (the leading cause of "after one drag the map stands still"). drei's MapControls disconnects and reconnects its pointer listeners whenever its `onStart` / `onChange` props change identity (drei core/MapControls.js, one effect for connect, dispose and callbacks). The island passed new functions on every render. A re-render during a drag removed the document `pointerup` listener while a pointer was still recorded, so the controls stayed in the PAN state: every later drag and the wheel were ignored until a reload. Island C re-renders often in the first seconds after load (quality changes), which is why it showed there; the classic island had the same latent bug. Fixed with stable callbacks.
+2. Level changes done in one frame: switching normal maps or the sun's shadow on or off changed the shader program key of every material (a synchronous recompile), and two dozen textures were uploaded in one draw. Fixed by construction: one program set for the session (a flat 1x1 normal texture instead of no normal map; level 0 keeps a 512 static shadow map), one texture upload per frame before materials switch, change steps on separate frames.
+
+URL switches (no UI, harmless to players): `stats=1` readout, `quality=0..4|auto`, `water=1`, `standins=0`, `island=classic`. The earlier names `?island=c` and "rehearsal" in this document and in plan 1 refer to what is now the default map and the stand-in layout.
