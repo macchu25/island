@@ -43,7 +43,14 @@ export function gpuName(gl: WebGLRenderer): string {
  * on), tris and calls are published as -1 (n/a), never as a stale 0. Frames over MAX_SAMPLE_MS stay out of the mean
  * but are counted as stalls, and the window's longest frame includes them. Publishes every STATS_PERIOD_S seconds.
  */
-export function IslandStatsProbe({ quality, files }: { quality: QualityState; files: FileCounts }) {
+export function IslandStatsProbe({ quality, files, paused = false }: { quality: QualityState; files: FileCounts; paused?: boolean }) {
+  // Behind a room (paused) no frame is drawn; the pause, like a hidden tab, is not a gap.
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const wasPaused = useRef(false);
+  useEffect(() => {
+    if (paused) wasPaused.current = true;
+  }, [paused]);
   const qualityRef = useRef(quality);
   qualityRef.current = quality;
   const filesRef = useRef(files);
@@ -63,6 +70,11 @@ export function IslandStatsProbe({ quality, files }: { quality: QualityState; fi
   }, []);
   useFrame(({ gl, scene, camera }, delta) => {
     const s = r.current;
+    if (pausedRef.current) return;
+    if (wasPaused.current) {
+      wasPaused.current = false;
+      restartFrameGap(now());
+    }
     // A lost context draws nothing (also with a forced level, whose controller ignores the loss): the frame clock
     // keeps the last real frame and the frame is not a sample.
     const lost = qualityRef.current.contextLost > qualityRef.current.contextRestored;

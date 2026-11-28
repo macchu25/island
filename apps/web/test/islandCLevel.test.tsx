@@ -55,7 +55,7 @@ describe('useQuality in the frame loop', () => {
     let canvas: HTMLCanvasElement | null = null;
     function Probe({ ready }: { ready: boolean }) {
       canvas = useThree((s) => s.gl).domElement;
-      const q = useQuality(ready, gate, env);
+      const q = useQuality(ready, gate, false, env);
       assets = q.assetsReady;
       seen.push(q.state);
       return <mesh name="marker" />;
@@ -122,6 +122,29 @@ describe('useQuality in the frame loop', () => {
     expect(h.last().level).toBe(0);
   });
 
+  it('a room over the island (paused) is like a hidden tab: no sample, no drop, the resume hitch is not judged', async () => {
+    const seen: QualityState[] = [];
+    const env = qenv();
+    function Probe({ paused }: { paused: boolean }) {
+      seen.push(useQuality(true, null, paused, env).state);
+      return null;
+    }
+    const r = await ReactThreeTestRenderer.create(<Probe paused={false} />);
+    const last = () => seen[seen.length - 1]!;
+    await adv(r, 25, 0.04); // half a slow window
+    await act(async () => { await r.update(<Probe paused />); });
+    // The test renderer draws frames even with the loop stopped: stand-ins for frames that slip through.
+    await adv(r, 5, 2);
+    expect(last().level, 'nothing sampled behind the room').toBe(1);
+    await act(async () => { await r.update(<Probe paused={false} />); });
+    await adv(r, 1, 30); // the first frame after the room (skipped)
+    await adv(r, 2, 1.8); // hitch frames of the settle
+    expect(last().level, 'the resume hitch is not judged').toBe(1);
+    await adv(r, 70, 0.016); // the settle ends unsampled
+    await adv(r, 1, 1.5);
+    expect(last().level, 'a stall after the settle is real').toBe(0);
+  });
+
   it('context loss: preventDefault, drop one level, no sampling; restore bumps the rebuild generation once', async () => {
     const h = await mount(true);
     await adv(h.r, 130, 0.016); // -> 2
@@ -154,7 +177,7 @@ describe('useIslandReady', () => {
       }) as WebGLRenderer['compileAsync'];
       const isReady = useIslandReady(files);
       ready.push(isReady);
-      tiers.push(useQuality(isReady, null, env).state.level);
+      tiers.push(useQuality(isReady, null, false, env).state.level);
       return null;
     }
     const r = await ReactThreeTestRenderer.create(<Probe files={files} />);

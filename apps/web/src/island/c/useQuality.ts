@@ -38,10 +38,14 @@ export interface QualityState extends QualitySnapshot {
  * `webglcontextlost` is prevented (so the browser may restore the context) and drops a level; `webglcontextrestored`
  * bumps `generation` so the scene rebuilds what three.js does not (environment, static shadow map).
  * `assetsReady(level)` tells the controller that level's textures are applied.
+ * `paused` is true while a full-screen room covers the island (PauseBehindRooms stops the frame loop): treated like
+ * a hidden tab, so nothing is sampled, nothing changes, and the frames right after it are not judged. The resume is
+ * signalled from the first frame after the pause (a frame can run before an effect would).
  */
 export function useQuality(
   ready: boolean,
   gate: PointerGate | null,
+  paused = false,
   env: QualityEnv = readQualityEnv(),
 ): { state: QualityState; assetsReady: (level: Level) => void } {
   const gl = useThree((s) => s.gl);
@@ -50,6 +54,11 @@ export function useQuality(
   const gateRef = useRef(gate);
   gateRef.current = gate;
   const quiet = useCallback(() => gateRef.current?.quiet() ?? true, []);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  useEffect(() => {
+    if (paused) ctl.pause();
+  }, [paused, ctl]);
   const publish = useCallback((restored = false) => setState((s) => ({ ...ctl.snapshot(), generation: s.generation + (restored ? 1 : 0) })), [ctl]);
 
   useEffect(() => {
@@ -95,6 +104,9 @@ export function useQuality(
 
   useFrame((_, delta) => {
     if (ready) ctl.ready();
+    // A frame between the room opening and the loop stopping is not a sample either.
+    if (pausedRef.current) return;
+    if (ctl.isPaused) ctl.resume();
     if (typeof document !== 'undefined' && document.hidden) return;
     if (ctl.frame(delta * 1000, quiet())) publish();
   });

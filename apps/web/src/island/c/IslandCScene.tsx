@@ -13,6 +13,7 @@ import {
 } from 'three';
 import { Buildings } from '../Buildings';
 import type { NdcRect } from '../camera';
+import { useRoomOpen } from '../../ui/roomPresence';
 import { E2EProbe, e2eProbeEnabled } from '../E2EProbe';
 import { IslandControls } from '../IslandControls';
 import { IslandMonsters } from '../IslandMonsters';
@@ -283,7 +284,8 @@ export function IslandCWorld({
  * is measured once every file has settled and the scene is ready (useIslandReady, useQuality). `onPixelRatio`
  * reports the level's pixel ratio (cap and pixel budget for the canvas size) to the Canvas owner; it is
  * recomputed on resize. `standins` (default on, `&standins=0` off) adds the stand-in copies; `stats` (`&stats=1`)
- * adds the stats probe. `water` (`&water=1`) draws the detailed water instead of the flat sea.
+ * adds the stats probe. While a full-screen room covers the island (PauseBehindRooms), the quality controller and
+ * the probe treat the pause like a hidden tab. `water` (`&water=1`) draws the detailed water instead of the flat sea.
  */
 export function IslandCScene({
   running = false,
@@ -309,7 +311,8 @@ export function IslandCScene({
   const [gate] = useState(() => new PointerGate());
   useEffect(() => gate.attach(gl.domElement), [gate, gl]);
   const beforeApply = useCallback(() => gate.whenQuiet(), [gate]);
-  const { state: quality, assetsReady } = useQuality(useIslandReady(filesSettled), gate);
+  const paused = useRoomOpen();
+  const { state: quality, assetsReady } = useQuality(useIslandReady(filesSettled), gate, paused);
   const level = quality.level;
   useEffect(() => {
     if (!onPixelRatio || typeof window === 'undefined') return;
@@ -336,7 +339,7 @@ export function IslandCScene({
         beforeApply={beforeApply}
       />
       <IslandMonsters />
-      {stats && <IslandStatsProbe quality={quality} files={files} />}
+      {stats && <IslandStatsProbe quality={quality} files={files} paused={paused} />}
       <IslandControls avoid={hudRects} />
       {e2eProbeEnabled() && <E2EProbe />}
     </>

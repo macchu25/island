@@ -151,6 +151,9 @@ const minLevel = (a: number, b: number) => Math.max(0, Math.min(a, b)) as Level;
  * - `frame(ms, quiet)` every rendered frame; `quiet` is false while a pointer is down on the canvas or within
  *   POINTER_QUIET_MS of its release. A decided change waits for a quiet frame (or `poll`).
  * - `assetsReady(level)` when the textures of `level` are applied; `tabVisible()` when the tab is shown again.
+ * - `pause()` / `resume()` around a full-screen room over the island (no frames are drawn meanwhile): while paused
+ *   nothing is sampled and no change is applied; on resume the window restarts, the first frame is skipped (as
+ *   after a hidden tab) and a measuring controller settles first, so the resume hitch is never judged.
  * - `contextLost()` / `contextRestored()` from the canvas events.
  * Returns true from `frame` / `poll` when the level changed.
  */
@@ -163,6 +166,7 @@ export class QualityController {
   private storedLevel: Level | null;
   private assetsLevel: Level | null = null;
   private skipNext = false;
+  private paused = false;
   private hitchFrames = 0;
   private pending: { to: Level; reason: LevelChange['reason'] } | null = null;
   readonly changes: LevelChange[] = [];
@@ -204,6 +208,28 @@ export class QualityController {
     this.skipNext = true;
   }
 
+  /** The island stopped drawing under a room. A change decided before waits until `resume`. */
+  pause(): void {
+    this.paused = true;
+  }
+
+  /**
+   * The island draws again. Like a tab shown again (the next frame is skipped), and the frames after the pause are
+   * not judged: the window restarts, and a measuring controller settles first (HITCH_FRAMES may stall, then SETTLE_S
+   * of frames is not sampled). A change that waited (or waits for textures) carries on as it was.
+   */
+  resume(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    this.skipNext = true;
+    this.resetWindow();
+    if (this.s.phase === 'measuring') this.toSettling();
+  }
+
+  get isPaused(): boolean {
+    return this.paused;
+  }
+
   assetsReady(level: Level): void {
     this.assetsLevel = level;
     if (this.s.phase === 'changing' && level === this.s.level) this.toSettling();
@@ -236,7 +262,7 @@ export class QualityController {
 
   frame(ms: number, quiet: boolean): boolean {
     const phase = this.s.phase;
-    if (phase === 'fixed') return false;
+    if (phase === 'fixed' || this.paused) return false;
     if (this.skipNext) {
       this.skipNext = false;
       return this.flush(quiet);
@@ -300,7 +326,8 @@ export class QualityController {
   }
 
   private flush(quiet: boolean): boolean {
-    if (!this.pending || !quiet) return false;
+    // Behind a room nothing changes: the change is applied after the resume (by a frame or the poll).
+    if (!this.pending || !quiet || this.paused) return false;
     const { to, reason } = this.pending;
     this.pending = null;
     if (to === this.s.level) return false;

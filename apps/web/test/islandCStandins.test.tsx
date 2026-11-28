@@ -54,6 +54,7 @@ import { PLATE_TOP, StatsOverlay, statsText } from '../src/island/c/StatsOverlay
 import { drawnCounts, frameClock, markFrame, publishStats, resetFrameClock, summarize } from '../src/island/c/stats';
 import { LAYOUT } from '../src/island/layout';
 import { LabScreen } from '../src/lab/LabScreen';
+import { enterRoom } from '../src/ui/roomPresence';
 
 const MANIFEST_TEXT = readFileSync(join(__dirname, '../public/assets/island-c/manifest.json'), 'utf8');
 const MANIFEST = parseIslandCManifest(JSON.parse(MANIFEST_TEXT))!;
@@ -390,6 +391,33 @@ describe('stand-ins and the readout on the page', () => {
     await act(async () => { await r.advanceFrames(10, 0.1); });
     expect(window.__islandStats!.contextRestored).toBe(1);
     expect(frameClock().lastFrameAt).toBeGreaterThan(stamp);
+    await act(async () => { await r.unmount(); });
+  });
+
+  it('a room over island C pauses the readout like a hidden tab: no stamp, no sample, the pause is not a gap', async () => {
+    let t = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
+    const r = await mountStandins(false);
+    const step = async (n: number, dt: number) => {
+      for (let i = 0; i < n; i++) {
+        t += dt * 1000;
+        await act(async () => { await r.advanceFrames(1, dt); });
+      }
+    };
+    await step(10, 0.1);
+    const before = window.__islandStats!;
+    const stamp = frameClock().lastFrameAt;
+    let leave = () => {};
+    await act(async () => { leave = enterRoom(); });
+    // 60 s behind the room. The test renderer still draws (r3f's loop is stopped in a real canvas): no stamp, no sample.
+    await step(30, 2);
+    expect(frameClock().lastFrameAt).toBe(stamp);
+    expect(window.__islandStats!.stalls, 'the 2 s frames behind the room are not stalls').toBe(before.stalls);
+    await act(async () => leave());
+    await step(10, 0.1);
+    expect(frameClock().lastFrameAt).toBeGreaterThan(stamp);
+    expect(frameClock().longestGapMs, 'the pause is not a gap').toBeLessThan(200);
+    expect(window.__islandStats!.stalls).toBe(before.stalls);
     await act(async () => { await r.unmount(); });
   });
 

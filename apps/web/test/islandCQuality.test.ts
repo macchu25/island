@@ -180,6 +180,49 @@ describe('quality controller', () => {
     expect(h.c.level).toBe(0);
   });
 
+  it('a room over the island (pause) is like a hidden tab: no sample, no stall, no drop, the resume hitch is not judged', () => {
+    const h = harness();
+    h.c.ready();
+    h.run(25, 40); // 1 s at 25 fps: half a slow window (a full one would drop)
+    h.c.pause();
+    // No frames are drawn behind a room; one that slips through is not a sample.
+    expect(h.run(5, 40)).toBe(0);
+    expect(h.c.poll(true)).toBe(false);
+    h.c.resume();
+    expect(h.c.snapshot().phase, 'a measuring controller settles first').toBe('settling');
+    // Skipped frame, then two hitch frames: none drops.
+    expect(h.run(1, 30_000)).toBe(0);
+    expect(h.run(2, 1800)).toBe(0);
+    expect(h.c.level).toBe(1);
+    // The window restarted: the half window from before the pause is gone, the settle runs unsampled.
+    h.run(Math.ceil(SETTLE_S / 0.016) + 1, 16);
+    expect(h.c.snapshot().phase).toBe('measuring');
+    // A fresh window: 125 fast frames climb. Mixed with the slow half window from before the pause they would not.
+    expect(h.run(125, 16)).toBe(1);
+    expect(h.c.level).toBe(2);
+    // After the settle a long frame is real again.
+    h.settle();
+    h.run(1, 1500);
+    expect(h.c.level).toBe(1);
+  });
+
+  it('a change decided before the pause waits until the resume; resume without pause does nothing', () => {
+    const h = harness();
+    h.c.ready();
+    h.run(1, HARD_STALL_MS + 500, false); // a stall during a drag: a drop waits for a quiet pointer
+    expect(h.c.level).toBe(1);
+    h.c.pause();
+    expect(h.c.poll(true), 'the poll applies nothing behind a room').toBe(false);
+    expect(h.c.level).toBe(1);
+    h.c.resume();
+    expect(h.c.poll(true)).toBe(true);
+    expect(h.c.level).toBe(0);
+    const n = harness();
+    n.c.ready();
+    n.c.resume();
+    expect(n.c.snapshot().phase).toBe('measuring');
+  });
+
   it('the first two frames after a change or a texture apply may stall; a later stall drops even before the settle ends', () => {
     const h = harness();
     h.c.ready();
