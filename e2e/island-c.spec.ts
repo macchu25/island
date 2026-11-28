@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { gameUrl } from './helpers/game';
-import { openRoom, roomDialog } from './helpers/rooms';
+import { mockBreeding, openRoom, roomDialog, sessionsMix } from './helpers/rooms';
 import { ownEverySpecies } from './ownAll';
 import { islandProbe, openIsland, type Probe } from './probe';
 
@@ -209,4 +209,146 @@ test('classic island (island=classic): no request under /assets/island-c/', asyn
   expect(await islandProbe(page, (pr: Probe) => pr.hasNode('island-c'))).toBe(false);
   expect(rec.requests.filter((u) => u.includes('/assets/island-c/'))).toEqual([]);
   expect(errors, 'uncaught page errors').toEqual([]);
+});
+
+/** Open ground between the HUD pieces, where a drag pans the camera. */
+async function groundPoint(page: Page) {
+  const box = (await page.getByTestId('island').locator('canvas').boundingBox())!;
+  return { x: box.x + box.width * 0.5, y: box.y + box.height * 0.62 };
+}
+
+/** One full drag (down, `steps` moves, up). `during` runs once, while the button is still down, after the first moves. */
+async function drag(page: Page, dx: number, dy: number, during?: () => Promise<void>) {
+  const from = await groundPoint(page);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx / 2, from.y + dy / 2, { steps: 4 });
+  await during?.();
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 4 });
+  await page.mouse.up();
+}
+
+/** A drag that must move the camera target by more than `min` (polled: the stand-in island draws slowly). */
+async function expectDragMoves(page: Page, dx: number, dy: number, label: string, min = 0.5) {
+  const before = await camera(page);
+  await drag(page, dx, dy);
+  await expect
+    .poll(async () => {
+      const now = await camera(page);
+      return Math.hypot(now.target.x - before.target.x, now.target.z - before.target.z);
+    }, { timeout: 30_000, message: `${label}: the drag moves the camera` })
+    .toBeGreaterThan(min);
+  await stillCamera(page);
+}
+
+/** A wheel zoom over open ground that must change the camera distance. */
+async function expectWheelZooms(page: Page, label: string) {
+  const before = await stillCamera(page);
+  const at = await groundPoint(page);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.wheel(0, -400);
+  await expect
+    .poll(async () => Math.abs((await camera(page)).distance - before.distance), { timeout: 30_000, message: `${label}: the wheel zooms` })
+    .toBeGreaterThan(0.05);
+  await stillCamera(page);
+}
+
+test('island C: scene re-renders in the middle of a drag leave the camera controls working (drag, wheel, drag)', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await register(page, 'islandrr');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openDefault(page, 6);
+
+  // The drag with re-renders: the controls must not lose their pointer listeners.
+  const start = await stillCamera(page);
+  await drag(page, -150, 40, async () => {
+    for (let i = 0; i < 4; i++) {
+      await islandProbe(page, (pr: Probe) => pr.rerender());
+      await page.mouse.move((await groundPoint(page)).x - 75 - i * 3, (await groundPoint(page)).y + 20);
+    }
+  });
+  await expect
+    .poll(async () => {
+      const now = await camera(page);
+      return Math.hypot(now.target.x - start.target.x, now.target.z - start.target.z);
+    }, { timeout: 30_000, message: 'the drag with re-renders moves the camera' })
+    .toBeGreaterThan(0.3);
+  await stillCamera(page);
+
+  await expectDragMoves(page, 130, -60, 'second drag (after the re-rendered one)');
+  await expectWheelZooms(page, 'wheel after the re-rendered drag');
+  await expectDragMoves(page, -120, 70, 'third drag (after the wheel)');
+  expect(errors, 'uncaught page errors').toEqual([]);
+});
+
+test('island C: drags keep working at automatic quality (five drags over the first 15 s, then the wheel)', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await register(page, 'islandqa');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // One visit with quality=auto clears any stored level; then the page opens with no quality parameter at all.
+  await page.goto(gameUrl('e2e=1&quality=auto', null));
+  await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
+  await page.goto(gameUrl('e2e=1', null));
+  await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
+  // Interactive: the probe exists, the monsters stand on the island and the renderer has drawn frames.
+  await expect
+    .poll(() => page.evaluate(() => {
+      const p = (window as unknown as { __island?: Probe }).__island;
+      return p ? { n: p.monsters().length, drawn: p.frames() > 0 } : null;
+    }), { timeout: 90_000, intervals: [250, 500, 1_000] })
+    .toEqual({ n: 6, drawn: true });
+
+  const t0 = Date.now();
+  const levels: Array<number | null> = [await islandProbe(page, (pr: Probe) => pr.level())];
+  const dirs = [[-140, 30], [120, -50], [-100, -60], [130, 40], [-120, 20]] as const;
+  for (const [i, [dx, dy]] of dirs.entries()) {
+    // Spacing: drag i starts no earlier than i * 3.5 s after the first (a lower bound, a slow drag only delays the next).
+    const wait = i * 3_500 - (Date.now() - t0);
+    if (wait > 0) await page.waitForTimeout(wait);
+    await expectDragMoves(page, dx, dy, `drag ${i + 1} at automatic quality`, 0.3);
+    levels.push(await islandProbe(page, (pr: Probe) => pr.level()));
+  }
+  console.log(`quality levels seen (start, then after each drag): ${levels.join(' ')}`);
+  expect(levels.every((l) => typeof l === 'number'), 'the level was readable every time').toBe(true);
+  await expectWheelZooms(page, 'wheel at automatic quality');
+  expect(errors, 'uncaught page errors').toEqual([]);
+});
+
+test('island C: a monster click opens the detail card; closing it leaves the island interactive', async ({ page }) => {
+  test.setTimeout(150_000);
+  await register(page, 'islandmc');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openDefault(page, 6);
+  const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
+  const pt = await pointAt(page, 'island-monster-h2', 0.5 * scale);
+  await page.mouse.click(pt.x, pt.y);
+  const detail = page.locator('[role="dialog"][aria-modal="true"]:has(.cdx-detail)');
+  await expect(detail).toBeVisible();
+  await expect(detail.locator('.cdx-detail')).toContainText('H₂ ·');
+  await detail.getByRole('button', { name: 'Đóng' }).click();
+  await expect(detail).toHaveCount(0);
+  await expectDragMoves(page, -140, 40, 'drag after the detail card closed');
+});
+
+test('island C: harvesting a ready session from the island row opens the result; closing it leaves the island interactive', async ({ page }) => {
+  test.setTimeout(150_000);
+  // The harvest is mocked (2 NaCl) like in the room specs, so no real First Discovery is claimed.
+  const brd = await mockBreeding(page);
+  brd.sessions = sessionsMix;
+  await register(page, 'islandhv');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openDefault(page, 6);
+  const rows = page.getByRole('region', { name: 'Máy đang chạy' }).getByTestId('session');
+  await expect(rows).toHaveCount(2);
+  await rows.filter({ hasText: 'Xong' }).getByRole('button', { name: 'Thu hoạch' }).click();
+  const result = page.getByRole('dialog', { name: 'Kết quả' });
+  await expect(result).toBeVisible();
+  await result.getByRole('button', { name: 'Đóng' }).click();
+  await expect(result).toHaveCount(0);
+  await expect(rows).toHaveCount(1);
+  await expectDragMoves(page, 130, -50, 'drag after the result closed');
 });

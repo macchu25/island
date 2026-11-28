@@ -340,6 +340,9 @@ export function IslandCScene({
   const [files, setFiles] = useState<FileCounts>({ loaded: 0, failed: 0, total: 0, texturesFailed: 0 });
   const setDpr = useThree((s) => s.setDpr);
   const [gate] = useState(() => new PointerGate());
+  // Test hook (`?e2e` only): the probe bumps this to re-render the scene at a chosen moment.
+  const [, setRenders] = useState(0);
+  const rerender = useCallback(() => setRenders((n) => n + 1), []);
   useEffect(() => gate.attach(gl.domElement), [gate, gl]);
   const paused = useRoomOpen();
   const { state: quality, assetsReady } = useQuality(useIslandReady(filesSettled), gate, paused);
@@ -378,7 +381,7 @@ export function IslandCScene({
       <IslandMonsters />
       {stats && <IslandStatsProbe quality={quality} files={files} paused={paused} changing={stages.isChanging} />}
       <IslandControls avoid={hudRects} />
-      {e2eProbeEnabled() && <E2EProbe />}
+      {e2eProbeEnabled() && <E2EProbe onRerender={rerender} level={level} />}
     </>
   );
 }

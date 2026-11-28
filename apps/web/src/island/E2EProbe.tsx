@@ -1,6 +1,6 @@
 import { useProgress } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Vector3, type Object3D } from 'three';
 import { CAMERA_LIMITS } from './camera';
 import { LAYOUT } from './layout';
@@ -22,6 +22,10 @@ export interface IslandProbe {
   camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
   /** How many frames the renderer has drawn since the page opened (three's gl.info.render.frame). */
   frames(): number;
+  /** Forces a React re-render of the island scene (the parent of the camera controls), at a moment the test chooses. */
+  rerender(): void;
+  /** The island's current quality level (0..4); null on the classic island. */
+  level(): number | null;
   limits: { island: typeof LAYOUT.island; targetFraction: number; maxDistance: number; monsterScale: number };
 }
 
@@ -39,7 +43,9 @@ interface OrbitLike {
   maxDistance: number;
 }
 
-export function E2EProbe() {
+export function E2EProbe({ onRerender, level }: { onRerender?: () => void; level?: number }) {
+  const levelRef = useRef<number | null>(level ?? null);
+  levelRef.current = level ?? null;
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -72,12 +78,14 @@ export function E2EProbe() {
         return { target: { x: t.x, z: t.z }, distance: camera.position.distanceTo(t), maxDistance: controls?.maxDistance ?? NaN };
       },
       frames: () => gl.info.render.frame,
+      rerender: () => onRerender?.(),
+      level: () => levelRef.current,
       limits: { island: LAYOUT.island, targetFraction: CAMERA_LIMITS.targetFraction, maxDistance: CAMERA_LIMITS.maxDistance, monsterScale: MONSTER_ISLAND_SCALE },
     };
     return () => {
       delete window.__island;
     };
-  }, [scene, camera, size, controls, gl]);
+  }, [scene, camera, size, controls, gl, onRerender]);
   return null;
 }
 

@@ -86,7 +86,7 @@ export const STABLE_S = 6;
 export const POINTER_QUIET_MS = 300;
 
 export const STORAGE_KEY = 'chemimon.islandc.level';
-export const STORAGE_VERSION = 1;
+export const STORAGE_VERSION = 2;
 
 const asLevel = (v: unknown): Level | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 4 ? (v as Level) : null);
 
@@ -116,7 +116,7 @@ export interface LevelStore {
   clear(): void;
 }
 
-/** localStorage under STORAGE_KEY as `{"v":1,"level":N}`; private mode or disabled storage throws, which is caught. */
+/** localStorage under STORAGE_KEY as `{"v":2,"level":N}`; private mode or disabled storage throws, which is caught. */
 export function localLevelStore(storage: () => Storage | undefined = () => (typeof window === 'undefined' ? undefined : window.localStorage)): LevelStore {
   return {
     read() {
