@@ -585,3 +585,39 @@ describe('island C: one shader program set for every quality level', () => {
     }
   });
 });
+
+describe('island C texture steps without frames', () => {
+  it('a timer steps the texture uploads only while the frame loop is stopped (behind a room), never between running frames', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let get: (() => { setFrameloop: (f: 'always' | 'demand' | 'never') => void }) | null = null;
+    function GrabStore() {
+      grabbed = useThree((s) => s.gl);
+      get = useThree((s) => s.get) as unknown as typeof get;
+      return null;
+    }
+    const wrap = client();
+    const world = (level: Level) => wrap(<><GrabStore /><IslandCWorld manifest={MANIFEST} level={level} onReady={() => {}} /></>);
+    const r = await ReactThreeTestRenderer.create(world(1));
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    await act(async () => { await r.advanceFrames(2, 0.016); });
+    const init = vi.spyOn(grabbed!, 'initTexture');
+    // The test renderer keeps its loop at 'never' and draws frames on request; 'demand' stands for a running loop here.
+    act(() => get!().setFrameloop('demand'));
+    await act(async () => { await r.update(world(4)); });
+    await vi.waitFor(() => expect(textureUrls.some((u) => u.endsWith('_n.webp'))).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    // Switching to 'demand' may draw one frame (r3f invalidates); after that only frames step it, however slow.
+    await act(async () => void vi.advanceTimersByTime(2000));
+    const c0 = init.mock.calls.length;
+    expect(c0).toBeLessThanOrEqual(1);
+    await act(async () => void vi.advanceTimersByTime(2000));
+    expect(init, 'no timer step while the loop runs').toHaveBeenCalledTimes(c0);
+    await act(async () => { await r.advanceFrames(3, 1.2); });
+    expect(init).toHaveBeenCalledTimes(c0 + 3);
+    // Behind a room the loop is stopped: the timer steps it, one upload per tick.
+    act(() => get!().setFrameloop('never'));
+    await act(async () => void vi.advanceTimersByTime(1000));
+    expect(init).toHaveBeenCalledTimes(c0 + 3 + 4);
+    act(() => get!().setFrameloop('never'));
+  });
+});

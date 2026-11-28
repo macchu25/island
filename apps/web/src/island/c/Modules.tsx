@@ -179,7 +179,11 @@ interface Loader {
 }
 const LoaderContext = createContext<Loader | null>(null);
 
-/** The library steps from a timer when no frame has stepped it for this long (frame loop paused behind a room). */
+/**
+ * While the frame loop does not run (paused behind a room, or a hidden tab), the library steps from a timer every
+ * this many ms, so a texture set still lands. Never while frames run, however slow: a frame steps it, and a timer
+ * step between two slow frames would put a second upload into one frame interval.
+ */
 export const STEP_IDLE_MS = 250;
 
 /**
@@ -221,6 +225,7 @@ export function ModuleLoader({
 }) {
   const camera = useThree((s) => s.camera) as { fov?: number };
   const gl = useThree((s) => s.gl);
+  const getState = useThree((s) => s.get);
   const size = useThree((s) => s.size);
   const [order] = useState(() => {
     const aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9;
@@ -246,25 +251,20 @@ export function ModuleLoader({
   useEffect(() => {
     if (own && generation !== firstGeneration.current) own.library.contextRestored();
   }, [own, generation]);
-  // One texture step per rendered frame (at most one upload); a timer steps it while no frame runs.
-  const lastStep = useRef(0);
+  // One texture step per rendered frame (at most one upload); a timer steps it only while the frame loop is stopped.
   useFrame(({ scene }) => {
     // Only the detailed water takes the environment; with it off there is no per-frame work.
     if (water) own?.looks.syncEnvironment(scene.environment);
-    if (!own) return;
-    own.library.step();
-    lastStep.current = performance.now();
+    own?.library.step();
   });
   useEffect(() => {
     if (!own) return;
     const id = setInterval(() => {
-      if (own.library.busy && performance.now() - lastStep.current >= STEP_IDLE_MS) {
-        own.library.step();
-        lastStep.current = performance.now();
-      }
+      const stopped = getState().frameloop === 'never' || (typeof document !== 'undefined' && document.hidden);
+      if (stopped && own.library.busy) own.library.step();
     }, STEP_IDLE_MS);
     return () => clearInterval(id);
-  }, [own]);
+  }, [own, getState]);
   const [texturesDone, setTexturesDone] = useState(false);
   const [texturesFailed, setTexturesFailed] = useState(0);
   const tier = tierOf(level);
