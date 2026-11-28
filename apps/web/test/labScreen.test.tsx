@@ -4,7 +4,11 @@ import { expect, it, vi } from 'vitest';
 
 /* The island canvas holds the pause once, beside the scene (not inside one scene variant). */
 vi.mock('@react-three/fiber', () => ({ Canvas: ({ children }: { children: unknown }) => <div data-testid="canvas">{children as never}</div> }));
-vi.mock('../src/island/IslandScene', () => ({ IslandScene: () => <i data-testid="scene" /> }));
+// The scene chooser (island C by default, classic with island=classic) stands in for whichever scene is shown.
+vi.mock('../src/island/IslandView', async (orig) => ({
+  ...(await orig<typeof import('../src/island/IslandView')>()),
+  IslandView: () => <i data-testid="scene" />,
+}));
 vi.mock('../src/island/PauseBehindRooms', () => ({ PauseBehindRooms: () => <i data-testid="pause" /> }));
 vi.mock('../src/hud/Hud', () => ({ Hud: () => null }));
 

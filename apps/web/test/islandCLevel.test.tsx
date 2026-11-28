@@ -3,7 +3,7 @@ import { useThree } from '@react-three/fiber';
 import { act } from 'react';
 import { DefaultLoadingManager, type WebGLRenderer } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { islandVariant, rehearsalEnabled } from '../src/island/c/variant';
+import { islandVariant, standinsEnabled, statsEnabled } from '../src/island/c/variant';
 import { PointerGate } from '../src/island/c/pointer';
 import type { Level, LevelStore } from '../src/island/c/quality';
 import { useIslandReady, useQuality, type QualityEnv, type QualityState } from '../src/island/c/useQuality';
@@ -12,16 +12,28 @@ import { COMPILE_GIVE_UP_S, IDLE_GIVE_UP_S, WARMUP_S } from '../src/island/c/tie
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('variant', () => {
-  it('c only with island=c', () => {
+  it('island C is the default map; classic only with island=classic', () => {
+    expect(islandVariant('')).toBe('c');
+    expect(islandVariant('?e2e')).toBe('c');
     expect(islandVariant('?island=c&e2e')).toBe('c');
-    expect(islandVariant('?e2e')).toBe('classic');
-    expect(islandVariant('?island=d')).toBe('classic');
-    expect(islandVariant('')).toBe('classic');
+    expect(islandVariant('?island=d')).toBe('c');
+    expect(islandVariant('?island=classic')).toBe('classic');
+    expect(islandVariant('?e2e=1&island=classic')).toBe('classic');
   });
-  it('rehearsal needs island=c and rehearsal=1', () => {
-    expect(rehearsalEnabled('?island=c&rehearsal=1')).toBe(true);
-    expect(rehearsalEnabled('?rehearsal=1')).toBe(false);
-    expect(rehearsalEnabled('?island=c')).toBe(false);
+  it('stand-ins are on by default on island C; standins=0 turns them off', () => {
+    expect(standinsEnabled('')).toBe(true);
+    expect(standinsEnabled('?island=c')).toBe(true);
+    expect(standinsEnabled('?standins=1')).toBe(true);
+    expect(standinsEnabled('?standins=0')).toBe(false);
+    expect(standinsEnabled('?island=classic')).toBe(false);
+  });
+  it('the readout needs stats=1 (rehearsal=1 is an alias), on island C only', () => {
+    expect(statsEnabled('')).toBe(false);
+    expect(statsEnabled('?stats=1')).toBe(true);
+    expect(statsEnabled('?rehearsal=1')).toBe(true);
+    expect(statsEnabled('?island=c&stats=1')).toBe(true);
+    expect(statsEnabled('?stats=0')).toBe(false);
+    expect(statsEnabled('?island=classic&stats=1')).toBe(false);
   });
 });
 

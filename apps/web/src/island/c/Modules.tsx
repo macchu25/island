@@ -174,7 +174,7 @@ interface Loader {
   settled: (key: ModuleKey) => boolean;
   failed: (key: ModuleKey) => boolean;
   settle: (key: ModuleKey, ok: boolean) => void;
-  /** Rehearsal mode only: receives each prepared scene once it has loaded (null when it unmounts). */
+  /** Stand-ins only: receives each prepared scene once it has loaded (null when it unmounts). */
   onScene?: (key: ModuleKey, scene: Object3D | null) => void;
 }
 const LoaderContext = createContext<Loader | null>(null);

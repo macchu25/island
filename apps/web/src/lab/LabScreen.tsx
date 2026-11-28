@@ -32,7 +32,7 @@ export function LabScreen() {
   const [result, setResult] = useState<CollectResponse | null>(null);
   const running = (me?.sessions ?? []).some((s) => s.status === 'running');
   const root = useRef<HTMLDivElement>(null);
-  // Read once: the island variant is fixed for the page (?island=c).
+  // Read once: the island variant is fixed for the page (island C, or `?island=classic`).
   const [search] = useState(() => (typeof window === 'undefined' ? '' : window.location.search));
   // Pixel ratio: classic is a fixed range; island C reports its quality level's ratio (cap and pixel budget).
   // A change never remounts the Canvas.
@@ -80,7 +80,7 @@ export function LabScreen() {
       {room === 'labs' && <LabsPanel />}
       {panel === 'monster' && <MonsterDetail />}
       {result && <DiscoveryOverlay result={result} onClose={() => setResult(null)} />}
-      {/* Development readout, `?island=c&rehearsal=1` or `?island=c&stats=1` only. */}
+      {/* Development readout over island C, `?stats=1` (alias `?rehearsal=1`) only. */}
       {statsEnabled(search) && <StatsOverlay />}
     </div>
   );

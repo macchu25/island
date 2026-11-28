@@ -49,8 +49,8 @@ vi.mock('@react-three/drei', async (orig) => ({
 import { IslandView } from '../src/island/IslandView';
 import { IslandCWorld } from '../src/island/c/IslandCScene';
 import { parseIslandCManifest } from '../src/island/c/manifest';
-import { rehearsalPlan } from '../src/island/c/Rehearsal';
-import { StatsOverlay, statsText } from '../src/island/c/StatsOverlay';
+import { BASE_DROP, standinPlan } from '../src/island/c/Standins';
+import { PLATE_TOP, StatsOverlay, statsText } from '../src/island/c/StatsOverlay';
 import { drawnCounts, frameClock, markFrame, publishStats, resetFrameClock, summarize } from '../src/island/c/stats';
 import { LAYOUT } from '../src/island/layout';
 import { LabScreen } from '../src/lab/LabScreen';
@@ -134,18 +134,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('rehearsal pure logic', () => {
-  it('rehearsalPlan puts breeding on every building plot and metal on every habitat plot', () => {
-    const plan = rehearsalPlan(MANIFEST, LAYOUT);
-    expect(plan.places).toHaveLength(13);
-    expect(plan.places.filter((p) => p.file === 'breeding')).toHaveLength(6);
-    expect(plan.places.filter((p) => p.file === 'metal')).toHaveLength(7);
+describe('stand-in pure logic', () => {
+  it('standinPlan puts breeding on every unbuilt building plot and metal on every unbuilt habitat plot', () => {
+    const plan = standinPlan(MANIFEST, LAYOUT);
+    // 13 plots, 2 of them built (breeding, metal): 11 stand-ins.
+    expect(plan.places).toHaveLength(11);
+    expect(plan.places.filter((p) => p.file === 'breeding')).toHaveLength(5);
+    expect(plan.places.filter((p) => p.file === 'metal')).toHaveLength(6);
+    expect(plan.places.find((p) => p.id === 'breeding'), 'a built plot gets no stand-in').toBeUndefined();
+    expect(plan.places.find((p) => p.id === 'metal'), 'a built plot gets no stand-in').toBeUndefined();
     for (const [id, plot] of Object.entries(LAYOUT.buildings)) {
+      if (id === 'breeding') continue;
       expect(plan.places.find((p) => p.id === id), id).toEqual({ id, file: 'breeding', x: plot.x, z: plot.z, scale: plot.r / LAYOUT.buildings.breeding.r });
     }
     for (const [id, plot] of Object.entries(LAYOUT.habitats)) {
+      if (id === 'metal') continue;
       expect(plan.places.find((p) => p.id === id), id).toEqual({ id, file: 'metal', x: plot.x, z: plot.z, scale: plot.r / LAYOUT.habitats.metal.r });
     }
+    // A plot whose own file ships later loses its stand-in.
+    const withMarket = { ...MANIFEST, files: { ...MANIFEST.files, market: MANIFEST.files.breeding! } };
+    expect(standinPlan(withMarket, LAYOUT).places.find((p) => p.id === 'market')).toBeUndefined();
     expect(plan.places.find((p) => p.id === 'extractor')!.scale).toBeCloseTo(2.2 / 3.0, 10);
     expect(plan.places.find((p) => p.id === 'quarry')!.scale).toBeCloseTo(5.0 / 4.6, 10);
     expect(plan.scatterCopies).toBe(4);
@@ -183,7 +191,7 @@ describe('rehearsal pure logic', () => {
   });
 });
 
-describe('rehearsal readout text', () => {
+describe('readout text', () => {
   const GPU = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002560) Direct3D11 vs_5_0 ps_5_0, D3D11)';
   const reading = {
     fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, stalls: 0, maxFrameMs: 21, level: 4 as const, ceiling: 4 as const, source: null, dpr: 1.75,
@@ -272,30 +280,32 @@ describe('stats plate', () => {
   });
 });
 
-describe('rehearsal mode', () => {
+describe('stand-ins and the readout on the page', () => {
   it('the plate says island C is not loaded when its manifest fails', async () => {
     manifestStatus = 404;
-    setUrl('?island=c&rehearsal=1');
+    setUrl('?stats=1');
     const view = render(client()(<LabScreen />));
     expect(await screen.findByText('island c: not loaded (classic shown)')).toBeInTheDocument();
     view.unmount();
   });
 
-  it('the stats overlay is absent without rehearsal=1 or stats=1 and present with either', async () => {
-    for (const [search, present] of [['?island=c', false], ['?island=c&rehearsal=1', true], ['?island=c&stats=1', true], ['?rehearsal=1', false], ['?stats=1', false]] as const) {
+  it('the stats overlay needs stats=1 (alias rehearsal=1); it sits at the left edge below the top bar', async () => {
+    const cases = [['', false], ['?island=c', false], ['?stats=1', true], ['?rehearsal=1', true], ['?island=c&stats=1', true], ['?island=classic&stats=1', false], ['?stats=0', false]] as const;
+    for (const [search, present] of cases) {
       setUrl(search);
       const view = render(client()(<LabScreen />));
       expect(screen.getByText('CHEMIMON')).toBeInTheDocument();
       if (present) {
         const plate = screen.getByTestId('island-stats');
         expect(plate.style.position).toBe('fixed');
-        expect(plate.style.bottom).toBe('0px');
+        expect(plate.style.top).toBe(`${PLATE_TOP}px`);
+        expect(plate.style.bottom).toBe('');
         expect(plate.style.left).toBe('0px');
         expect(plate.style.padding).toBe('12px');
         expect(plate.style.fontSize).toBe('14px');
         expect(plate.style.fontFamily).toBe('monospace');
         expect(plate.style.pointerEvents).toBe('none');
-        // Not a HUD rect: the start view must not move in rehearsal mode.
+        // Not a HUD rect: the start view must not move with the readout on.
         expect(plate.hasAttribute('data-hud')).toBe(false);
       } else {
         expect(screen.queryByTestId('island-stats'), search).toBeNull();
@@ -305,10 +315,10 @@ describe('rehearsal mode', () => {
   });
 
   it('window.__islandStats reports the forced level and the renderer counters', async () => {
-    const search = '?island=c&rehearsal=1&tier=low';
+    const search = '?stats=1&tier=low';
     setUrl(search);
     const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search={search} /></>));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'rehearsal:tuft-a')).toHaveLength(3));
+    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
     const gl = grabbed!;
     // As LabScreen's Canvas: shadows on, static shadow map (rendered only on request).
     gl.shadowMap.enabled = true;
@@ -350,11 +360,11 @@ describe('rehearsal mode', () => {
     expect(window.__islandStats).toBeUndefined();
   });
 
-  async function mountRehearsal(autoUpdate: boolean) {
-    const search = '?island=c&rehearsal=1&tier=high';
+  async function mountStandins(autoUpdate: boolean) {
+    const search = '?stats=1&tier=high';
     setUrl(search);
     const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search={search} /></>));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'rehearsal:tuft-a')).toHaveLength(3));
+    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
     const gl = grabbed!;
     gl.shadowMap.enabled = true;
     gl.shadowMap.autoUpdate = autoUpdate;
@@ -365,7 +375,7 @@ describe('rehearsal mode', () => {
   }
 
   it('while the WebGL context is lost (forced level too) the frame clock and the samples stop; ctx counts move', async () => {
-    const r = await mountRehearsal(false);
+    const r = await mountStandins(false);
     await act(async () => { await r.advanceFrames(10, 0.1); });
     const before = window.__islandStats!;
     const stamp = frameClock().lastFrameAt;
@@ -384,7 +394,7 @@ describe('rehearsal mode', () => {
   });
 
   it('frames over the sample cap are counted as stalls and kept out of the mean', async () => {
-    const r = await mountRehearsal(false);
+    const r = await mountStandins(false);
     const ms16 = Array(10).fill(0.016);
     // Two 1500 ms frames among 16 ms frames; the last one ends on a published reading.
     await act(async () => { await r.advanceFrames(32, [...ms16, 1.5, ...ms16, ...ms16, 1.5]); });
@@ -398,7 +408,7 @@ describe('rehearsal mode', () => {
   });
 
   it('with shadowMap.autoUpdate every frame is a shadow frame: tris and calls are n/a, not 0', async () => {
-    const r = await mountRehearsal(true);
+    const r = await mountStandins(true);
     await act(async () => { await r.advanceFrames(30, 0.1); });
     const s = window.__islandStats!;
     expect(s.tris).toBe(-1);
@@ -409,68 +419,93 @@ describe('rehearsal mode', () => {
     await act(async () => { await r.unmount(); });
   });
 
-  it('normal island C runs no rehearsal code', async () => {
-    setUrl('?island=c');
-    const r = await ReactThreeTestRenderer.create(client()(<IslandView search="?island=c" />));
-    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+  it('the default page draws the stand-ins and no readout; standins=0 draws only the built files', async () => {
+    setUrl('');
+    const r = await ReactThreeTestRenderer.create(client()(<IslandView search="" />));
+    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
     await act(async () => { await r.advanceFrames(10, 0.1); });
-    expect(prefixed(r.scene, 'rehearsal')).toHaveLength(0);
+    expect(named(r.scene, 'standin:breeding')).toHaveLength(5);
+    expect(named(r.scene, 'standin:metal')).toHaveLength(6);
+    expect(window.__islandStats).toBeUndefined();
+    await act(async () => { await r.unmount(); });
+    setUrl('?standins=0');
+    const only = await ReactThreeTestRenderer.create(client()(<IslandView search="?standins=0" />));
+    await vi.waitFor(() => expect(named(only.scene, 'tuft-a')).toHaveLength(1));
+    await act(async () => { await only.advanceFrames(10, 0.1); });
+    expect(prefixed(only.scene, 'standin')).toHaveLength(0);
     expect(window.__islandStats).toBeUndefined();
   });
 
-  it('with water=1 the detailed water is drawn once, never in the copies', async () => {
-    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={1} rehearsal water onReady={() => {}} />));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'rehearsal:tuft-a')).toHaveLength(3));
-    expect(named(r.scene, 'sea')).toHaveLength(1);
-    expect(((named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial).name).toBe('water');
-    expect(named(r.scene, 'rehearsal:sea')).toHaveLength(0);
-    expect(named(r.scene, 'rehearsal:base-land')).toHaveLength(3);
+  it('every plot keeps its click volume and sign with the stand-ins on', async () => {
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={1} standins onReady={() => {}} />));
+    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
+    for (const id of Object.keys(LAYOUT.buildings)) {
+      expect(named(r.scene, `hit-${id}`), id).toHaveLength(1);
+      expect(named(r.scene, `sign-${id}`), id).toHaveLength(1);
+    }
+    for (const id of Object.keys(LAYOUT.habitats)) expect(named(r.scene, `sign-${id}`), id).toHaveLength(1);
+    // The built plots draw their own file and no copy over it.
+    expect(named(r.scene, 'standin-place-breeding')).toHaveLength(0);
+    expect(named(r.scene, 'standin-place-metal')).toHaveLength(0);
   });
 
-  it('rehearsal copies share geometry, materials and instance buffers, and follow the tier', async () => {
+  it('with water=1 the detailed water is drawn once, never in the copies', async () => {
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={1} standins water onReady={() => {}} />));
+    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
+    expect(named(r.scene, 'sea')).toHaveLength(1);
+    expect(((named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial).name).toBe('water');
+    expect(named(r.scene, 'standin:sea')).toHaveLength(0);
+    expect(named(r.scene, 'standin:base-land')).toHaveLength(3);
+  });
+
+  it('stand-in copies share geometry, materials and instance buffers, and follow the level', async () => {
     const wrap = client();
     const onReady = vi.fn();
-    const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} level={1} rehearsal onReady={onReady} />));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'rehearsal:tuft-a')).toHaveLength(3));
+    const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} level={1} standins onReady={onReady} />));
+    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
     expect(onReady).toHaveBeenCalledTimes(1);
     // The originals once each, plus copies: 5 breeding, 6 metal, 3 base, 3 scatter.
     expect(named(r.scene, 'breeding')).toHaveLength(1);
     expect(named(r.scene, 'metal')).toHaveLength(1);
     expect(named(r.scene, 'sea')).toHaveLength(1);
     expect(named(r.scene, 'tuft-a')).toHaveLength(1);
-    expect(named(r.scene, 'rehearsal:breeding')).toHaveLength(5);
-    expect(named(r.scene, 'rehearsal:metal')).toHaveLength(6);
+    expect(named(r.scene, 'standin:breeding')).toHaveLength(5);
+    expect(named(r.scene, 'standin:metal')).toHaveLength(6);
     // The detailed water is off by default: the base copies carry no water, the one flat sea is not copied.
-    expect(named(r.scene, 'rehearsal:sea')).toHaveLength(0);
-    expect(named(r.scene, 'rehearsal:base-land')).toHaveLength(3);
+    expect(named(r.scene, 'standin:sea')).toHaveLength(0);
+    expect(named(r.scene, 'standin:base-land')).toHaveLength(3);
     // No second download: one cached scene per file.
     expect(scenes.size).toBe(4);
     expect(new Set(gltfUrls).size).toBe(4);
     const src = (n: string) => named(r.scene, n)[0] as Mesh;
     for (const n of ['breeding', 'metal', 'base-land', 'tuft-a']) {
-      for (const c of named(r.scene, `rehearsal:${n}`) as Mesh[]) {
+      for (const c of named(r.scene, `standin:${n}`) as Mesh[]) {
         expect(c.geometry, n).toBe(src(n).geometry);
         expect(c.material, n).toBe(src(n).material);
       }
     }
-    const tufts = () => named(r.scene, 'rehearsal:tuft-a') as InstancedMesh[];
+    const tufts = () => named(r.scene, 'standin:tuft-a') as InstancedMesh[];
     for (const t of tufts()) {
       expect(t.instanceMatrix).toBe((src('tuft-a') as InstancedMesh).instanceMatrix);
       expect(t.count).toBe(200);
     }
     // Places at their plot, scaled by plot radius.
-    const extractor = named(r.scene, 'rehearsal-place-extractor')[0]!;
+    const extractor = named(r.scene, 'standin-place-extractor')[0]!;
     expect([extractor.position.x, extractor.position.z]).toEqual([LAYOUT.buildings.extractor.x, LAYOUT.buildings.extractor.z]);
     expect(extractor.scale.x).toBeCloseTo(2.2 / 3.0, 10);
-    expect(named(r.scene, 'rehearsal-place-breeding')).toHaveLength(0);
-    expect(named(r.scene, 'rehearsal-place-metal')).toHaveLength(0);
+    expect(named(r.scene, 'standin-place-breeding')).toHaveLength(0);
+    expect(named(r.scene, 'standin-place-metal')).toHaveLength(0);
     // Base and scatter copies turn 90, 180, 270 degrees around the island centre.
     for (const key of ['base', 'scatter']) {
-      const turns = [1, 2, 3].map((k) => named(r.scene, `rehearsal-${key}-${k}`)[0]!);
+      const turns = [1, 2, 3].map((k) => named(r.scene, `standin-${key}-${k}`)[0]!);
       expect(turns.map((g) => g.rotation.y)).toEqual([Math.PI / 2, Math.PI, (3 * Math.PI) / 2]);
       for (const g of turns) expect([g.position.x, g.position.z]).toEqual([LAYOUT.island.cx, LAYOUT.island.cz]);
     }
-    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} level={4} rehearsal onReady={onReady} />)); });
+    // Each extra base copy sits lower than the one before, the real file on top: no coplanar ground.
+    expect(BASE_DROP).toBe(0.004);
+    expect([1, 2, 3].map((k) => named(r.scene, `standin-base-${k}`)[0]!.position.y)).toEqual([-0.004, -0.008, -0.012].map((y) => expect.closeTo(y, 10)));
+    expect([1, 2, 3].map((k) => named(r.scene, `standin-scatter-${k}`)[0]!.position.y)).toEqual([0, 0, 0]);
+    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} level={4} standins onReady={onReady} />)); });
     for (const t of tufts()) expect(t.count).toBe(500);
     expect(scenes.size).toBe(4);
   });

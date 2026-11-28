@@ -36,7 +36,7 @@ export function gpuName(gl: WebGLRenderer): string {
 }
 
 /**
- * Inside the Canvas, `rehearsal=1` or `stats=1` only. Every frame (unless the context is lost) stamps the frame clock. Each frame it runs before the render, so `gl.info.render` still
+ * Inside the Canvas, `stats=1` (alias `rehearsal=1`) only. Every frame (unless the context is lost) stamps the frame clock. Each frame it runs before the render, so `gl.info.render` still
  * holds the previous frame's totals (three.js resets them at the start of every render, then draws the shadow
  * map, then the scene). A frame that renders the shadow map is flagged and its totals are skipped, so every
  * reading is one main pass without the shadow pass. If no such frame comes for SHADOW_NA_S (shadowMap.autoUpdate
@@ -135,10 +135,16 @@ export function IslandStatsProbe({ quality, files }: { quality: QualityState; fi
 }
 
 // Development readout, not player text: opaque plate, bottom left; only the copy button takes pointer input.
+/**
+ * Top of the plate (css px): at the left edge just below the HUD's top bar, so it covers no HUD piece (the running
+ * rows sit bottom left, the extractor and the quests in the right column).
+ */
+export const PLATE_TOP = 84;
+
 const PLATE: CSSProperties = {
   position: 'fixed',
   left: 0,
-  bottom: 0,
+  top: PLATE_TOP,
   zIndex: 60,
   margin: 0,
   padding: 12,
@@ -233,7 +239,7 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** DOM plate over the Canvas. The caller renders it only with `rehearsal=1` or `stats=1`. */
+/** DOM plate over the Canvas. The caller renders it only with `stats=1` (alias `rehearsal=1`). */
 export function StatsOverlay() {
   const s = useSyncExternalStore(subscribeStats, getStats, () => null);
   // Same query as the island view (no second fetch): failed means the classic island is showing.

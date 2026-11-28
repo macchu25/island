@@ -2,7 +2,7 @@ import { DoubleSide, Frustum, Matrix4, type Camera, type InstancedMesh, type Mat
 import type { Level, QualitySource } from './quality';
 
 /**
- * Rehearsal stats (development only, `?island=c&rehearsal=1` or `?island=c&stats=1`). `tris` and `drawCalls` are the renderer's own
+ * Island C stats (development only, `stats=1`, alias `rehearsal=1`). `tris` and `drawCalls` are the renderer's own
  * counters for one main-pass frame: frames that also render the shadow map are skipped, so the shadow pass is
  * never included. `islandTris` / `islandDrawCalls` subtract what the monsters drew in that frame.
  */

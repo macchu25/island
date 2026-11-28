@@ -7,29 +7,38 @@ import { stripWater, type ModuleKey } from './Modules';
 import { LEVELS, type Level } from './quality';
 
 /*
- * Rehearsal mode (`?island=c&rehearsal=1`): a LOAD TEST, not a picture. The one finished corner is repeated so
- * the scene draws about as many triangles as a finished island. Every building plot gets a copy of the breeding
- * file, every habitat plot a copy of the metal file, and the corner's base and scatter are repeated at 90 degree
- * turns around the island centre. The copies overlap each other and the real files (ground on ground, water on
- * water, buildings standing in the sea). That is expected and accepted: only the load is meant to be right.
+ * Stand-ins (default; `standins=0` turns them off): only the corner of island C is modelled so far, so until the
+ * other plots are built the finished corner's content stands in for them. Every building plot without its own
+ * file gets a copy of the breeding file, every habitat plot without one a copy of the metal file (scaled by plot
+ * radius), and the corner's base and scatter are repeated at 90 degree turns around the island centre. The scene
+ * then draws about as many triangles as a finished island. The copies overlap each other (ground on ground); each
+ * extra base copy sits BASE_DROP lower than the one before, so the real file is always on top and coplanar ground,
+ * paths and shore never z-fight. The detailed water is never copied (one flat sea is drawn once).
  *
  * Copies are clones of the node tree of the loaded, prepared scenes: same geometry, same materials, same
- * instance buffers. Nothing is downloaded again and no GPU buffer is duplicated.
+ * instance buffers. Nothing is downloaded again and no GPU buffer is duplicated. Click volumes, signs and monsters
+ * are not part of the copies: they belong to the plots and are drawn on every plot anyway.
  */
 
-export type RehearsalFile = 'breeding' | 'metal';
-export interface RehearsalPlace { id: string; file: RehearsalFile; x: number; z: number; scale: number }
+/** Height step between base copies: copy i (1 to 3) sits at y = -BASE_DROP x i, the real file (copy 0) on top. */
+export const BASE_DROP = 0.004;
+
+export type StandinFile = 'breeding' | 'metal';
+export interface StandinPlace { id: string; file: StandinFile; x: number; z: number; scale: number }
 
 /** Base copies (the original plus 3 turned ones): base.glb covers about a quarter of the island. */
 export const BASE_COPIES = 4;
 
-/** Every building plot gets `breeding`, every habitat plot `metal`, scaled by plot radius over the source plot radius. */
-export function rehearsalPlan(manifest: IslandCManifest, layout: IslandLayout): { places: RehearsalPlace[]; scatterCopies: number } {
-  const places: RehearsalPlace[] = [];
-  const add = (file: RehearsalFile, plots: Record<string, { x: number; z: number; r: number }>) => {
+/**
+ * Every building plot without its own file gets `breeding`, every habitat plot without one `metal`, scaled by plot
+ * radius over the source plot radius. A plot whose file exists (the source plots today) gets no stand-in.
+ */
+export function standinPlan(manifest: IslandCManifest, layout: IslandLayout): { places: StandinPlace[]; scatterCopies: number } {
+  const places: StandinPlace[] = [];
+  const add = (file: StandinFile, plots: Record<string, { x: number; z: number; r: number }>) => {
     const source = plots[file];
     if (!manifest.files[file] || !source) return;
-    for (const [id, p] of Object.entries(plots)) places.push({ id, file, x: p.x, z: p.z, scale: p.r / source.r });
+    for (const [id, p] of Object.entries(plots)) if (!manifest.files[id]) places.push({ id, file, x: p.x, z: p.z, scale: p.r / source.r });
   };
   add('breeding', layout.buildings);
   add('metal', layout.habitats);
@@ -40,11 +49,11 @@ export function rehearsalPlan(manifest: IslandCManifest, layout: IslandLayout): 
 /**
  * Node-tree clone that shares everything heavy with `source`: Mesh.copy keeps the geometry and material
  * references; InstancedMesh.copy would copy the instance matrices into a new buffer, so the copy is pointed
- * back at the source attributes. Node names get a `rehearsal:` prefix so scene lookups by name still find
+ * back at the source attributes. Node names get a `standin:` prefix so scene lookups by name still find
  * only the real files. The detailed water is never copied: four coplanar seas z-fight (the flat sea or, with
  * `water=1`, the one real water is drawn once).
  */
-export function rehearsalCopy(source: Object3D): Object3D {
+export function standinCopy(source: Object3D): Object3D {
   const copy = source.clone(true);
   const from: Object3D[] = [];
   const to: Object3D[] = [];
@@ -57,7 +66,7 @@ export function rehearsalCopy(source: Object3D): Object3D {
       im.instanceMatrix = src.instanceMatrix;
       im.instanceColor = src.instanceColor;
     }
-    if (o.name) o.name = `rehearsal:${o.name}`;
+    if (o.name) o.name = `standin:${o.name}`;
   });
   stripWater(copy);
   return copy;
@@ -65,12 +74,12 @@ export function rehearsalCopy(source: Object3D): Object3D {
 
 interface Placement { name: string; position: [number, number, number]; rotationY: number; scale: number; inner: [number, number, number] }
 
-function turns(key: string, copies: number): Placement[] {
+function turns(key: string, copies: number, drop = 0): Placement[] {
   const { cx, cz } = LAYOUT.island;
   // Copy 0 is the real file; copies past 4 repeat the same four angles.
   return Array.from({ length: Math.max(0, copies - 1) }, (_, i) => ({
-    name: `rehearsal-${key}-${i + 1}`,
-    position: [cx, 0, cz],
+    name: `standin-${key}-${i + 1}`,
+    position: [cx, drop > 0 ? -drop * (i + 1) : 0, cz],
     rotationY: (((i + 1) % 4) * Math.PI) / 2,
     scale: 1,
     inner: [-cx, 0, -cz],
@@ -80,7 +89,7 @@ function turns(key: string, copies: number): Placement[] {
 /** Copies of one loaded scene. Scatter copies follow the level's instance share, like the real scatter. */
 function Copies({ source, placements, level, scatter }: { source: Object3D; placements: Placement[]; level: Level; scatter: boolean }) {
   const gl = useThree((s) => s.gl);
-  const copies = useMemo(() => placements.map(() => rehearsalCopy(source)), [source, placements]);
+  const copies = useMemo(() => placements.map(() => standinCopy(source)), [source, placements]);
   useEffect(() => {
     // Static shadow map: render it once more so the copies cast shadows too.
     if (copies.length > 0) gl.shadowMap.needsUpdate = true;
@@ -105,18 +114,18 @@ function Copies({ source, placements, level, scatter }: { source: Object3D; plac
   );
 }
 
-/** All rehearsal copies, in world space. `scenes` holds the prepared scenes of the files that have loaded. */
-export function RehearsalCopies({ manifest, scenes, level }: { manifest: IslandCManifest; scenes: Readonly<Record<ModuleKey, Object3D>>; level: Level }) {
-  const plan = useMemo(() => rehearsalPlan(manifest, LAYOUT), [manifest]);
+/** All stand-in copies, in world space. `scenes` holds the prepared scenes of the files that have loaded. */
+export function StandinCopies({ manifest, scenes, level }: { manifest: IslandCManifest; scenes: Readonly<Record<ModuleKey, Object3D>>; level: Level }) {
+  const plan = useMemo(() => standinPlan(manifest, LAYOUT), [manifest]);
   const placements = useMemo(() => {
-    const at = (file: RehearsalFile): Placement[] =>
+    const at = (file: StandinFile): Placement[] =>
       plan.places
-        .filter((p) => p.file === file && p.id !== file)
-        .map((p) => ({ name: `rehearsal-place-${p.id}`, position: [p.x, 0, p.z], rotationY: 0, scale: p.scale, inner: [0, 0, 0] }));
-    return { breeding: at('breeding'), metal: at('metal'), base: turns('base', BASE_COPIES), scatter: turns('scatter', plan.scatterCopies) };
+        .filter((p) => p.file === file)
+        .map((p) => ({ name: `standin-place-${p.id}`, position: [p.x, 0, p.z], rotationY: 0, scale: p.scale, inner: [0, 0, 0] }));
+    return { breeding: at('breeding'), metal: at('metal'), base: turns('base', BASE_COPIES, BASE_DROP), scatter: turns('scatter', plan.scatterCopies) };
   }, [plan]);
   return (
-    <group name="rehearsal">
+    <group name="standins">
       {(['base', 'breeding', 'metal', 'scatter'] as const).map((k) => {
         const source = scenes[k];
         return source ? <Copies key={k} source={source} placements={placements[k]} level={level} scatter={k === 'scatter'} /> : null;

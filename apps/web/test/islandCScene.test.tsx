@@ -157,8 +157,8 @@ const directionalColors = (root: Root) =>
   root.findAll((n) => (n.instance as DirectionalLight).isDirectionalLight === true).map((n) => (n.instance as DirectionalLight).color.getHexString());
 
 describe('island C scene', () => {
-  it('classic variant fetches no island-c file', async () => {
-    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="" /></>));
+  it('classic variant (island=classic) fetches no island-c file', async () => {
+    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=classic" /></>));
     await vi.waitFor(() => expect(named(r.scene, 'island-fallback')).toHaveLength(1));
     await act(async () => { await r.advanceFrames(3, 0.016); });
     const all = [...fetched, ...gltfUrls, ...textureUrls];
@@ -204,7 +204,7 @@ describe('island C scene', () => {
     expect([...gltfUrls, ...textureUrls].every((u) => u.startsWith('/assets/island-c/'))).toBe(true);
     const gl = grabbed!;
     gl.toneMapping = AgXToneMapping;
-    await act(async () => { await r.update(client()(<IslandView search="" />)); });
+    await act(async () => { await r.update(client()(<IslandView search="?island=classic" />)); });
     expect(gl.toneMapping).not.toBe(AgXToneMapping);
   });
 

@@ -22,7 +22,7 @@ import { Glow, type GlowPoint } from './Glow';
 import { dirFrom, ENV_INTENSITY, FILL, FOG, HEMI, ISLAND_CENTRE, lin, MONSTER_FILL, SKY, SUN, TONE } from './look';
 import { useIslandCManifest, type IslandCManifest } from './manifest';
 import { ModuleLoader, ModulePlace, Modules, plotOf, type FileCounts, type ModuleKey } from './Modules';
-import { RehearsalCopies } from './Rehearsal';
+import { StandinCopies } from './Standins';
 import { PointerGate } from './pointer';
 import { LEVELS, pixelRatio, type Level } from './quality';
 import { IslandStatsProbe } from './StatsOverlay';
@@ -211,14 +211,15 @@ export function glowPoints(manifest: IslandCManifest, loaded: ReadonlySet<Module
 
 /**
  * Everything of island C that depends on the quality level: lights, shadow, files, glow, terrain group and
- * buildings. `level` comes from the caller so it can be driven directly. `rehearsal` adds the load-test copies.
+ * buildings. `level` comes from the caller so it can be driven directly. `standins` adds the stand-in copies on
+ * the plots that have no file yet (Standins.tsx).
  * `onTextures` / `beforeApply`: see ModuleLoader.
  */
 export function IslandCWorld({
   manifest,
   level,
   running = false,
-  rehearsal = false,
+  standins = false,
   onReady,
   onFiles,
   onTextures,
@@ -232,7 +233,7 @@ export function IslandCWorld({
   /** The detailed water (`water=1`); off by default: one flat sea instead. */
   water?: boolean;
   running?: boolean;
-  rehearsal?: boolean;
+  standins?: boolean;
   onReady?: () => void;
   onFiles?: (counts: FileCounts) => void;
   onTextures?: (level: Level) => void;
@@ -263,7 +264,7 @@ export function IslandCWorld({
         onReady={onReady}
         onFile={onFile}
         onFiles={onFiles}
-        onScene={rehearsal ? onScene : undefined}
+        onScene={standins ? onScene : undefined}
         onTextures={onTextures}
         beforeApply={beforeApply}
         water={water}
@@ -271,29 +272,29 @@ export function IslandCWorld({
         <Terrain model={<Modules />} />
         <Buildings running={running} model={model} />
       </ModuleLoader>
-      {rehearsal && <RehearsalCopies manifest={manifest} scenes={scenes} level={level} />}
+      {standins && <StandinCopies manifest={manifest} scenes={scenes} level={level} />}
       <Glow points={points} pools={LEVELS[level].glowPools} />
     </>
   );
 }
 
 /**
- * Island C (behind `?island=c`): same props and scene contract as IslandScene. The quality level starts low and
+ * Island C (the map; `?island=classic` shows the old one): same props and scene contract as IslandScene. The quality level starts low and
  * is measured once every file has settled and the scene is ready (useIslandReady, useQuality). `onPixelRatio`
  * reports the level's pixel ratio (cap and pixel budget for the canvas size) to the Canvas owner; it is
- * recomputed on resize. `rehearsal` (`&rehearsal=1`) adds the load-test copies; `rehearsal` or `stats`
- * (`&stats=1`) adds the stats probe. `water` (`&water=1`) draws the detailed water instead of the flat sea.
+ * recomputed on resize. `standins` (default on, `&standins=0` off) adds the stand-in copies; `stats` (`&stats=1`)
+ * adds the stats probe. `water` (`&water=1`) draws the detailed water instead of the flat sea.
  */
 export function IslandCScene({
   running = false,
-  rehearsal = false,
+  standins = false,
   stats = false,
   water = false,
   hudRects,
   onPixelRatio,
 }: {
   running?: boolean;
-  rehearsal?: boolean;
+  standins?: boolean;
   stats?: boolean;
   water?: boolean;
   hudRects?: () => NdcRect[];
@@ -318,7 +319,6 @@ export function IslandCScene({
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, [level, size.width, size.height, onPixelRatio]);
-  const probe = rehearsal || stats;
   if (!manifest) return null;
   return (
     <>
@@ -329,14 +329,14 @@ export function IslandCScene({
         generation={quality.generation}
         water={water}
         running={running}
-        rehearsal={rehearsal}
+        standins={standins}
         onReady={onReady}
-        onFiles={probe ? setFiles : undefined}
+        onFiles={stats ? setFiles : undefined}
         onTextures={assetsReady}
         beforeApply={beforeApply}
       />
       <IslandMonsters />
-      {probe && <IslandStatsProbe quality={quality} files={files} />}
+      {stats && <IslandStatsProbe quality={quality} files={files} />}
       <IslandControls avoid={hudRects} />
       {e2eProbeEnabled() && <E2EProbe />}
     </>
