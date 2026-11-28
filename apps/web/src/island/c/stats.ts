@@ -2,7 +2,7 @@ import { DoubleSide, Frustum, Matrix4, type Camera, type InstancedMesh, type Mat
 import type { Level, QualitySource } from './quality';
 
 /**
- * Rehearsal stats (development only, `?island=c&rehearsal=1`). `tris` and `drawCalls` are the renderer's own
+ * Rehearsal stats (development only, `?island=c&rehearsal=1` or `?island=c&stats=1`). `tris` and `drawCalls` are the renderer's own
  * counters for one main-pass frame: frames that also render the shadow map are skipped, so the shadow pass is
  * never included. `islandTris` / `islandDrawCalls` subtract what the monsters drew in that frame.
  */
@@ -31,8 +31,16 @@ export interface IslandStats {
   filesLoaded: number;
   filesTotal: number;
   filesFailed: number;
-  /** Textures of the active tier that failed or timed out. */
+  /** Textures of the active level's set that failed or timed out. */
   texturesFailed: number;
+  /** Unmasked renderer string (WEBGL_debug_renderer_info), else RENDERER, else 'unknown'. */
+  gpu: string;
+  /** Canvas drawing buffer in device pixels. */
+  canvasWidth: number;
+  canvasHeight: number;
+  /** WebGL context lost and restored events of this session. */
+  contextLost: number;
+  contextRestored: number;
 }
 
 declare global {
@@ -128,3 +136,27 @@ export function subscribeStats(listener: () => void): () => void {
 }
 
 export const getStats = (): IslandStats | null => current;
+
+/**
+ * When the last frame ran (performance.now() ms) and the longest gap between two frames this session. Stamped on
+ * every frame by the probe (not through the twice-a-second publish), read by the plate's own timer, so a
+ * scene whose frame loop stopped shows a growing number.
+ */
+const clock = { lastFrameAt: -1, longestGapMs: 0 };
+
+export function markFrame(now: number): void {
+  if (clock.lastFrameAt >= 0) clock.longestGapMs = Math.max(clock.longestGapMs, now - clock.lastFrameAt);
+  clock.lastFrameAt = now;
+}
+
+/** The tab became visible again: the hidden time is not a gap. */
+export function restartFrameGap(now: number): void {
+  if (clock.lastFrameAt >= 0) clock.lastFrameAt = now;
+}
+
+export function resetFrameClock(): void {
+  clock.lastFrameAt = -1;
+  clock.longestGapMs = 0;
+}
+
+export const frameClock = (): { lastFrameAt: number; longestGapMs: number } => ({ ...clock });

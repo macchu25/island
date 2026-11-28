@@ -1,14 +1,42 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from 'react';
-import type { Object3D } from 'three';
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import type { Object3D, WebGLRenderer } from 'three';
 import { useIslandCManifest } from './manifest';
 import type { FileCounts } from './Modules';
 import type { QualityState } from './useQuality';
-import { drawnCounts, getStats, publishStats, SHADOW_NA_S, STATS_PERIOD_S, STATS_WINDOW, subscribeStats, summarize, type IslandStats } from './stats';
+import {
+  drawnCounts,
+  frameClock,
+  getStats,
+  markFrame,
+  publishStats,
+  resetFrameClock,
+  restartFrameGap,
+  SHADOW_NA_S,
+  STATS_PERIOD_S,
+  STATS_WINDOW,
+  subscribeStats,
+  summarize,
+  type IslandStats,
+} from './stats';
 import { MAX_SAMPLE_MS } from './useQuality';
 
+const now = () => (typeof performance === 'undefined' ? Date.now() : performance.now());
+
+/** The unmasked renderer string, else RENDERER; 'unknown' when neither can be read (mock or lost context). */
+export function gpuName(gl: WebGLRenderer): string {
+  try {
+    const ctx = gl.getContext();
+    const ext = ctx.getExtension('WEBGL_debug_renderer_info') as { UNMASKED_RENDERER_WEBGL: number } | null;
+    const v: unknown = ext ? ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER);
+    return typeof v === 'string' && v.length > 0 ? v : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 /**
- * Inside the Canvas, rehearsal mode only. Each frame it runs before the render, so `gl.info.render` still
+ * Inside the Canvas, `rehearsal=1` or `stats=1` only. Every frame (unless the context is lost) stamps the frame clock. Each frame it runs before the render, so `gl.info.render` still
  * holds the previous frame's totals (three.js resets them at the start of every render, then draws the shadow
  * map, then the scene). A frame that renders the shadow map is flagged and its totals are skipped, so every
  * reading is one main pass without the shadow pass. If no such frame comes for SHADOW_NA_S (shadowMap.autoUpdate
@@ -20,10 +48,23 @@ export function IslandStatsProbe({ quality, files }: { quality: QualityState; fi
   qualityRef.current = quality;
   const filesRef = useRef(files);
   filesRef.current = files;
-  const r = useRef({ samples: [] as number[], deltas: [] as number[], stalls: 0, since: 0, sinceSteady: 0, shadowFrame: true, tris: 0, calls: 0, sun: null as Object3D | null });
-  useEffect(() => () => publishStats(null), []);
+  const r = useRef({ samples: [] as number[], deltas: [] as number[], stalls: 0, since: 0, sinceSteady: 0, shadowFrame: true, tris: 0, calls: 0, sun: null as Object3D | null, gpu: '' });
+  useEffect(() => {
+    resetFrameClock();
+    const onVisibility = () => {
+      if (!document.hidden) restartFrameGap(now());
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      publishStats(null);
+      resetFrameClock();
+    };
+  }, []);
   useFrame(({ gl, scene, camera }, delta) => {
     const s = r.current;
+    // A lost context draws nothing: the frame clock keeps the last real frame.
+    if (qualityRef.current.phase !== 'lost') markFrame(now());
     if (!s.shadowFrame) {
       s.tris = gl.info.render.triangles;
       s.calls = gl.info.render.calls;
@@ -51,15 +92,17 @@ export function IslandStatsProbe({ quality, files }: { quality: QualityState; fi
     const monsters = scene.getObjectByName('island-monsters');
     const m = monsters ? drawnCounts(monsters, camera) : { triangles: 0, calls: 0 };
     const na = casts && gl.shadowMap.enabled && gl.shadowMap.autoUpdate ? true : s.sinceSteady >= SHADOW_NA_S;
+    if (!s.gpu) s.gpu = gpuName(gl);
+    const q = qualityRef.current;
     publishStats({
       ...summarize(s.samples),
       stalls: s.stalls,
       maxFrameMs: Math.max(0, ...s.deltas),
       tris: na ? -1 : s.tris,
       drawCalls: na ? -1 : s.calls,
-      level: qualityRef.current.level,
-      ceiling: qualityRef.current.ceiling,
-      source: qualityRef.current.source,
+      level: q.level,
+      ceiling: q.ceiling,
+      source: q.source,
       dpr: gl.getPixelRatio(),
       monsters: monsters?.children.length ?? 0,
       monsterTris: m.triangles,
@@ -69,12 +112,17 @@ export function IslandStatsProbe({ quality, files }: { quality: QualityState; fi
       filesTotal: filesRef.current.total,
       filesFailed: filesRef.current.failed,
       texturesFailed: filesRef.current.texturesFailed,
+      gpu: s.gpu,
+      canvasWidth: gl.domElement.width,
+      canvasHeight: gl.domElement.height,
+      contextLost: q.contextLost,
+      contextRestored: q.contextRestored,
     });
   });
   return null;
 }
 
-// Development readout, not player text: opaque plate, bottom left, never takes pointer input.
+// Development readout, not player text: opaque plate, bottom left; only the copy button takes pointer input.
 const PLATE: CSSProperties = {
   position: 'fixed',
   left: 0,
@@ -91,33 +139,114 @@ const PLATE: CSSProperties = {
   pointerEvents: 'none',
 };
 
+const COPY: CSSProperties = {
+  position: 'absolute',
+  top: 6,
+  right: 6,
+  padding: '2px 8px',
+  fontFamily: 'monospace',
+  fontSize: 12,
+  background: '#2a3038',
+  color: '#f2f4f5',
+  border: '1px solid #4a525c',
+  borderRadius: 4,
+  cursor: 'pointer',
+  pointerEvents: 'auto',
+};
+
+/** Renderer strings longer than this are cut on the plate (the copied text keeps them whole). */
+export const GPU_CHARS = 40;
+/** The plate's own timer (ms): the last frame line grows even when no frame runs. */
+export const PLATE_TICK_MS = 500;
+
 const int = (n: number) => Math.round(n).toLocaleString('en-US');
 const count = (n: number) => (n < 0 ? 'n/a' : int(n));
+const secs = (ms: number) => (Math.max(0, ms) / 1000).toFixed(1);
+
+export interface TextClock {
+  now?: number;
+  lastFrameAt?: number;
+  longestGapMs?: number;
+  /** Whole renderer string (the copied text). */
+  full?: boolean;
+}
 
 /** `classicShown`: the island C manifest failed and the classic island is drawn, so no reading is island C. */
-export function statsText(s: IslandStats | null, classicShown = false): string {
+export function statsText(s: IslandStats | null, classicShown = false, clock: TextClock = {}): string {
   if (classicShown) return 'island c: not loaded (classic shown)';
   if (!s) return 'stats: waiting';
+  const gpu = clock.full || s.gpu.length <= GPU_CHARS ? s.gpu : `${s.gpu.slice(0, GPU_CHARS - 1)}…`;
+  const t = clock.now ?? now();
+  const last = clock.lastFrameAt ?? -1;
+  const gap = last >= 0 ? t - last : 0;
   return [
     `fps    ${s.fps.toFixed(1)}  ${s.frameMs.toFixed(1)} ms`,
     `tris   ${s.tris < 0 ? 'n/a (shadow auto)' : int(s.tris)}`,
     `island ${count(s.islandTris)}`,
     `calls  ${count(s.drawCalls)}  island ${count(s.islandDrawCalls)}`,
-    `level  ${s.level}${s.ceiling < 4 ? `  max ${s.ceiling}` : ''}${s.source ? `  ${s.source}` : ''}  dpr ${s.dpr.toFixed(2)}`,
+    `level  ${s.level}${s.ceiling < 4 ? `  max ${s.ceiling}` : ''}${s.source ? `  ${s.source}` : ''}`,
+    `px     ${s.canvasWidth}x${s.canvasHeight}  ${((s.canvasWidth * s.canvasHeight) / 1e6).toFixed(1)} MP  ratio ${s.dpr.toFixed(2)}`,
+    `gpu    ${gpu}`,
     `mons   ${s.monsters}`,
     `files  ${s.filesLoaded}/${s.filesTotal}  failed ${s.filesFailed}${s.texturesFailed > 0 ? `  tex failed ${s.texturesFailed}` : ''}`,
+    `ctx    lost ${s.contextLost}  restored ${s.contextRestored}`,
+    last >= 0 ? `last frame ${secs(gap)} s  longest gap ${secs(Math.max(clock.longestGapMs ?? 0, gap))} s` : 'last frame n/a',
     `stall  ${s.stalls}  (max ${Math.round(s.maxFrameMs)} ms)`,
   ].join('\n');
 }
 
-/** DOM plate over the Canvas. The caller renders it only in rehearsal mode. */
+/** Clipboard API when there is one (secure context), else a hidden textarea and execCommand('copy'). */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Not allowed (plain http, no focus): try the old way.
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand('copy');
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+/** DOM plate over the Canvas. The caller renders it only with `rehearsal=1` or `stats=1`. */
 export function StatsOverlay() {
   const s = useSyncExternalStore(subscribeStats, getStats, () => null);
   // Same query as the island view (no second fetch): failed means the classic island is showing.
   const classicShown = useIslandCManifest().failed;
+  // Re-render from a timer, not from the frame loop: a frozen scene shows a growing `last frame`.
+  const [t, setT] = useState(now);
+  useEffect(() => {
+    const id = setInterval(() => setT(now()), PLATE_TICK_MS);
+    return () => clearInterval(id);
+  }, []);
+  const [copied, setCopied] = useState<'copy' | 'copied' | 'failed'>('copy');
+  useEffect(() => {
+    if (copied === 'copy') return;
+    const id = setTimeout(() => setCopied('copy'), 1500);
+    return () => clearTimeout(id);
+  }, [copied]);
+  const onCopy = () => {
+    void copyText(statsText(getStats(), classicShown, { now: now(), ...frameClock(), full: true })).then((ok) => setCopied(ok ? 'copied' : 'failed'));
+  };
   return (
     <pre data-testid="island-stats" style={PLATE}>
-      {statsText(s, classicShown)}
+      <span>{statsText(s, classicShown, { now: t, ...frameClock() })}</span>
+      <button type="button" style={COPY} onClick={onCopy}>
+        {copied}
+      </button>
     </pre>
   );
 }

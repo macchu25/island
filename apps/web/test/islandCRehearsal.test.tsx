@@ -50,8 +50,8 @@ import { IslandView } from '../src/island/IslandView';
 import { IslandCWorld } from '../src/island/c/IslandCScene';
 import { parseIslandCManifest } from '../src/island/c/manifest';
 import { rehearsalPlan } from '../src/island/c/Rehearsal';
-import { statsText } from '../src/island/c/StatsOverlay';
-import { drawnCounts, summarize } from '../src/island/c/stats';
+import { StatsOverlay, statsText } from '../src/island/c/StatsOverlay';
+import { drawnCounts, markFrame, publishStats, resetFrameClock, summarize } from '../src/island/c/stats';
 import { LAYOUT } from '../src/island/layout';
 import { LabScreen } from '../src/lab/LabScreen';
 
@@ -184,21 +184,91 @@ describe('rehearsal pure logic', () => {
 });
 
 describe('rehearsal readout text', () => {
+  const GPU = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002560) Direct3D11 vs_5_0 ps_5_0, D3D11)';
   const reading = {
     fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, stalls: 0, maxFrameMs: 21, level: 4 as const, ceiling: 4 as const, source: null, dpr: 1.75,
     monsters: 3, monsterTris: 100, islandTris: 900, islandDrawCalls: 7, filesLoaded: 3, filesTotal: 4, filesFailed: 1, texturesFailed: 0,
+    gpu: GPU, canvasWidth: 2240, canvasHeight: 1260, contextLost: 0, contextRestored: 0,
   };
-  it('shows the island files after mons and before stall', () => {
-    const lines = statsText(reading).split('\n');
-    expect(lines.map((l) => l.split(' ')[0])).toEqual(['fps', 'tris', 'island', 'calls', 'level', 'mons', 'files', 'stall']);
-    expect(lines[6]).toBe('files  3/4  failed 1');
+  const clock = { now: 10_000, lastFrameAt: 9_900, longestGapMs: 450 };
+  it('lines in order: fps, tris, island, calls, level, px, gpu, mons, files, ctx, last frame, stall', () => {
+    const lines = statsText(reading, false, clock).split('\n');
+    expect(lines.map((l) => l.split(' ')[0])).toEqual(['fps', 'tris', 'island', 'calls', 'level', 'px', 'gpu', 'mons', 'files', 'ctx', 'last', 'stall']);
+    expect(lines[4]).toBe('level  4');
+    expect(lines[5]).toBe('px     2240x1260  2.8 MP  ratio 1.75');
+    expect(lines[6]!.length).toBeLessThanOrEqual(48);
+    expect(lines[6]!.startsWith('gpu    ANGLE (NVIDIA, NVIDIA GeForce')).toBe(true);
+    expect(lines[6]!.endsWith('…')).toBe(true);
+    expect(lines[8]).toBe('files  3/4  failed 1');
+    expect(lines[9]).toBe('ctx    lost 0  restored 0');
+    expect(lines[10]).toBe('last frame 0.1 s  longest gap 0.5 s');
+    expect(lines.join('\n')).not.toContain('tier');
     // A missing or timed-out texture makes the reading invalid too: it is named on the same line.
-    expect(statsText({ ...reading, filesLoaded: 4, filesFailed: 0, texturesFailed: 2 }).split('\n')[6]).toBe('files  4/4  failed 0  tex failed 2');
+    expect(statsText({ ...reading, filesLoaded: 4, filesFailed: 0, texturesFailed: 2 }, false, clock).split('\n')[8]).toBe('files  4/4  failed 0  tex failed 2');
+    // The ceiling lock and where the level came from.
+    expect(statsText({ ...reading, level: 2, ceiling: 3, source: 'stored' }, false, clock).split('\n')[4]).toBe('level  2  max 3  stored');
+    expect(statsText({ ...reading, level: 0, ceiling: 0, source: 'forced' }, false, clock).split('\n')[4]).toBe('level  0  max 0  forced');
+    // The copied text keeps the whole renderer string.
+    expect(statsText(reading, false, { ...clock, full: true })).toContain(`gpu    ${GPU}`);
+    // A frame that is in progress for longer than every finished gap is the longest gap.
+    expect(statsText(reading, false, { now: 20_000, lastFrameAt: 9_900, longestGapMs: 450 }).split('\n')[10]).toBe('last frame 10.1 s  longest gap 10.1 s');
   });
   it('says so when island C did not load and the classic island is shown', () => {
     expect(statsText(null, true)).toBe('island c: not loaded (classic shown)');
     expect(statsText(reading, true)).toBe('island c: not loaded (classic shown)');
     expect(statsText(null)).toBe('stats: waiting');
+  });
+});
+
+describe('stats plate', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    resetFrameClock();
+    publishStats(null);
+  });
+  const reading = {
+    fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, stalls: 0, maxFrameMs: 21, level: 1 as const, ceiling: 4 as const, source: null, dpr: 1,
+    monsters: 3, monsterTris: 100, islandTris: 900, islandDrawCalls: 7, filesLoaded: 4, filesTotal: 4, filesFailed: 0, texturesFailed: 0,
+    gpu: 'SwiftShader Device (Subzero)', canvasWidth: 1280, canvasHeight: 720, contextLost: 0, contextRestored: 0,
+  };
+
+  it('the last frame line grows from a 500 ms timer when no frame arrives', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'performance'] });
+    const view = render(client()(<StatsOverlay />));
+    act(() => {
+      markFrame(performance.now());
+      publishStats(reading);
+    });
+    const line = () => screen.getByTestId('island-stats').textContent!.split('\n').find((l) => l.startsWith('last frame'));
+    expect(line()).toBe('last frame 0.0 s  longest gap 0.0 s');
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(line()).toBe('last frame 2.0 s  longest gap 2.0 s');
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(line()).toBe('last frame 5.0 s  longest gap 5.0 s');
+    act(() => markFrame(performance.now()));
+    act(() => void vi.advanceTimersByTime(500));
+    expect(line()).toBe('last frame 0.5 s  longest gap 5.0 s');
+    view.unmount();
+  });
+
+  it('the copy button puts the whole readout on the clipboard', async () => {
+    const writeText = vi.fn(async (_t: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const view = render(client()(<StatsOverlay />));
+    act(() => {
+      markFrame(performance.now());
+      publishStats(reading);
+    });
+    const button = screen.getByRole('button', { name: 'copy' });
+    expect(button.style.pointerEvents).toBe('auto');
+    expect(screen.getByTestId('island-stats').style.pointerEvents).toBe('none');
+    await act(async () => void button.click());
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const text = writeText.mock.calls[0]![0];
+    expect(text.split('\n')[0]).toMatch(/^fps/);
+    expect(text).toContain('gpu    SwiftShader Device (Subzero)');
+    expect(text).toContain('level  1');
+    view.unmount();
   });
 });
 
@@ -211,8 +281,8 @@ describe('rehearsal mode', () => {
     view.unmount();
   });
 
-  it('the stats overlay is absent without rehearsal=1 and present with it', async () => {
-    for (const [search, present] of [['?island=c', false], ['?island=c&rehearsal=1', true], ['?rehearsal=1', false]] as const) {
+  it('the stats overlay is absent without rehearsal=1 or stats=1 and present with either', async () => {
+    for (const [search, present] of [['?island=c', false], ['?island=c&rehearsal=1', true], ['?island=c&stats=1', true], ['?rehearsal=1', false], ['?stats=1', false]] as const) {
       setUrl(search);
       const view = render(client()(<LabScreen />));
       expect(screen.getByText('CHEMIMON')).toBeInTheDocument();
@@ -257,6 +327,10 @@ describe('rehearsal mode', () => {
     expect(s.frameMs).toBeCloseTo(100, 5);
     expect(s.fps).toBeCloseTo(10, 5);
     expect(s.dpr).toBe(gl.getPixelRatio());
+    expect(typeof s.gpu).toBe('string');
+    expect(s.gpu.length).toBeGreaterThan(0);
+    expect([s.canvasWidth, s.canvasHeight]).toEqual([gl.domElement.width, gl.domElement.height]);
+    expect([s.contextLost, s.contextRestored]).toEqual([0, 0]);
     // A frame that renders the shadow map is not a reading: its counters include the shadow pass.
     gl.shadowMap.needsUpdate = true;
     await act(async () => { await r.advanceFrames(1, 0.1); });
