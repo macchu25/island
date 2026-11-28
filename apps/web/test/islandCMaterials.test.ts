@@ -291,6 +291,34 @@ describe('island C material library', () => {
     expect(disposedAt).toEqual(Array.from({ length: 10 }, (_, i) => switched + RETIRE_DELAY_STEPS + 1 + i));
     expect(lib.busy).toBe(false);
   });
+  it('the first set is switched in at once; with an uploader its textures still go to the GPU one per frame, so a later set uploads only its new textures', async () => {
+    const lib = new MaterialLibrary(fakeLoad());
+    lib.apply(new Group().add(meshNamed('slot:grass', 0x336622, true)));
+    const perStep: number[] = [];
+    let calls = 0;
+    lib.attach({ initTexture: () => void (calls += 1) });
+    await lib.setTier('low');
+    expect(lib.material('grass').map).not.toBe(WHITE_MAP);
+    expect(lib.busy).toBe(true);
+    for (let i = 0; i < 25; i++) {
+      const before = calls;
+      lib.step();
+      perStep.push(calls - before);
+    }
+    expect(Math.max(...perStep)).toBe(1);
+    expect(calls, '10 colour and 10 roughness-metalness maps of the low set').toBe(20);
+    expect(lib.busy).toBe(false);
+    calls = 0;
+    void lib.setTier('high');
+    await new Promise((res) => setTimeout(res, 0));
+    let switched = -1;
+    for (let i = 1; i <= 40 && switched < 0; i++) {
+      lib.step();
+      if (lib.material('grass').normalMap !== FLAT_NORMAL) switched = i;
+    }
+    expect(calls, '10 colour and 10 normal maps: the shared maps are on the GPU already').toBe(20);
+    expect(switched).toBe(21);
+  });
   it('covers every slot', () => {
     expect(SLOTS).toHaveLength(10);
   });

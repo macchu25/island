@@ -136,7 +136,7 @@ interface PendingSet {
 /**
  * One shared textured material per (slot, hasVertexColor, side, hasTangent).
  * Texture sets (`setTier`): the first set, and every set while no uploader is attached, is switched in as soon as it
- * has loaded. After that, with an uploader attached (`attach`), a set is put on the GPU over several frames: each
+ * has loaded (with an uploader, `step` then puts its textures on the GPU one per frame). After that, with an uploader attached (`attach`), a set is put on the GPU over several frames: each
  * `step()` (one per rendered frame) uploads at most one texture with `initTexture`; only when every texture of the
  * set is on the GPU does one step switch the materials to it (pointer assignments, no shader change); the textures
  * no slot uses any more are disposed from RETIRE_DELAY_STEPS steps later, one per step.
@@ -150,6 +150,8 @@ export class MaterialLibrary {
   private uploader: TextureUploader | null = null;
   private uploaded = new Set<Texture>();
   private pending: PendingSet | null = null;
+  /** Textures switched in at once (the first set) that were not put on the GPU by `step` yet. */
+  private warm: Texture[] = [];
   private retire: string[] = [];
   private retireWait = 0;
   /** Textures of the active tier that failed or timed out (their slot keeps what it showed). Set by `setTier`. */
@@ -171,9 +173,13 @@ export class MaterialLibrary {
     this.uploaded.clear();
   }
 
-  /** True while a set waits for uploads or retired textures wait for disposal. */
+  private realTextures(next: Map<Slot, Maps>): Texture[] {
+    return [...new Set([...next.values()].flatMap((m) => [m.map, m.normalMap, m.mr]))].filter((t) => !PLACEHOLDERS.has(t));
+  }
+
+  /** True while a set waits for uploads, switched-in textures wait for their upload, or retired textures for disposal. */
   get busy(): boolean {
-    return this.pending !== null || this.retire.length > 0;
+    return this.pending !== null || this.warm.length > 0 || this.retire.length > 0;
   }
 
   private entry(slot: Slot): Entry {
@@ -316,9 +322,12 @@ export class MaterialLibrary {
     if (!this.uploader || !this.switched) {
       this.switchTo(next);
       this.disposeRetired();
+      // Switched in at once (the first set, during the load): `step` still puts each texture on the GPU, one per
+      // frame, so a later set does not spend its frames on them.
+      if (this.uploader) this.warm = this.realTextures(next).filter((t) => !this.uploaded.has(t));
       return;
     }
-    const textures = [...new Set([...next.values()].flatMap((m) => [m.map, m.normalMap, m.mr]))].filter((t) => !PLACEHOLDERS.has(t));
+    const textures = this.realTextures(next);
     const previous = this.pending;
     await new Promise<void>((resolve) => {
       this.pending = { token, next, textures, resolve };
@@ -344,6 +353,16 @@ export class MaterialLibrary {
       this.retireWait = RETIRE_DELAY_STEPS;
       p.resolve();
       return;
+    }
+    if (this.uploader) {
+      const t = this.warm.shift();
+      if (t) {
+        if (!this.uploaded.has(t) && this.inUse(t)) {
+          this.uploader.initTexture(t);
+          this.uploaded.add(t);
+        }
+        return;
+      }
     }
     if (this.retire.length === 0) return;
     if (this.retireWait > 0) {
@@ -393,6 +412,7 @@ export class MaterialLibrary {
     this.tierToken++;
     this.pending?.resolve();
     this.pending = null;
+    this.warm = [];
     this.retire = [];
     for (const e of this.entries.values()) for (const m of e.variants.values()) m.dispose();
     this.entries.clear();
