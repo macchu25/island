@@ -51,7 +51,7 @@ import { IslandCWorld } from '../src/island/c/IslandCScene';
 import { parseIslandCManifest } from '../src/island/c/manifest';
 import { rehearsalPlan } from '../src/island/c/Rehearsal';
 import { StatsOverlay, statsText } from '../src/island/c/StatsOverlay';
-import { drawnCounts, markFrame, publishStats, resetFrameClock, summarize } from '../src/island/c/stats';
+import { drawnCounts, frameClock, markFrame, publishStats, resetFrameClock, summarize } from '../src/island/c/stats';
 import { LAYOUT } from '../src/island/layout';
 import { LabScreen } from '../src/lab/LabScreen';
 
@@ -363,6 +363,25 @@ describe('rehearsal mode', () => {
     gl.info.render.calls = 10;
     return r;
   }
+
+  it('while the WebGL context is lost (forced level too) the frame clock and the samples stop; ctx counts move', async () => {
+    const r = await mountRehearsal(false);
+    await act(async () => { await r.advanceFrames(10, 0.1); });
+    const before = window.__islandStats!;
+    const stamp = frameClock().lastFrameAt;
+    await act(async () => void grabbed!.domElement.dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
+    await act(async () => { await r.advanceFrames(40, 0.016); });
+    const lost = window.__islandStats!;
+    expect([lost.contextLost, lost.contextRestored]).toEqual([1, 0]);
+    expect(lost.level, 'a forced level stays').toBe(4);
+    expect(lost.fps, 'no samples while lost').toBe(before.fps);
+    expect(frameClock().lastFrameAt).toBe(stamp);
+    await act(async () => void grabbed!.domElement.dispatchEvent(new Event('webglcontextrestored')));
+    await act(async () => { await r.advanceFrames(10, 0.1); });
+    expect(window.__islandStats!.contextRestored).toBe(1);
+    expect(frameClock().lastFrameAt).toBeGreaterThan(stamp);
+    await act(async () => { await r.unmount(); });
+  });
 
   it('frames over the sample cap are counted as stalls and kept out of the mean', async () => {
     const r = await mountRehearsal(false);

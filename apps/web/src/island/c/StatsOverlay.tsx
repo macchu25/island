@@ -63,8 +63,20 @@ export function IslandStatsProbe({ quality, files }: { quality: QualityState; fi
   }, []);
   useFrame(({ gl, scene, camera }, delta) => {
     const s = r.current;
-    // A lost context draws nothing: the frame clock keeps the last real frame.
-    if (qualityRef.current.phase !== 'lost') markFrame(now());
+    // A lost context draws nothing (also with a forced level, whose controller ignores the loss): the frame clock
+    // keeps the last real frame and the frame is not a sample.
+    const lost = qualityRef.current.contextLost > qualityRef.current.contextRestored;
+    if (lost) {
+      s.since += delta;
+      if (s.since < STATS_PERIOD_S) return;
+      s.since = 0;
+      // Only the quality fields move; the last real reading stays.
+      const prev = getStats();
+      const q = qualityRef.current;
+      if (prev) publishStats({ ...prev, level: q.level, ceiling: q.ceiling, source: q.source, contextLost: q.contextLost, contextRestored: q.contextRestored });
+      return;
+    }
+    markFrame(now());
     if (!s.shadowFrame) {
       s.tris = gl.info.render.triangles;
       s.calls = gl.info.render.calls;
