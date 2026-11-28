@@ -8,6 +8,7 @@ export interface Probe {
   hasNode(name: string): boolean;
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
   camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
+  frames(): number;
   limits: { island: { cx: number; cz: number; rx: number; rz: number }; targetFraction: number; maxDistance: number; monsterScale: number };
 }
 

@@ -1,10 +1,14 @@
 import type { SellResponse } from '@chemimon/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useCatalog, useEconomy, useMe, useSell, useWorkshop } from '../api/queries';
 import { formatFormula } from '../monsters/formatFormula';
 import { MonsterThumb } from '../monsters/MonsterThumb';
 import { useUi } from '../state/ui';
 import { ProductThumb } from '../products/ProductThumb';
+import { SwayThumb } from '../sway/SwayThumb';
+import { RoomShell, StatusLine, type StatusNote } from '../ui';
+import { CrateCard } from './CrateCard';
+import { MARKET_ART } from './marketArt';
 import { OrdersSection } from './OrdersSection';
 
 const MAX_SELL = 99;
@@ -28,14 +32,8 @@ export function MarketPanel() {
   const sell = useSell();
   const inFlight = useRef(false);
   const [qty, setQty] = useState<Record<string, number>>({});
-  const [status, setStatus] = useState<string | null>(null);
+  const [status, setStatus] = useState<StatusNote | null>(null);
   const [tab, setTab] = useState<'sell' | 'orders'>('sell');
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [close]);
 
   const counts = new Map((me?.inventory ?? []).filter((s) => s.count > 0).map((s) => [s.chemicalId, s.count]));
   const owned = (catalog?.monsters ?? []).filter((m) => counts.has(m.chemicalId)).map((m) => ({
@@ -59,9 +57,9 @@ export function MarketPanel() {
     sell.mutate({ productId: id, count }, {
       onSuccess: () => {
         setQty((q) => ({ ...q, [`p:${id}`]: 1 }));
-        setStatus(`Đã bán ${count} ${name}: +${count * price} Xu`);
+        setStatus({ text: `Đã bán ${count} ${name}: +${count * price} Xu`, ok: true });
       },
-      onError: (e) => setStatus(sellErrorMessage(e)),
+      onError: (e) => setStatus({ text: sellErrorMessage(e), ok: false }),
       onSettled: () => { inFlight.current = false; },
     });
   };
@@ -73,86 +71,67 @@ export function MarketPanel() {
     sell.mutate({ chemicalId: id, count }, {
       onSuccess: (_res: SellResponse) => {
         setQty((q) => ({ ...q, [id]: 1 }));
-        setStatus(`Đã bán ${count} ${formatFormula(formula)}: +${count * price} Xu`);
+        setStatus({ text: `Đã bán ${count} ${formatFormula(formula)}: +${count * price} Xu`, ok: true });
       },
-      onError: (e) => setStatus(sellErrorMessage(e)),
+      onError: (e) => setStatus({ text: sellErrorMessage(e), ok: false }),
       onSettled: () => { inFlight.current = false; },
     });
   };
 
+  const tabs = ([['sell', 'Thu mua'], ['orders', 'Đơn hàng']] as const).map(([id, label]) => ({
+    id, label, selected: tab === id, onSelect: () => setTab(id),
+  }));
+
   return (
-    <div data-testid="market-backdrop" className="absolute inset-0 z-20 bg-black/50"
-      onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-    <div role="dialog" aria-modal="true" aria-label="Chợ"
-      className="absolute inset-x-2 bottom-4 top-12 flex flex-col gap-3 overflow-auto rounded-xl bg-slate-900 p-4 text-white shadow-2xl md:inset-x-[12%]">
-      <div className="flex items-center">
-        <h2 className="flex-1 text-lg font-bold">Chợ</h2>
-        <button type="button" aria-label="Đóng" onClick={close}>✕</button>
-      </div>
-      <div role="tablist" className="flex gap-2">
-        {([['sell', 'Thu mua'], ['orders', 'Đơn hàng']] as const).map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={`rounded px-3 py-1 font-bold ${tab === k ? 'bg-emerald-600' : 'bg-white/10'}`}>{label}</button>
-        ))}
-      </div>
-      {tab === 'orders' && <OrdersSection />}
-      {tab === 'sell' && status && <p role="status" className="text-sm text-amber-300">{status}</p>}
-      {tab === 'sell' && <section aria-label="Thu mua" className="flex flex-col gap-2">
-        {owned.length === 0 && ownedProducts.length === 0 && <p className="text-sm opacity-80">Bạn chưa có gì để bán.</p>}
-        {owned.map((o) => {
-          const max = Math.min(MAX_SELL, o.count);
-          const n = Math.max(1, Math.min(qty[o.id] ?? 1, max));
-          const price = floor[o.id] ?? 0;
-          return (
-            <div key={o.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-white/5 p-2">
-              <MonsterThumb assetKey={o.assetKey} color={o.color} formula={o.formula} size={56} />
-              <span className="min-w-24 flex-1">
-                <span className="block text-sm font-bold">{o.name}</span>
-                <span className="text-xs opacity-80">{formatFormula(o.formula)} ×{o.count}</span>
-              </span>
-              <span className="text-sm">{price} Xu / con</span>
-              <span className="flex items-center gap-2">
-                <button type="button" aria-label={`Giảm ${o.id}`} disabled={n <= 1}
-                  onClick={() => setQty((q) => ({ ...q, [o.id]: n - 1 }))} className="rounded bg-white/10 px-2">−</button>
-                <span aria-label={`Số lượng ${o.id}`}>{n}</span>
-                <button type="button" aria-label={`Tăng ${o.id}`} disabled={n >= max}
-                  onClick={() => setQty((q) => ({ ...q, [o.id]: n + 1 }))} className="rounded bg-white/10 px-2">+</button>
-              </span>
-              <button type="button" data-testid={`sell-${o.id}`} disabled={sell.isPending || price < 1}
-                onClick={() => submit(o.id, o.formula, n, price)}
-                className="rounded bg-emerald-600 px-3 py-1 font-bold disabled:opacity-50">Bán</button>
+    <RoomShell name="Chợ" accent="market" backdrop={MARKET_ART.backdrop} band={MARKET_ART.band}
+      onClose={close} tabs={tabs} testId="market-backdrop">
+      {/* Centred in the calm middle of the scene; on a tall screen the content sits at mid-height, never cropped. */}
+      <div className="mx-auto flex min-h-full w-full max-w-[940px] flex-col min-[75rem]:max-w-[1280px]">
+        <div className="my-auto">
+        {tab === 'orders' && <OrdersSection />}
+        {tab === 'sell' && <StatusLine note={status} />}
+        {tab === 'sell' && <section aria-label="Thu mua" className="market-shelves">
+          {owned.length === 0 && ownedProducts.length === 0 && (
+            <div className="market-pod-empty hud-panel hud-panel--muted col-span-full flex w-full flex-col items-center gap-3 px-4 py-7 text-center">
+              <svg aria-hidden="true" width="72" height="72" viewBox="0 0 72 72">
+                <path d="M14 60V28a22 22 0 0 1 44 0v32z" strokeWidth="1.5" style={{ fill: 'rgb(var(--hud-rgb) / 0.06)', stroke: 'rgb(var(--hud-rgb) / 0.4)' }} />
+                <ellipse cx="36" cy="58" rx="16" ry="4" fill="none" strokeOpacity="0.6" strokeWidth="1.5" style={{ stroke: 'var(--hud)' }} />
+                <path d="M8 64h56" strokeWidth="1.5" style={{ stroke: 'rgb(var(--hud-rgb) / 0.35)' }} />
+              </svg>
+              <p className="font-semibold text-fg-soft">Bạn chưa có gì để bán.</p>
             </div>
-          );
-        })}
-        {ownedProducts.map((o) => {
-          const key = `p:${o.productId}`;
-          const name = o.def?.name ?? o.productId;
-          const max = Math.min(MAX_SELL, o.count);
-          const n = Math.max(1, Math.min(qty[key] ?? 1, max));
-          const price = o.def?.floorPrice ?? 0;
-          return (
-            <div key={key} data-testid="product-row" className="flex flex-wrap items-center gap-3 rounded-lg bg-white/5 p-2">
-              <ProductThumb assetKey={o.def?.assetKey ?? o.productId} name={name} size={56} />
-              <span className="min-w-24 flex-1">
-                <span className="block text-sm font-bold">{name}</span>
-                <span className="text-xs opacity-80">×{o.count}</span>
-              </span>
-              <span className="text-sm">Giá sàn: {price} Xu</span>
-              <span className="flex items-center gap-2">
-                <button type="button" aria-label={`Giảm ${o.productId}`} disabled={n <= 1}
-                  onClick={() => setQty((q) => ({ ...q, [key]: n - 1 }))} className="rounded bg-white/10 px-2">−</button>
-                <span aria-label={`Số lượng ${o.productId}`}>{n}</span>
-                <button type="button" aria-label={`Tăng ${o.productId}`} disabled={n >= max}
-                  onClick={() => setQty((q) => ({ ...q, [key]: n + 1 }))} className="rounded bg-white/10 px-2">+</button>
-              </span>
-              <button type="button" data-testid={`sell-${o.productId}`} disabled={sell.isPending || price < 1}
-                onClick={() => submitProduct(o.productId, name, n, price)}
-                className="rounded bg-emerald-600 px-3 py-1 font-bold disabled:opacity-50">Bán</button>
-            </div>
-          );
-        })}
-      </section>}
-    </div>
-    </div>
+          )}
+          {owned.map((o) => {
+            const max = Math.min(MAX_SELL, o.count);
+            const n = Math.max(1, Math.min(qty[o.id] ?? 1, max));
+            const price = floor[o.id] ?? 0;
+            return (
+              <CrateCard key={o.id} id={o.id} testId="crate" name={o.name} tint={o.color}
+                thumb={<SwayThumb kind="monsters" assetKey={o.assetKey} size={104}><MonsterThumb assetKey={o.assetKey} color={o.color} formula={o.formula} size={104} /></SwayThumb>}
+                sub={`${formatFormula(o.formula)} ×${o.count}`} priceTag={`${price} Xu / con`}
+                n={n} max={max} canSell={!sell.isPending && price >= 1}
+                onStep={(v) => setQty((q) => ({ ...q, [o.id]: v }))}
+                onSell={() => submit(o.id, o.formula, n, price)} />
+            );
+          })}
+          {ownedProducts.map((o) => {
+            const key = `p:${o.productId}`;
+            const name = o.def?.name ?? o.productId;
+            const max = Math.min(MAX_SELL, o.count);
+            const n = Math.max(1, Math.min(qty[key] ?? 1, max));
+            const price = o.def?.floorPrice ?? 0;
+            return (
+              <CrateCard key={key} id={o.productId} testId="product-row" name={name}
+                thumb={<SwayThumb kind="products" assetKey={o.def?.assetKey ?? o.productId} size={88}><ProductThumb assetKey={o.def?.assetKey ?? o.productId} name={name} size={88} /></SwayThumb>}
+                sub={`×${o.count}`} priceTag={`Giá sàn: ${price} Xu`}
+                n={n} max={max} canSell={!sell.isPending && price >= 1}
+                onStep={(v) => setQty((q) => ({ ...q, [key]: v }))}
+                onSell={() => submitProduct(o.productId, name, n, price)} />
+            );
+          })}
+        </section>}
+        </div>
+      </div>
+    </RoomShell>
   );
 }

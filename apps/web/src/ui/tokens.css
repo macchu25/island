@@ -1,0 +1,1099 @@
+/* Room design system, style 4 "Khoa học viễn tưởng" (spec §3b): dark glass, cut corners, thin glowing edges, corner
+   brackets, a neon accent for actions and progress (cyan in the market), lime for Xu, prices, rewards and the buy action,
+   mint for enough / ready / done / success,
+   magenta only for errors. CSS variables, with Tailwind aliases (bg-abyss, text-fg, text-hud, font-display, ...).
+   Colours with an alpha are written from a channel token: rgb(var(--hud-rgb) / 0.3), never as a literal triplet.
+   Paint rule (R4): no element carries both a transform and a filter, and no filter sits on anything that holds text.
+   Glows are box-shadows, text-shadows, or an empty blurred layer behind the control.
+   Contrast notes give the ratio on hull #1b2330, then on the lightest panel fill over a white pixel (the worst case). */
+
+:root {
+  /* Colour channels, "R G B". */
+  --abyss-rgb: 14 22 34;
+  --well-rgb: 10 16 25;
+  --steel-rgb: 139 162 178;
+  --xu-rgb: 182 242 58;
+  --ok-rgb: 74 222 128;
+  --alert-rgb: 245 46 156;
+
+  /* The room accent: cyan by default. RoomShell sets these five per room (ROOM_ACCENTS) on the room frame. */
+  --hud-rgb: 34 227 245;
+  --hud-bright-rgb: 125 242 252;
+  --hud-pale-rgb: 160 248 255;
+  /* Label colour on a filled accent plate: 10.8:1 on the cyan. */
+  --hud-ink: #03202a;
+  /* Glowing title letters: 13.6:1 / 8.9:1. */
+  --title: #bff8ff;
+
+  --abyss: rgb(var(--abyss-rgb));
+  /* The darkest chip fill (price tags, notices). */
+  --well: rgb(var(--well-rgb));
+  --glass-deep: rgb(12 19 29 / 0.95);
+  --xu: rgb(var(--xu-rgb));
+  --xu-bright: #cdfb6e;
+  /* Label colour on lime: 12.1:1. */
+  --xu-ink: #1a2405;
+  /* The coin's other faces. */
+  --xu-deep: #6fa012;
+  --xu-light: #e4ff9a;
+  --xu-core: #f4ffd0;
+  /* Enough, ready, done, success (a stock count that covers a need, an order that can be filled, a finished job, a
+     result notice): mint, so it never reads as Xu.
+     11.0:1 on the notice well, 9.1:1 on hull. */
+  --ok: rgb(var(--ok-rgb));
+  --alert: rgb(var(--alert-rgb));
+  /* Error mark on the notice well: 6.2:1 on hull. */
+  --alert-text: #ff6fbf;
+  /* Body text: 14:1 / 9.2:1. */
+  --fg: #e6f4fa;
+  /* Secondary text and disabled labels: 7.2:1 / 4.7:1. */
+  --fg-soft: #9db2c1;
+  /* Dim marks only (status dot, muted brackets); not for text. */
+  --fg-dim: rgb(var(--steel-rgb));
+  --focus: var(--xu);
+
+  /* Cut-corner shapes (top-left and bottom-right corners cut). */
+  --cut: 14px;
+}
+
+/* Accent colours built from the channels. A custom property resolves where it is declared, so these are declared again on
+   every room frame (and on a .room-accent layer that shows a room's colours outside its frame): there they pick up the
+   room's own --hud-rgb. */
+:root,
+.room-frame,
+.room-accent {
+  --hud: rgb(var(--hud-rgb));
+  --hud-bright: rgb(var(--hud-bright-rgb));
+  --line: rgb(var(--hud-rgb) / 0.22);
+  --line-strong: rgb(var(--hud-rgb) / 0.5);
+  /* A pressed plate flashes this near-white. */
+  --flash: color-mix(in srgb, var(--hud-bright) 10%, white);
+}
+
+@theme inline {
+  --color-abyss: var(--abyss);
+  --color-hud: var(--hud);
+  --color-xu: var(--xu);
+  --color-ok: var(--ok);
+  --color-fg: var(--fg);
+  --color-fg-soft: var(--fg-soft);
+  --color-line: var(--line);
+
+  --font-display: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+
+  --animate-room-in: room-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1.04) both;
+
+  @keyframes room-in {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
+}
+
+/* The room covers the whole screen at every size. 100dvh follows the phone's visible height (address bar shown or
+   hidden); 100vh is the fallback for older browsers. */
+.room-viewport {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Close button: top right, below the phone's notch. */
+.room-close {
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  right: calc(0.75rem + env(safe-area-inset-right, 0px));
+}
+@media (min-width: 640px) {
+  .room-close {
+    top: calc(1.25rem + env(safe-area-inset-top, 0px));
+    right: calc(1.5rem + env(safe-area-inset-right, 0px));
+  }
+}
+
+/* Room frame. Phone: the deep-sea body with a faint grid; the scene shows only in the band.
+   From 640 px: the backdrop scene behind the whole room, when its URL is given. The deep colour is always underneath,
+   so a missing or slow image leaves a usable room and no layout jump. */
+.room-frame {
+  /* Content stays inside the phone's safe areas; the scene and the band still reach the screen edges. */
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  background-color: var(--abyss);
+  background-image:
+    radial-gradient(ellipse at 85% 0%, rgb(var(--hud-rgb) / 0.14), transparent 55%),
+    radial-gradient(ellipse at 0% 100%, rgb(var(--steel-rgb) / 0.06), transparent 50%),
+    linear-gradient(rgb(var(--hud-rgb) / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--hud-rgb) / 0.05) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px, 24px 24px;
+  color: var(--fg);
+}
+@media (min-width: 640px) {
+  .room-frame[data-backdrop] {
+    background-image: var(--room-backdrop);
+    background-size: cover;
+    background-position: center 40%;
+  }
+}
+
+.room-band {
+  position: relative;
+  /* 160 px of scene, plus the notch on phones that have one. */
+  height: calc(10rem + env(safe-area-inset-top, 0px));
+  background-color: #0b1322;
+  background-image: var(--room-band, none), linear-gradient(180deg, #04070d 0, #12283a 100%);
+  background-size: cover, 100% 100%;
+  background-position: center bottom, center;
+}
+/* The band fades into the body under a thin lit edge. */
+.room-band::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 28px;
+  background: linear-gradient(180deg, transparent, var(--abyss));
+  box-shadow: 0 1px 0 rgb(var(--hud-rgb) / 0.35);
+}
+
+/* Room header: the title plate and the tabs share one row from 640 px, over a thin lit rule. */
+.room-head {
+  position: relative;
+}
+.room-head::after {
+  content: '';
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  bottom: 0;
+  height: 1px;
+}
+.room-head::after,
+.room-rule {
+  background: linear-gradient(90deg, rgb(var(--hud-rgb) / 0.55), rgb(var(--hud-rgb) / 0.18) 40%, rgb(var(--hud-rgb) / 0.18) 70%, transparent);
+}
+/* The same header, flat (RoomShell headingInFrame): the title, the tabs and the rule are children of the frame, with
+   the header row's spacing as margins. The tabs then sit under the title at every size. */
+.room-title {
+  align-self: flex-start;
+  margin: -2.25rem 1rem 0.75rem;
+}
+.room-title-tabs {
+  margin: 0 1rem 0.75rem;
+}
+.room-rule {
+  height: 1px;
+  margin: 0 1rem;
+}
+@media (min-width: 640px) {
+  .room-head::after {
+    left: 2rem;
+    right: 2rem;
+  }
+  .room-title {
+    margin: 1.25rem 6rem 1rem 2rem;
+  }
+  .room-title-tabs {
+    margin: 0 2rem 1rem;
+  }
+  .room-rule {
+    margin: 0 2rem;
+  }
+}
+
+/* ---------- Plate: a holo sign with scan lines and two corner brackets (room title, stall names) ---------- */
+
+.hud-plate {
+  --plate-arm: 9px;
+  --plate-bracket: var(--hud);
+  --plate-scan: rgb(var(--hud-rgb) / 0.08);
+  --plate-fill: rgb(var(--hud-rgb) / 0.06);
+  padding: 0.2rem 0.9rem 0.3rem;
+  color: var(--title);
+  text-shadow: 0 0 6px rgb(var(--hud-rgb) / 0.75), 0 0 16px rgb(var(--hud-rgb) / 0.35);
+  background:
+    linear-gradient(var(--plate-bracket), var(--plate-bracket)) left top / var(--plate-arm) 2px no-repeat,
+    linear-gradient(var(--plate-bracket), var(--plate-bracket)) left top / 2px var(--plate-arm) no-repeat,
+    linear-gradient(var(--plate-bracket), var(--plate-bracket)) right bottom / var(--plate-arm) 2px no-repeat,
+    linear-gradient(var(--plate-bracket), var(--plate-bracket)) right bottom / 2px var(--plate-arm) no-repeat,
+    repeating-linear-gradient(0deg, var(--plate-scan) 0 1px, transparent 1px 3px),
+    var(--plate-fill);
+}
+/* The room title: bigger brackets, stronger glow, on dark glass (it sits on the scene). */
+.hud-plate--title {
+  --plate-arm: 12px;
+  --plate-scan: rgb(var(--hud-rgb) / 0.09);
+  --plate-fill: linear-gradient(90deg, rgb(var(--abyss-rgb) / 0.88), rgb(var(--abyss-rgb) / 0.6));
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.2rem 1.1rem 0.35rem 0.8rem;
+  text-shadow: 0 0 6px rgb(var(--hud-rgb) / 0.85), 0 0 20px rgb(var(--hud-rgb) / 0.45);
+}
+/* Powered down: grey brackets, no scan lines, no glow. */
+.hud-plate--muted {
+  --plate-bracket: var(--fg-dim);
+  --plate-scan: transparent;
+  --plate-fill: rgb(var(--steel-rgb) / 0.06);
+  color: var(--fg-soft);
+  text-shadow: none;
+}
+
+/* ---------- Tabs: slanted plates ---------- */
+
+.hud-tab {
+  position: relative;
+  isolation: isolate;
+  min-height: 48px;
+  padding: 0 1.6rem;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-soft);
+  outline: none;
+}
+.hud-tab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%);
+  /* Dark glass with a cyan tint on top (the inset shadow), so the label holds 4.8:1 over any part of the scene, even a
+     white pixel. */
+  background-color: rgb(var(--abyss-rgb) / 0.88);
+  box-shadow: inset 0 0 0 999px rgb(var(--hud-rgb) / 0.09);
+  transition: background-color 120ms, box-shadow 120ms;
+}
+.hud-tab[aria-selected='true'] {
+  color: var(--hud-ink);
+}
+.hud-tab[aria-selected='true']::before {
+  background-color: var(--hud);
+  box-shadow: none;
+}
+/* The selected plate glows: an empty blurred layer behind it. */
+.hud-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: 6px 10px;
+  z-index: -2;
+  background: rgb(var(--hud-rgb) / 0.55);
+  filter: blur(10px);
+}
+@media (hover: hover) {
+  .hud-tab[aria-selected='false']:hover {
+    color: var(--fg);
+  }
+  .hud-tab[aria-selected='false']:hover::before {
+    box-shadow: inset 0 0 0 999px rgb(var(--hud-rgb) / 0.18);
+  }
+}
+.hud-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---------- Close: square plate, cut corners ---------- */
+
+.hud-close {
+  position: absolute;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  color: var(--fg-soft);
+  outline: none;
+}
+.hud-close::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  background:
+    linear-gradient(135deg, var(--line-strong) 0 7px, transparent 7px),
+    rgb(var(--abyss-rgb) / 0.82);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.3);
+}
+@media (hover: hover) {
+  .hud-close:hover {
+    color: var(--hud);
+  }
+  .hud-close:hover::before {
+    background: rgb(var(--hud-rgb) / 0.16);
+  }
+}
+.hud-close:active::before {
+  background: rgb(var(--hud-rgb) / 0.28);
+}
+.hud-close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---------- Panel (Card): dark glass with cut corners, a thin lit edge, brackets on the two square corners ----------
+   Two layers behind the content, both clipped to the cut shape: ::before is the edge (a gradient, bright at the
+   corners), ::after the glass 1 px inside it. The content itself is not clipped, so focus rings inside stay whole. */
+
+.hud-panel {
+  --cut-in: calc(var(--cut) - 0.4px);
+  --edge: linear-gradient(155deg, rgb(var(--hud-rgb) / 0.85), rgb(var(--hud-rgb) / 0.26) 28%, rgb(var(--hud-rgb) / 0.16) 72%, rgb(var(--hud-rgb) / 0.75));
+  --fill: linear-gradient(180deg, rgb(24 36 52 / 0.94), rgb(var(--abyss-rgb) / 0.96));
+  --bracket: var(--hud);
+  position: relative;
+  isolation: isolate;
+}
+.hud-panel::before,
+.hud-panel::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+.hud-panel::before {
+  inset: 0;
+  clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+  background: var(--edge);
+}
+.hud-panel::after {
+  inset: 1px;
+  clip-path: polygon(var(--cut-in) 0, 100% 0, 100% calc(100% - var(--cut-in)), calc(100% - var(--cut-in)) 100%, 0 100%, 0 var(--cut-in));
+  background:
+    linear-gradient(var(--bracket), var(--bracket)) right top / 12px 2px no-repeat,
+    linear-gradient(var(--bracket), var(--bracket)) right top / 2px 12px no-repeat,
+    linear-gradient(var(--bracket), var(--bracket)) left bottom / 12px 2px no-repeat,
+    linear-gradient(var(--bracket), var(--bracket)) left bottom / 2px 12px no-repeat,
+    var(--fill);
+  box-shadow: inset 0 0 32px rgb(var(--hud-rgb) / 0.07);
+}
+.hud-panel--accent {
+  --edge: linear-gradient(155deg, var(--hud), rgb(var(--hud-rgb) / 0.45) 30%, rgb(var(--hud-rgb) / 0.3) 70%, var(--hud));
+  --fill: linear-gradient(180deg, rgb(26 46 62 / 0.95), rgb(14 24 36 / 0.96));
+}
+.hud-panel--muted {
+  --edge: linear-gradient(155deg, rgb(var(--steel-rgb) / 0.5), rgb(var(--steel-rgb) / 0.18) 30%, rgb(var(--steel-rgb) / 0.18) 70%, rgb(var(--steel-rgb) / 0.45));
+  --fill: linear-gradient(180deg, rgb(20 28 40 / 0.94), rgb(12 18 27 / 0.96));
+  --bracket: rgb(var(--steel-rgb) / 0.6);
+}
+
+/* ---------- Buttons: cut-corner plates. The plate is ::before, so the button keeps a whole focus outline. ---------- */
+
+.hud-btn {
+  --cut-btn: 9px;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.45rem 1.25rem 0.5rem;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--btn-ink);
+  user-select: none;
+  outline: none;
+}
+.hud-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(var(--cut-btn) 0, 100% 0, 100% calc(100% - var(--cut-btn)), calc(100% - var(--cut-btn)) 100%, 0 100%, 0 var(--cut-btn));
+  background: var(--btn-face);
+  transition: background-color 120ms;
+}
+/* Hover glow: an empty blurred layer behind the plate (no filter on the button itself). */
+.hud-btn::after {
+  content: '';
+  position: absolute;
+  inset: 5px 8px;
+  z-index: -2;
+  background: var(--btn-glow, transparent);
+  filter: blur(12px);
+  opacity: 0;
+  transition: opacity 150ms;
+}
+.hud-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .hud-btn:enabled:hover::after {
+    opacity: 0.75;
+  }
+}
+.hud-btn--primary {
+  --btn-face: var(--hud);
+  --btn-ink: var(--hud-ink);
+  --btn-glow: rgb(var(--hud-rgb) / 0.9);
+}
+.hud-btn--buy {
+  --btn-face: var(--xu);
+  --btn-ink: var(--xu-ink);
+  --btn-glow: rgb(var(--xu-rgb) / 0.85);
+  --focus: var(--hud);
+}
+.hud-btn--ghost {
+  --btn-face: linear-gradient(135deg, var(--hud) 0 6px, transparent 6px), rgb(var(--hud-rgb) / 0.1);
+  --btn-ink: var(--fg);
+  --btn-glow: rgb(var(--hud-rgb) / 0.5);
+}
+.hud-btn--ghost::before {
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.45);
+}
+@media (hover: hover) {
+  .hud-btn--primary:enabled:hover::before {
+    background: var(--hud-bright);
+  }
+  .hud-btn--buy:enabled:hover::before {
+    background: var(--xu-bright);
+  }
+  .hud-btn--ghost:enabled:hover::before {
+    background: linear-gradient(135deg, var(--hud) 0 6px, transparent 6px), rgb(var(--hud-rgb) / 0.2);
+  }
+}
+/* Pressed: the plate flashes pale. No movement, so nothing to turn off under reduced motion. */
+.hud-btn--primary:enabled:active::before,
+.hud-btn--buy:enabled:active::before {
+  background: var(--flash);
+}
+.hud-btn--ghost:enabled:active::before {
+  background: rgb(var(--hud-rgb) / 0.32);
+}
+/* Disabled: a dim plate with a diagonal hatch; the reason sits right below. The hatch lies on an opaque deep-sea plate,
+   so the label does not depend on what is behind the button: 5.9:1 on the light stripe, 7.4:1 on the dark one. */
+.hud-btn:disabled {
+  cursor: not-allowed;
+  color: var(--fg-soft);
+}
+.hud-btn:disabled::before {
+  background: repeating-linear-gradient(-45deg, rgb(var(--steel-rgb) / 0.2) 0 4px, rgb(var(--steel-rgb) / 0.08) 4px 8px), var(--abyss);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.28);
+}
+.hud-btn:disabled::after {
+  display: none;
+}
+
+/* ---------- Price tag: a dark cut-corner chip with the hex coin and the number in lime (PriceTag) ---------- */
+
+.hud-tag {
+  --tag-cut: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 7px;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--xu);
+  font-variant-numeric: tabular-nums;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--xu-rgb) / 0.5);
+  clip-path: polygon(var(--tag-cut) 0, 100% 0, 100% calc(100% - var(--tag-cut)), calc(100% - var(--tag-cut)) 100%, 0 100%, 0 var(--tag-cut));
+}
+/* Inside a buy button: no edge, a little see-through, the button's own weight and wrapping. */
+.hud-tag--chip {
+  --tag-cut: 5px;
+  gap: 0.3rem;
+  padding: 0.1rem 0.5rem 0.1rem 0.35rem;
+  white-space: inherit;
+  font-size: 0.95rem;
+  font-weight: inherit;
+  letter-spacing: 0.02em;
+  background: rgb(var(--well-rgb) / 0.88);
+  box-shadow: none;
+}
+
+/* Why a button is locked: small grey line with a "no entry" mark. */
+.hud-reason::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  border: 1.5px solid currentColor;
+  border-radius: 9999px;
+  background: linear-gradient(45deg, transparent 44%, currentColor 44% 58%, transparent 58%);
+}
+
+/* ---------- Notices: the error strip (ErrorStrip) and the result line (StatusLine) ---------- */
+
+.hud-note {
+  position: relative;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--note-rgb) / 0.55), 0 0 18px -6px rgb(var(--note-rgb) / 0.6);
+}
+.hud-note--ok {
+  --note-rgb: var(--ok-rgb);
+}
+.hud-note--err {
+  --note-rgb: var(--alert-rgb);
+}
+/* A neutral outcome (not an error, not a success): the room accent. */
+.hud-note--info {
+  --note-rgb: var(--hud-rgb);
+}
+/* Diamond "!" mark. The diamond is the rotated box; the "!" is outside it, so no text is rotated. */
+.hud-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: var(--alert-text);
+  font-weight: 600;
+  line-height: 1;
+}
+.hud-mark::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1.5px solid var(--alert);
+  transform: rotate(45deg);
+}
+
+/* ---------- Stepper: 48 px square cut-corner plates either side of the number (Stepper) ---------- */
+
+.hud-step {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  color: var(--fg);
+  outline: none;
+}
+.hud-step::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  background: rgb(var(--hud-rgb) / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.42);
+  transition: background-color 120ms;
+}
+@media (hover: hover) {
+  .hud-step:enabled:hover {
+    color: var(--hud);
+  }
+  .hud-step:enabled:hover::before {
+    background: rgb(var(--hud-rgb) / 0.2);
+  }
+}
+.hud-step:enabled:active::before {
+  background: rgb(var(--hud-rgb) / 0.34);
+}
+.hud-step:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.hud-step:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* ---------- Hex frame round an item picture: a gradient rim and a dark well; the picture is cropped (HexFrame) ---------- */
+
+.hud-hex {
+  display: block;
+  width: 52px;
+  height: 58px;
+  flex-shrink: 0;
+  padding: 1.5px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(180deg, var(--hud), rgb(var(--hud-rgb) / 0.25));
+}
+.hud-hex-in {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: radial-gradient(circle at 50% 60%, #1d3346, #101c29 70%);
+}
+.hud-hex--sm {
+  width: 40px;
+  height: 44px;
+}
+.hud-hex--lg {
+  width: 92px;
+  height: 102px;
+  padding: 2px;
+}
+.hud-hex--muted {
+  background: linear-gradient(180deg, rgb(var(--steel-rgb) / 0.7), rgb(var(--steel-rgb) / 0.18));
+}
+.hud-hex--alert {
+  background: linear-gradient(180deg, var(--alert), rgb(var(--alert-rgb) / 0.3));
+}
+
+/* Soft lime glow for Xu amounts. */
+.hud-xu-glow {
+  text-shadow: 0 0 8px rgb(var(--xu-rgb) / 0.35);
+}
+
+/* ---------- Stage: a dark screen for a 3D model, with a faint grid and a glow from its floor; the canvas fills it ---------- */
+
+.hud-stage {
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 100%, rgb(var(--hud-rgb) / 0.3), transparent),
+    linear-gradient(rgb(var(--hud-rgb) / 0.08) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgb(var(--hud-rgb) / 0.08) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.45);
+}
+
+/* ---------- Count chip: an item in a small hex and "have/need" on a dark chip (CountChip) ----------
+   Enough: mint count, accent rim. Short: magenta rim, a "!" mark and a magenta count, so it reads without colour too. */
+
+.hud-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px 2px 3px;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.3);
+}
+.hud-count-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ok);
+}
+.hud-count--short {
+  box-shadow: inset 0 0 0 1px rgb(var(--alert-rgb) / 0.7);
+}
+.hud-count--short .hud-count-num {
+  color: var(--alert-text);
+}
+.hud-count-mark {
+  width: 16px;
+  height: 16px;
+  font-size: 0.7rem;
+}
+.hud-count-mark::before {
+  inset: 2px;
+}
+
+/* ---------- Silhouette: a locked item's picture, darkened under scan lines, with a lock badge (Silhouette) ----------
+   R4: the filter sits on the picture only, which is never transformed; the badge is centred with margins. */
+
+.hud-sealed {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.hud-sealed > img,
+.hud-sealed > svg {
+  filter: grayscale(1) brightness(0.42);
+}
+.hud-sealed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, rgb(var(--steel-rgb) / 0.16) 0 1px, transparent 1px 4px);
+}
+.hud-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  margin: auto;
+  place-items: center;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  background: rgb(var(--well-rgb) / 0.92);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.55);
+}
+
+/* ---------- Card footer: what to know (usually the time) and the action (CardFooter) ----------
+   The footer is its own size container: from 360 px of footer width the action sits beside the info, below that it
+   takes a full row. A muted panel draws the rule in steel. */
+
+.hud-foot {
+  container: hud-foot / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.hud-panel--muted .hud-foot {
+  border-top-color: rgb(var(--steel-rgb) / 0.22);
+}
+.hud-foot-info {
+  display: flex;
+  min-height: 3rem;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+}
+.hud-foot-act {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+}
+@container hud-foot (min-width: 360px) {
+  .hud-foot-act {
+    flex-basis: auto;
+    min-width: 148px;
+  }
+}
+
+/* ---------- Status light: a small indicator lamp (StatusLight) ----------
+   Decorative (the state is written beside it). ok: mint with a soft glow; standby: a dim accent ring; off: an unlit
+   steel ring. No motion. */
+
+.hud-light {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: rgb(var(--well-rgb));
+  box-shadow: inset 0 0 0 1.5px rgb(var(--steel-rgb) / 0.45);
+}
+.hud-light--ok {
+  background: radial-gradient(circle at 40% 35%, rgb(255 255 255 / 0.85), var(--ok) 45%);
+  box-shadow: 0 0 0 1.5px rgb(var(--ok-rgb) / 0.45), 0 0 10px 1px rgb(var(--ok-rgb) / 0.7);
+}
+.hud-light--standby {
+  background: rgb(var(--hud-rgb) / 0.22);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--hud-rgb) / 0.7);
+}
+
+/* ---------- Device bay: a machine on a blueprint screen, its text and a foot row (DeviceBay) ----------
+   The bay is its own size container. From 320 px wide: the screen (112 px square) left of the text, the foot row below
+   both. Narrower: the screen spans the width on top (170 px tall), then the text, then the foot row.
+   The screen is a dark well with a faint blueprint grid in the accent; on: a glow rises from its floor. */
+
+.hud-device {
+  container: hud-device / inline-size;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.hud-device-in {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  grid-template-areas: 'screen body' 'foot foot';
+  gap: 12px 16px;
+  padding: 14px 16px 16px;
+}
+.hud-device-screen {
+  grid-area: screen;
+  position: relative;
+  display: grid;
+  width: 112px;
+  height: 112px;
+  place-items: center;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  background:
+    linear-gradient(rgb(var(--hud-rgb) / 0.07) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgb(var(--hud-rgb) / 0.07) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.3);
+}
+.hud-device[data-power='on'] .hud-device-screen {
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 100%, rgb(var(--hud-rgb) / 0.22), transparent),
+    linear-gradient(rgb(var(--hud-rgb) / 0.09) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgb(var(--hud-rgb) / 0.09) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.5);
+}
+.hud-device[data-power='off'] .hud-device-screen {
+  background:
+    linear-gradient(rgb(var(--steel-rgb) / 0.05) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, rgb(var(--steel-rgb) / 0.05) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.22);
+}
+.hud-device-pic {
+  display: grid;
+  width: 96px;
+  height: 96px;
+  place-items: center;
+}
+/* The picture fills the square; inside a Silhouette only the picture itself, never the lock badge's icon. */
+.hud-device-pic > *,
+.hud-device-pic > .hud-sealed > svg {
+  width: 100%;
+  height: 100%;
+}
+.hud-device-light {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.hud-device-body {
+  grid-area: body;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.hud-device-foot {
+  grid-area: foot;
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.hud-panel--muted .hud-device-foot {
+  border-top-color: rgb(var(--steel-rgb) / 0.22);
+}
+@container hud-device (max-width: 319px) {
+  .hud-device-in {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: 'screen' 'body' 'foot';
+  }
+  .hud-device-screen {
+    width: 100%;
+    height: 170px;
+  }
+  .hud-device-pic {
+    width: 160px;
+    height: 160px;
+  }
+  .hud-device-body {
+    justify-content: flex-start;
+  }
+}
+
+/* ---------- Instrument: a control on a console, a small screen with its picture, its label and option chips (Instrument) ----------
+   Its own size container: from 420 px the options sit right of the screen under the label, narrower they take the
+   full width under both. The screen (44 px) is decorative. */
+
+.hud-instr {
+  container: hud-instr / inline-size;
+  min-width: 0;
+}
+.hud-instr-in {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-areas: 'screen label' 'opts opts';
+  align-items: center;
+  gap: 8px 12px;
+}
+.hud-instr-screen {
+  grid-area: screen;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 100%, rgb(var(--hud-rgb) / 0.18), transparent),
+    linear-gradient(rgb(var(--hud-rgb) / 0.08) 1px, transparent 1px) 0 0 / 8px 8px,
+    linear-gradient(90deg, rgb(var(--hud-rgb) / 0.08) 1px, transparent 1px) 0 0 / 8px 8px,
+    linear-gradient(180deg, rgb(var(--well-rgb)), rgb(var(--abyss-rgb)));
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.4);
+}
+.hud-instr-screen > svg {
+  width: 40px;
+  height: 40px;
+}
+.hud-instr-label {
+  grid-area: label;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--fg-soft);
+}
+.hud-instr-opts {
+  grid-area: opts;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@container hud-instr (min-width: 420px) {
+  .hud-instr-in {
+    grid-template-areas: 'screen label' 'screen opts';
+    align-items: start;
+    gap: 6px 14px;
+  }
+  .hud-instr-screen {
+    align-self: start;
+    margin-top: 2px;
+  }
+}
+
+/* ---------- Option chip: one value of an instrument (OptionChip) ----------
+   A 48 px cut-corner plate with an indicator lamp. Picked: the plate fills with the accent and the lamp turns from a
+   hollow ring into a solid square (shape, not only colour). Locked: the same opaque hatch plate and grey label as a
+   disabled kit button (5.9:1 and 7.4:1), no lamp. A note (.hud-opt-note, the lock reason) takes a second line inside the
+   chip, so a locked chip stays narrow. The plate is ::before, so the focus outline stays whole. */
+
+.hud-opt {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  min-height: 48px;
+  max-width: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 0.3em;
+  padding: 6px 14px 6px 30px;
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  color: var(--fg);
+  user-select: none;
+  outline: none;
+}
+.hud-opt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  background: rgb(var(--hud-rgb) / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.4);
+  transition: background-color 120ms;
+}
+/* The lamp: a hollow ring; a solid square when picked. */
+.hud-opt::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 9px;
+  height: 9px;
+  margin-top: -4.5px;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--hud-rgb) / 0.75);
+}
+.hud-opt[aria-pressed='true'] {
+  color: var(--hud-ink);
+}
+.hud-opt[aria-pressed='true']::before {
+  background: var(--hud);
+  box-shadow: 0 0 14px -4px rgb(var(--hud-rgb) / 0.9);
+}
+.hud-opt[aria-pressed='true']::after {
+  border-radius: 0;
+  background: var(--hud-ink);
+  box-shadow: none;
+}
+.hud-opt-price {
+  order: 1;
+  color: var(--xu);
+}
+/* A note under the value (why it is locked), on its own line inside the chip; the price stays on the first line. */
+.hud-opt-note {
+  order: 2;
+  flex-basis: 100%;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.hud-opt[aria-pressed='true'] .hud-opt-price,
+.hud-opt:disabled .hud-opt-price {
+  color: inherit;
+}
+@media (hover: hover) {
+  .hud-opt:enabled:not([aria-pressed='true']):hover::before {
+    background: rgb(var(--hud-rgb) / 0.2);
+  }
+}
+.hud-opt:enabled:not([aria-pressed='true']):active::before {
+  background: rgb(var(--hud-rgb) / 0.32);
+}
+.hud-opt:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.hud-opt:disabled {
+  cursor: not-allowed;
+  padding-left: 14px;
+  color: var(--fg-soft);
+}
+.hud-opt:disabled::before {
+  background: repeating-linear-gradient(-45deg, rgb(var(--steel-rgb) / 0.2) 0 4px, rgb(var(--steel-rgb) / 0.08) 4px 8px), var(--abyss);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.28);
+}
+.hud-opt:disabled::after {
+  display: none;
+}
+
+/* ---------- Incubator: a timed process in a small specimen tank (Incubator) ----------
+   The tank (60 × 68 px) with its status light left of the text, the foot row (time or action) under the text.
+   Done (ready): a mint edge and mint brackets; the tank is lit but still. Idle: the muted panel and a powered-down tank. */
+
+.hud-incub {
+  --cut: 12px;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 60px minmax(0, 1fr);
+  grid-template-areas: 'tank body' 'tank foot';
+  align-items: center;
+  gap: 6px 14px;
+  padding: 12px 14px 12px 12px;
+}
+.hud-incub-tank {
+  grid-area: tank;
+  position: relative;
+  display: block;
+  align-self: start;
+  width: 60px;
+  height: 68px;
+}
+.hud-incub-tank > .hud-tank--sm {
+  width: 60px;
+  height: 68px;
+}
+.hud-incub-light {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+}
+.hud-incub-body {
+  grid-area: body;
+  min-width: 0;
+}
+.hud-incub-foot {
+  grid-area: foot;
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.hud-incub--done {
+  --edge: linear-gradient(155deg, var(--ok), rgb(var(--ok-rgb) / 0.4) 30%, rgb(var(--ok-rgb) / 0.28) 70%, var(--ok));
+  --bracket: var(--ok);
+}

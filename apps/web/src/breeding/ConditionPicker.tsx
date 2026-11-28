@@ -9,6 +9,9 @@ import {
   type Conditions,
   type Lab,
 } from '@chemimon/shared';
+import type { ReactNode } from 'react';
+import { Instrument, OptionChip } from '../ui';
+import { InstrumentPicture } from './InstrumentPicture';
 
 export const DEFAULT_CONDITIONS: Conditions = {
   temperatureC: 25,
@@ -23,8 +26,17 @@ const VI: Record<string, string> = {
 };
 const vi = (v: string) => VI[v] ?? v;
 
+/** The picked value's place in its list, 0..1 (the thermometer's column, the gauge's needle). */
+const place = <T,>(values: readonly T[], v: T) => (values.length > 1 ? Math.max(0, values.indexOf(v)) / (values.length - 1) : 0);
+
+/**
+ * One condition as an instrument: its picture, its label and one chip per value. A chip keeps the value's text as its
+ * accessible name; a price over 0 follows as "· N" (hidden from assistive tech), a locked value is disabled with "🔒"
+ * and its reason ("Cần Lò cao"), which the chip shows on a second line.
+ */
 function Group<T extends string | number>({
   label,
+  picture,
   values,
   value,
   fmt = String,
@@ -33,6 +45,7 @@ function Group<T extends string | number>({
   onPick,
 }: {
   label: string;
+  picture: ReactNode;
   values: readonly T[];
   value: T;
   fmt?: (v: T) => string;
@@ -42,25 +55,23 @@ function Group<T extends string | number>({
   onPick(v: T): void;
 }) {
   return (
-    <div role="group" aria-label={label} className="mb-1 flex flex-wrap items-center gap-1">
-      <span className="w-24 text-xs opacity-80">{label}</span>
+    <Instrument role="group" aria-label={label} label={label} picture={picture} className="brd-instr">
       {values.map((v) => {
         const lock = lockedBy?.(v);
         return (
-        <button key={String(v)} type="button" aria-pressed={v === value} disabled={!!lock} onClick={() => onPick(v)}
-          className={`rounded px-2 py-0.5 text-xs disabled:opacity-60 ${v === value ? 'bg-emerald-500 text-black' : 'bg-white/10'}`}>
-          {lock && <span aria-hidden>🔒 </span>}
-          {fmt(v)}
-          {lock && <span className="ml-1 opacity-80">{lock}</span>}
-          {price && price(v) > 0 && <span aria-hidden className="ml-1 opacity-70">· {price(v)}</span>}
-        </button>
+          <OptionChip key={String(v)} pressed={v === value} disabled={!!lock} onClick={() => onPick(v)}>
+            {lock && <span aria-hidden>🔒 </span>}
+            {fmt(v)}
+            {lock && <span className="hud-opt-note">{lock}</span>}
+            {price && price(v) > 0 && <span aria-hidden className="hud-opt-price">· {price(v)}</span>}
+          </OptionChip>
         );
       })}
-    </div>
+    </Instrument>
   );
 }
 
-/** The five condition rows. Until `labs` (economy) loads, every non-default temperature, pressure, catalyst and activation is locked. With labs but no `owned`, only gated values are locked. */
+/** The five condition instruments. Until `labs` (economy) loads, every non-default temperature, pressure, catalyst and activation is locked. With labs but no `owned`, only gated values are locked. */
 export function ConditionPicker({ value, onChange, prices, labs, owned }: {
   value: Conditions;
   onChange(c: Conditions): void;
@@ -80,12 +91,17 @@ export function ConditionPicker({ value, onChange, prices, labs, owned }: {
   };
   const set = <K extends keyof Conditions>(k: K, v: Conditions[K]) => onChange({ ...value, [k]: v });
   return (
-    <div>
-      <Group label="Nhiệt độ" values={TEMPERATURES_C} value={value.temperatureC} fmt={(v) => `${String(v).replace('-', '\u2212')} °C`} price={prices && ((v) => prices.temperatureC[v])} lockedBy={lockedBy('temperatureC')} onPick={(v) => set('temperatureC', v)} />
-      <Group label="Áp suất" values={PRESSURES_ATM} value={value.pressureAtm} fmt={(v) => `${v} atm`} price={prices && ((v) => prices.pressureAtm[v])} lockedBy={lockedBy('pressureAtm')} onPick={(v) => set('pressureAtm', v)} />
-      <Group label="Xúc tác" values={CATALYSTS} value={value.catalyst} fmt={vi} price={prices && ((v) => prices.catalyst[v])} lockedBy={lockedBy('catalyst')} onPick={(v) => set('catalyst', v)} />
-      <Group label="Môi trường" values={ENVIRONMENTS} value={value.environment} fmt={vi} price={prices && ((v) => prices.environment[v])} onPick={(v) => set('environment', v)} />
-      <Group label="Kích hoạt" values={ACTIVATIONS} value={value.activation} fmt={vi} price={prices && ((v) => prices.activation[v])} lockedBy={lockedBy('activation')} onPick={(v) => set('activation', v)} />
+    <div className="brd-instruments">
+      <Group label="Nhiệt độ" picture={<InstrumentPicture kind="temperature" level={place(TEMPERATURES_C, value.temperatureC)} />}
+        values={TEMPERATURES_C} value={value.temperatureC} fmt={(v) => `${String(v).replace('-', '−')} °C`} price={prices && ((v) => prices.temperatureC[v])} lockedBy={lockedBy('temperatureC')} onPick={(v) => set('temperatureC', v)} />
+      <Group label="Áp suất" picture={<InstrumentPicture kind="pressure" level={place(PRESSURES_ATM, value.pressureAtm)} />}
+        values={PRESSURES_ATM} value={value.pressureAtm} fmt={(v) => `${v} atm`} price={prices && ((v) => prices.pressureAtm[v])} lockedBy={lockedBy('pressureAtm')} onPick={(v) => set('pressureAtm', v)} />
+      <Group label="Xúc tác" picture={<InstrumentPicture kind="catalyst" variant={value.catalyst} />}
+        values={CATALYSTS} value={value.catalyst} fmt={vi} price={prices && ((v) => prices.catalyst[v])} lockedBy={lockedBy('catalyst')} onPick={(v) => set('catalyst', v)} />
+      <Group label="Môi trường" picture={<InstrumentPicture kind="environment" variant={value.environment} />}
+        values={ENVIRONMENTS} value={value.environment} fmt={vi} price={prices && ((v) => prices.environment[v])} onPick={(v) => set('environment', v)} />
+      <Group label="Kích hoạt" picture={<InstrumentPicture kind="activation" variant={value.activation} />}
+        values={ACTIVATIONS} value={value.activation} fmt={vi} price={prices && ((v) => prices.activation[v])} lockedBy={lockedBy('activation')} onPick={(v) => set('activation', v)} />
     </div>
   );
 }

@@ -44,18 +44,21 @@ def render_product(pid, size):
     shoot(os.path.join(PRODUCT_OUT, pid + '.png'), size, spec.get('view', (0.6, -2.4, 1.3)))
 
 
-def shoot(path, size, view):
+def bounds():
+    """Centre and size (the larger of width and height, at least 0.6) of every mesh in the scene."""
     meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
     lo = Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts)))
     hi = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
-    centre = (lo + hi) / 2
-    span = max(hi.x - lo.x, hi.z - lo.z, 0.6)
+    return (lo + hi) / 2, max(hi.x - lo.x, hi.z - lo.z, 0.6)
 
+
+def stage(size, view, centre, span, samples=16):
+    """Light, world, lens and camera of a thumbnail, framed on centre / span. The same for thumbs.py and sway.py."""
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
-    sc.cycles.samples = 16
+    sc.cycles.samples = samples
     sc.cycles.use_denoising = True
     sc.render.resolution_x = sc.render.resolution_y = size
     sc.render.film_transparent = True
@@ -86,6 +89,11 @@ def shoot(path, size, view):
     look_at(cam, centre)
     sc.camera = cam
 
+
+def shoot(path, size, view):
+    centre, span = bounds()
+    stage(size, view, centre, span)
+    sc = bpy.context.scene
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
 
@@ -112,4 +120,5 @@ def main():
     print('THUMBS_OK %d' % len(ids))
 
 
-main()
+if __name__ == '__main__':
+    main()

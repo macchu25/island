@@ -14,7 +14,8 @@
     "db:generate": "pnpm --filter @chemimon/api db:generate",
     "db:migrate": "bash scripts/with-db.sh pnpm --filter @chemimon/api db:migrate",
     "db:seed": "bash scripts/with-db.sh pnpm --filter @chemimon/api db:seed",
-    "e2e": "pnpm db:up && playwright test -c e2e/playwright.config.ts"
+    "e2e": "pnpm db:up && playwright test -c e2e/playwright.config.ts",
+    "e2e:shots": "pnpm db:up && E2E_SHOTS=1 playwright test -c e2e/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

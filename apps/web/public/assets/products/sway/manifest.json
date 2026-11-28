@@ -1,0 +1,16 @@
+{
+ "available": [
+  "can",
+  "chip",
+  "extinguisher",
+  "glass",
+  "ring",
+  "roof",
+  "solar",
+  "steel",
+  "wire"
+ ],
+ "frame": 192,
+ "cols": 6,
+ "rows": 4
+}

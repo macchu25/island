@@ -1,0 +1,173 @@
+/* ---------- Sway sprite (SwaySprite): a 24-frame sheet played in a box the size of one frame ----------
+   The sheet is 6 x 4 frames. The inner layer is the whole sheet (600 % x 400 % of the box); each step moves it by one
+   frame with a transform, so playing it repaints nothing. 46 steps make one ping-pong cycle (frames 0 to 23, then 22
+   to 1) in 4 s; step-end holds each frame for its step. R4: no filter here. */
+
+.hud-sway {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.hud-sway-sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 600%;
+  height: 400%;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  animation: hud-sway 4s step-end infinite;
+}
+/* Paused with the tank around it while it is off screen. */
+.hud-tank:not([data-run]) .hud-sway-sheet {
+  animation-play-state: paused;
+}
+@keyframes hud-sway {
+  0% {
+    transform: translate(0%, 0%);
+  }
+  2.1739% {
+    transform: translate(-16.6667%, 0%);
+  }
+  4.3478% {
+    transform: translate(-33.3333%, 0%);
+  }
+  6.5217% {
+    transform: translate(-50%, 0%);
+  }
+  8.6957% {
+    transform: translate(-66.6667%, 0%);
+  }
+  10.8696% {
+    transform: translate(-83.3333%, 0%);
+  }
+  13.0435% {
+    transform: translate(0%, -25%);
+  }
+  15.2174% {
+    transform: translate(-16.6667%, -25%);
+  }
+  17.3913% {
+    transform: translate(-33.3333%, -25%);
+  }
+  19.5652% {
+    transform: translate(-50%, -25%);
+  }
+  21.7391% {
+    transform: translate(-66.6667%, -25%);
+  }
+  23.913% {
+    transform: translate(-83.3333%, -25%);
+  }
+  26.087% {
+    transform: translate(0%, -50%);
+  }
+  28.2609% {
+    transform: translate(-16.6667%, -50%);
+  }
+  30.4348% {
+    transform: translate(-33.3333%, -50%);
+  }
+  32.6087% {
+    transform: translate(-50%, -50%);
+  }
+  34.7826% {
+    transform: translate(-66.6667%, -50%);
+  }
+  36.9565% {
+    transform: translate(-83.3333%, -50%);
+  }
+  39.1304% {
+    transform: translate(0%, -75%);
+  }
+  41.3043% {
+    transform: translate(-16.6667%, -75%);
+  }
+  43.4783% {
+    transform: translate(-33.3333%, -75%);
+  }
+  45.6522% {
+    transform: translate(-50%, -75%);
+  }
+  47.8261% {
+    transform: translate(-66.6667%, -75%);
+  }
+  50% {
+    transform: translate(-83.3333%, -75%);
+  }
+  52.1739% {
+    transform: translate(-66.6667%, -75%);
+  }
+  54.3478% {
+    transform: translate(-50%, -75%);
+  }
+  56.5217% {
+    transform: translate(-33.3333%, -75%);
+  }
+  58.6957% {
+    transform: translate(-16.6667%, -75%);
+  }
+  60.8696% {
+    transform: translate(0%, -75%);
+  }
+  63.0435% {
+    transform: translate(-83.3333%, -50%);
+  }
+  65.2174% {
+    transform: translate(-66.6667%, -50%);
+  }
+  67.3913% {
+    transform: translate(-50%, -50%);
+  }
+  69.5652% {
+    transform: translate(-33.3333%, -50%);
+  }
+  71.7391% {
+    transform: translate(-16.6667%, -50%);
+  }
+  73.913% {
+    transform: translate(0%, -50%);
+  }
+  76.087% {
+    transform: translate(-83.3333%, -25%);
+  }
+  78.2609% {
+    transform: translate(-66.6667%, -25%);
+  }
+  80.4348% {
+    transform: translate(-50%, -25%);
+  }
+  82.6087% {
+    transform: translate(-33.3333%, -25%);
+  }
+  84.7826% {
+    transform: translate(-16.6667%, -25%);
+  }
+  86.9565% {
+    transform: translate(0%, -25%);
+  }
+  89.1304% {
+    transform: translate(-83.3333%, 0%);
+  }
+  91.3043% {
+    transform: translate(-66.6667%, 0%);
+  }
+  93.4783% {
+    transform: translate(-50%, 0%);
+  }
+  95.6522% {
+    transform: translate(-33.3333%, 0%);
+  }
+  97.8261% {
+    transform: translate(-16.6667%, 0%);
+  }
+  100% {
+    transform: translate(0%, 0%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-sway-sheet {
+    animation: none;
+  }
+}
