@@ -1,5 +1,5 @@
 import { DoubleSide, Frustum, Matrix4, type Camera, type InstancedMesh, type Material, type Mesh, type Object3D, type Sprite } from 'three';
-import type { Tier } from './slots';
+import type { Level, QualitySource } from './quality';
 
 /**
  * Rehearsal stats (development only, `?island=c&rehearsal=1`). `tris` and `drawCalls` are the renderer's own
@@ -17,7 +17,10 @@ export interface IslandStats {
   stalls: number;
   /** Longest frame of the last STATS_WINDOW frames, stalls included. */
   maxFrameMs: number;
-  tier: Tier;
+  /** Quality level, the session's ceiling (4 = none) and whether the level was forced or stored. */
+  level: Level;
+  ceiling: Level;
+  source: QualitySource;
   dpr: number;
   /** Monster instances standing on the island. */
   monsters: number;

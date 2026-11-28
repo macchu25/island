@@ -185,12 +185,12 @@ describe('rehearsal pure logic', () => {
 
 describe('rehearsal readout text', () => {
   const reading = {
-    fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, stalls: 0, maxFrameMs: 21, tier: 'high' as const, dpr: 1.75,
+    fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, stalls: 0, maxFrameMs: 21, level: 4 as const, ceiling: 4 as const, source: null, dpr: 1.75,
     monsters: 3, monsterTris: 100, islandTris: 900, islandDrawCalls: 7, filesLoaded: 3, filesTotal: 4, filesFailed: 1, texturesFailed: 0,
   };
   it('shows the island files after mons and before stall', () => {
     const lines = statsText(reading).split('\n');
-    expect(lines.map((l) => l.split(' ')[0])).toEqual(['fps', 'tris', 'island', 'calls', 'tier', 'mons', 'files', 'stall']);
+    expect(lines.map((l) => l.split(' ')[0])).toEqual(['fps', 'tris', 'island', 'calls', 'level', 'mons', 'files', 'stall']);
     expect(lines[6]).toBe('files  3/4  failed 1');
     // A missing or timed-out texture makes the reading invalid too: it is named on the same line.
     expect(statsText({ ...reading, filesLoaded: 4, filesFailed: 0, texturesFailed: 2 }).split('\n')[6]).toBe('files  4/4  failed 0  tex failed 2');
@@ -234,7 +234,7 @@ describe('rehearsal mode', () => {
     }
   });
 
-  it('window.__islandStats reports the forced tier and the renderer counters', async () => {
+  it('window.__islandStats reports the forced level and the renderer counters', async () => {
     const search = '?island=c&rehearsal=1&tier=low';
     setUrl(search);
     const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search={search} /></>));
@@ -249,7 +249,7 @@ describe('rehearsal mode', () => {
     await act(async () => { await r.advanceFrames(8, 0.1); });
     const s = window.__islandStats!;
     expect(s).toBeDefined();
-    expect(s.tier).toBe('low');
+    expect([s.level, s.source]).toEqual([1, 'forced']); // tier=low is an alias of quality=1
     expect(s.monsters).toBe(1);
     expect(s.tris).toBe(1000);
     expect(s.drawCalls).toBe(10);
@@ -328,7 +328,7 @@ describe('rehearsal mode', () => {
   it('rehearsal copies share geometry, materials and instance buffers, and follow the tier', async () => {
     const wrap = client();
     const onReady = vi.fn();
-    const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} tier="low" rehearsal onReady={onReady} />));
+    const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} level={1} rehearsal onReady={onReady} />));
     await vi.waitFor(() => expect(prefixed(r.scene, 'rehearsal:tuft-a')).toHaveLength(3));
     expect(onReady).toHaveBeenCalledTimes(1);
     // The originals once each, plus copies: 5 breeding, 6 metal, 3 base, 3 scatter.
@@ -366,7 +366,7 @@ describe('rehearsal mode', () => {
       expect(turns.map((g) => g.rotation.y)).toEqual([Math.PI / 2, Math.PI, (3 * Math.PI) / 2]);
       for (const g of turns) expect([g.position.x, g.position.z]).toEqual([LAYOUT.island.cx, LAYOUT.island.cz]);
     }
-    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} tier="high" rehearsal onReady={onReady} />)); });
+    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} level={4} rehearsal onReady={onReady} />)); });
     for (const t of tufts()) expect(t.count).toBe(500);
     expect(scenes.size).toBe(4);
   });

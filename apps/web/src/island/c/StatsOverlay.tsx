@@ -1,10 +1,11 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef, useSyncExternalStore, type CSSProperties } from 'react';
+import type { Object3D } from 'three';
 import { useIslandCManifest } from './manifest';
 import type { FileCounts } from './Modules';
-import type { Tier } from './slots';
+import type { QualityState } from './useQuality';
 import { drawnCounts, getStats, publishStats, SHADOW_NA_S, STATS_PERIOD_S, STATS_WINDOW, subscribeStats, summarize, type IslandStats } from './stats';
-import { MAX_SAMPLE_MS } from './useTier';
+import { MAX_SAMPLE_MS } from './useQuality';
 
 /**
  * Inside the Canvas, rehearsal mode only. Each frame it runs before the render, so `gl.info.render` still
@@ -14,12 +15,12 @@ import { MAX_SAMPLE_MS } from './useTier';
  * on), tris and calls are published as -1 (n/a), never as a stale 0. Frames over MAX_SAMPLE_MS stay out of the mean
  * but are counted as stalls, and the window's longest frame includes them. Publishes every STATS_PERIOD_S seconds.
  */
-export function IslandStatsProbe({ tier, files }: { tier: Tier; files: FileCounts }) {
-  const tierRef = useRef(tier);
-  tierRef.current = tier;
+export function IslandStatsProbe({ quality, files }: { quality: QualityState; files: FileCounts }) {
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
   const filesRef = useRef(files);
   filesRef.current = files;
-  const r = useRef({ samples: [] as number[], deltas: [] as number[], stalls: 0, since: 0, sinceSteady: 0, shadowFrame: true, tris: 0, calls: 0 });
+  const r = useRef({ samples: [] as number[], deltas: [] as number[], stalls: 0, since: 0, sinceSteady: 0, shadowFrame: true, tris: 0, calls: 0, sun: null as Object3D | null });
   useEffect(() => () => publishStats(null), []);
   useFrame(({ gl, scene, camera }, delta) => {
     const s = r.current;
@@ -31,7 +32,10 @@ export function IslandStatsProbe({ tier, files }: { tier: Tier; files: FileCount
       s.sinceSteady += delta;
     }
     // Shadow refreshes come from React effects, never from a frame callback, so this flag holds for the render below.
-    s.shadowFrame = gl.shadowMap.enabled && (gl.shadowMap.autoUpdate || gl.shadowMap.needsUpdate);
+    // With no shadow-casting light (level 0) three.js returns before clearing needsUpdate and draws no shadow pass.
+    if (!s.sun || s.sun.parent === null) s.sun = scene.getObjectByName('sun') ?? null;
+    const casts = s.sun ? s.sun.castShadow : true;
+    s.shadowFrame = casts && gl.shadowMap.enabled && (gl.shadowMap.autoUpdate || gl.shadowMap.needsUpdate);
     const ms = delta * 1000;
     if (ms <= MAX_SAMPLE_MS) {
       s.samples.push(ms);
@@ -46,14 +50,16 @@ export function IslandStatsProbe({ tier, files }: { tier: Tier; files: FileCount
     s.since = 0;
     const monsters = scene.getObjectByName('island-monsters');
     const m = monsters ? drawnCounts(monsters, camera) : { triangles: 0, calls: 0 };
-    const na = gl.shadowMap.enabled && gl.shadowMap.autoUpdate ? true : s.sinceSteady >= SHADOW_NA_S;
+    const na = casts && gl.shadowMap.enabled && gl.shadowMap.autoUpdate ? true : s.sinceSteady >= SHADOW_NA_S;
     publishStats({
       ...summarize(s.samples),
       stalls: s.stalls,
       maxFrameMs: Math.max(0, ...s.deltas),
       tris: na ? -1 : s.tris,
       drawCalls: na ? -1 : s.calls,
-      tier: tierRef.current,
+      level: qualityRef.current.level,
+      ceiling: qualityRef.current.ceiling,
+      source: qualityRef.current.source,
       dpr: gl.getPixelRatio(),
       monsters: monsters?.children.length ?? 0,
       monsterTris: m.triangles,
@@ -97,7 +103,7 @@ export function statsText(s: IslandStats | null, classicShown = false): string {
     `tris   ${s.tris < 0 ? 'n/a (shadow auto)' : int(s.tris)}`,
     `island ${count(s.islandTris)}`,
     `calls  ${count(s.drawCalls)}  island ${count(s.islandDrawCalls)}`,
-    `tier   ${s.tier}  dpr ${s.dpr.toFixed(2)}`,
+    `level  ${s.level}${s.ceiling < 4 ? `  max ${s.ceiling}` : ''}${s.source ? `  ${s.source}` : ''}  dpr ${s.dpr.toFixed(2)}`,
     `mons   ${s.monsters}`,
     `files  ${s.filesLoaded}/${s.filesTotal}  failed ${s.filesFailed}${s.texturesFailed > 0 ? `  tex failed ${s.texturesFailed}` : ''}`,
     `stall  ${s.stalls}  (max ${Math.round(s.maxFrameMs)} ms)`,

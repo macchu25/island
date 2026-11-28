@@ -85,9 +85,10 @@ function batch(name: string, geometry: PlaneGeometry, material: ShaderMaterial, 
 
 /**
  * Cheap light without post-processing: one instanced additive sprite batch for every glow point and one
- * instanced additive ground decal batch (light pools) under the lanterns. Two draw calls in total.
+ * instanced additive ground decal batch (light pools) under the lanterns. Two draw calls in total; one when
+ * `pools` is false (quality level 0 hides the pools without rebuilding anything).
  */
-export function Glow({ points }: { points: readonly GlowPoint[] }) {
+export function Glow({ points, pools = true }: { points: readonly GlowPoint[]; pools?: boolean }) {
   const parts = useMemo(() => {
     const spriteGeo = new PlaneGeometry(1, 1);
     const poolGeo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -110,7 +111,7 @@ export function Glow({ points }: { points: readonly GlowPoint[] }) {
   useEffect(() => parts.dispose, [parts]);
   return (
     <group name="glow">
-      <primitive object={parts.pools} />
+      <primitive object={parts.pools} visible={pools} />
       <primitive object={parts.sprites} />
     </group>
   );

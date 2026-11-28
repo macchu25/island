@@ -12,9 +12,9 @@ import { MonsterDetail } from '../codex/MonsterDetail';
 import { PeriodicTable } from '../codex/PeriodicTable';
 import { ExtractorButton } from '../extractor/ExtractorButton';
 import type { NdcRect } from '../island/camera';
-import { CLASSIC_DPR_MAX, IslandView } from '../island/IslandView';
+import { initialDpr, IslandView, type Dpr } from '../island/IslandView';
 import { StatsOverlay } from '../island/c/StatsOverlay';
-import { rehearsalEnabled } from '../island/c/variant';
+import { statsEnabled } from '../island/c/variant';
 import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
 import { TripList } from '../expeditions/TripList';
 import { WorkshopPanel } from '../workshop/WorkshopPanel';
@@ -37,8 +37,9 @@ export function LabScreen() {
   const root = useRef<HTMLDivElement>(null);
   // Read once: the island variant is fixed for the page (?island=c).
   const [search] = useState(() => (typeof window === 'undefined' ? '' : window.location.search));
-  // Pixel-ratio cap: classic is fixed; island C reports its tier's cap. A change never remounts the Canvas.
-  const [dprMax, setDprMax] = useState(CLASSIC_DPR_MAX);
+  // Pixel ratio: classic is a fixed range; island C reports its quality level's ratio (cap and pixel budget).
+  // A change never remounts the Canvas.
+  const [dpr, setDpr] = useState<Dpr>(() => initialDpr(search));
   // Screen areas the HUD covers, in canvas NDC; the island start view keeps habitats out of them.
   const hudRects = useCallback((): NdcRect[] => {
     const box = root.current?.getBoundingClientRect();
@@ -58,7 +59,7 @@ export function LabScreen() {
       <Canvas
         data-testid="island"
         shadows
-        dpr={[1, dprMax]}
+        dpr={dpr}
         // near 1 (the closest zoom is 7 away) doubles depth precision for the island's 0.003-apart surfaces.
         camera={{ position: [0, 30, 30], fov: 45, near: 1, far: 400 }}
         gl={GL}
@@ -68,7 +69,7 @@ export function LabScreen() {
           gl.shadowMap.needsUpdate = true;
         }}
       >
-        <IslandView search={search} running={running} hudRects={hudRects} onDprMax={setDprMax} />
+        <IslandView search={search} running={running} hudRects={hudRects} onDpr={setDpr} />
       </Canvas>
       <header data-hud className="absolute inset-x-0 top-0 flex items-center gap-3 bg-black/40 px-4 py-2 text-white">
         <h1 className="font-bold">CHEMIMON</h1>
@@ -101,8 +102,8 @@ export function LabScreen() {
       {panel === 'workshop' && <WorkshopPanel />}
       {panel === 'labs' && <LabsPanel />}
       {result && <DiscoveryOverlay result={result} onClose={() => setResult(null)} />}
-      {/* Development readout, `?island=c&rehearsal=1` only. */}
-      {rehearsalEnabled(search) && <StatsOverlay />}
+      {/* Development readout, `?island=c&rehearsal=1` or `?island=c&stats=1` only. */}
+      {statsEnabled(search) && <StatsOverlay />}
     </div>
   );
 }

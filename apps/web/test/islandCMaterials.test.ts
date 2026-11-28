@@ -86,6 +86,28 @@ describe('island C material library', () => {
     expect(lib.material('grass').normalMap).toBeNull();
     expect(lib.material('grass').map).toBeInstanceOf(Texture);
   });
+  it('level 2 set: 1024 colour maps without normal maps; a held apply waits for its gate', async () => {
+    expect(textureUrls('grass', 'high', false)).toEqual({ map: '/assets/island-c/materials/grass.webp', mr: '/assets/island-c/materials/grass_mr.webp' });
+    const load = fakeLoad();
+    const lib = new MaterialLibrary(load);
+    const root = new Group();
+    root.add(meshNamed('slot:grass', 0x336622, true));
+    lib.apply(root);
+    await lib.setTier('high', { normalMaps: false });
+    expect(lib.material('grass').map).toBeInstanceOf(Texture);
+    expect(lib.material('grass').normalMap).toBeNull();
+    expect(load.mock.calls.some(([u]) => u.endsWith('_n.webp'))).toBe(false);
+    let open: () => void = () => {};
+    const gate = new Promise<void>((res) => (open = res));
+    let done = false;
+    void lib.setTier('high', { beforeApply: () => gate }).then(() => (done = true));
+    await new Promise((res) => setTimeout(res, 10));
+    expect(done).toBe(false);
+    expect(lib.material('grass').normalMap, 'not applied while the gate is closed').toBeNull();
+    open();
+    await vi.waitFor(() => expect(done).toBe(true));
+    expect(lib.material('grass').normalMap).toBeInstanceOf(Texture);
+  });
   it('texture failure keeps the flat colour', async () => {
     const load = vi.fn(async (url: string) => {
       if (url.endsWith('rock.webp')) throw new Error('404');

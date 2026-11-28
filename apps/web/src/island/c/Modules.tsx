@@ -17,9 +17,9 @@ import { LAYOUT, type BuildingId } from '../layout';
 import { GLOW_MATERIAL, WATER } from './look';
 import { ISLAND_C_DIR, type GlowKind, type IslandCManifest } from './manifest';
 import { MaterialLibrary } from './materials';
-import type { Tier } from './slots';
+import { LEVELS, tierOf, type Level } from './quality';
 import { FallbackIsland } from '../Terrain';
-import { LOAD_TIMEOUT_MS, TIER } from './tier';
+import { LOAD_TIMEOUT_MS } from './tier';
 
 /** Load keys: `base`, one per place file (a LAYOUT plot id), `scatter`. */
 export type ModuleKey = string;
@@ -132,7 +132,7 @@ function prepare(root: Object3D, library: MaterialLibrary, looks: Looks): Object
 
 interface Loader {
   manifest: IslandCManifest;
-  tier: Tier;
+  level: Level;
   library: MaterialLibrary;
   looks: Looks;
   active: (key: ModuleKey) => boolean;
@@ -145,22 +145,29 @@ interface Loader {
 const LoaderContext = createContext<Loader | null>(null);
 
 /**
- * Owns the material library and the load queue. Order: the tier's textures and `base` together, then
+ * Owns the material library and the load queue. Order: the level's textures and `base` together, then
  * place files one at a time (nearest the start view first), then scatter. A file that fails, or has not
  * loaded LOAD_TIMEOUT_MS after its turn came, is skipped (and never drawn later). `onReady` fires once, when
  * every listed file has loaded or failed. `onFiles` receives the counts after every change.
+ * Level changes: the texture set follows the level (tierOf, normal maps per LEVELS); after the first set,
+ * a new set is applied only once `beforeApply` resolves (the pointer gate). `onTextures(level)` reports that
+ * the level's set is applied (also at once when a change keeps the same set).
  */
 export function ModuleLoader({
   manifest,
-  tier,
+  level,
   onReady,
   onFile,
   onFiles,
   onScene,
+  onTextures,
+  beforeApply,
   children,
 }: {
   manifest: IslandCManifest;
-  tier: Tier;
+  level: Level;
+  onTextures?: (level: Level) => void;
+  beforeApply?: () => Promise<void>;
   onReady?: () => void;
   onFile?: (key: ModuleKey, ok: boolean) => void;
   onFiles?: (counts: FileCounts) => void;
@@ -188,22 +195,38 @@ export function ModuleLoader({
   useFrame(({ scene }) => own?.looks.syncEnvironment(scene.environment));
   const [texturesDone, setTexturesDone] = useState(false);
   const [texturesFailed, setTexturesFailed] = useState(0);
+  const tier = tierOf(level);
+  const normalMaps = LEVELS[level].normalMaps;
+  const setKey = `${tier}${tier === 'high' && normalMaps ? '+n' : ''}`;
+  const [appliedSet, setAppliedSet] = useState<string | null>(null);
+  const beforeApplyRef = useRef(beforeApply);
+  beforeApplyRef.current = beforeApply;
+  const firstSet = useRef(true);
   useEffect(() => {
     if (!own) return;
     let live = true;
+    // The first set is never held: the load queue waits for it. Later sets wait for the pointer gate.
+    const gate = firstSet.current ? undefined : beforeApplyRef.current;
     // A texture that fails leaves its slot on the flat fallback colour; it never blocks the geometry.
     void own.library
-      .setTier(tier)
+      .setTier(tier, { normalMaps, beforeApply: gate })
       .catch(() => {})
       .then(() => {
         if (!live) return;
+        firstSet.current = false;
         setTexturesDone(true);
         setTexturesFailed(own.library.failedTextures);
+        setAppliedSet(`${tier}${tier === 'high' && normalMaps ? '+n' : ''}`);
       });
     return () => {
       live = false;
     };
-  }, [own, tier]);
+  }, [own, tier, normalMaps]);
+  const onTexturesRef = useRef(onTextures);
+  onTexturesRef.current = onTextures;
+  useEffect(() => {
+    if (appliedSet === setKey) onTexturesRef.current?.(level);
+  }, [appliedSet, setKey, level]);
 
   const [settled, setSettled] = useState<Record<ModuleKey, boolean>>({});
   const onFileRef = useRef(onFile);
@@ -234,7 +257,7 @@ export function ModuleLoader({
     if (!own) return null;
     return {
       manifest,
-      tier,
+      level,
       library: own.library,
       looks: own.looks,
       settle,
@@ -248,7 +271,7 @@ export function ModuleLoader({
         return texturesDone && order.slice(0, i).every((p) => p in settled);
       },
     };
-  }, [own, manifest, tier, settle, onScene, settled, order, texturesDone]);
+  }, [own, manifest, level, settle, onScene, settled, order, texturesDone]);
   if (!value) return null;
   return <LoaderContext.Provider value={value}>{children}</LoaderContext.Provider>;
 }
@@ -273,7 +296,7 @@ class FileBoundary extends Component<{ onError: () => void; children: ReactNode 
 }
 
 function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; position?: [number, number, number]; onTop?: (top: number) => void }) {
-  const { library, looks, settle, tier, onScene } = useLoaderContext();
+  const { library, looks, settle, level, onScene } = useLoaderContext();
   const gl = useThree((s) => s.gl);
   // No Draco loader (nothing is Draco-compressed, and its decoder lives on a CDN); meshopt decodes from inlined wasm.
   const gltf = useGLTF(url, false, true);
@@ -293,14 +316,14 @@ function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; po
     if (!box.isEmpty()) onTop(box.max.y);
   }, [scene, onTop]);
   // Scatter: draw the first share of each kind (the export shuffled instance order, so any prefix is spread out).
-  // The shadow refresh for a tier change belongs to the sun (one refresh per change).
+  // The shadow refresh for a level change belongs to the sun (one refresh per change).
   useEffect(() => {
     if (k !== 'scatter') return;
     scene.traverse((o) => {
       const im = o as InstancedMesh;
-      if (im.isInstancedMesh) im.count = Math.ceil((im.userData.total as number) * TIER[tier].scatterFraction);
+      if (im.isInstancedMesh) im.count = Math.ceil((im.userData.total as number) * LEVELS[level].scatterFraction);
     });
-  }, [scene, k, tier]);
+  }, [scene, k, level]);
   return <primitive object={scene} position={position ?? [0, 0, 0]} />;
 }
 

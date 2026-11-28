@@ -23,10 +23,10 @@ import { dirFrom, ENV_INTENSITY, FILL, FOG, HEMI, ISLAND_CENTRE, lin, MONSTER_FI
 import { useIslandCManifest, type IslandCManifest } from './manifest';
 import { ModuleLoader, ModulePlace, Modules, plotOf, type FileCounts, type ModuleKey } from './Modules';
 import { RehearsalCopies } from './Rehearsal';
+import { PointerGate } from './pointer';
+import { LEVELS, pixelRatio, type Level } from './quality';
 import { IslandStatsProbe } from './StatsOverlay';
-import type { Tier } from './slots';
-import { TIER } from './tier';
-import { useIslandReady, useTier } from './useTier';
+import { useIslandReady, useQuality } from './useQuality';
 
 /** Sunset gradient by view elevation (the viewer's sky shader), with a warm halo around the sun. */
 function skyMaterial(strength: number): ShaderMaterial {
@@ -118,21 +118,23 @@ function Atmosphere() {
 }
 
 /**
- * The low golden-hour sun with the island's one static shadow map. A tier change sets the map size and asks
- * for exactly one shadow re-render (the scatter count changes in the same commit, before the next frame).
+ * The low golden-hour sun with the island's one static shadow map. A level change sets the map size and asks
+ * for exactly one shadow re-render (the scatter count changes in the same commit, before the next frame). At
+ * level 0 the sun casts no shadow (monsters keep their blob shadows).
  */
-export function SunLight({ tier }: { tier: Tier }) {
+export function SunLight({ level }: { level: Level }) {
   const gl = useThree((s) => s.gl);
   const [light, setLight] = useState<DirectionalLight | null>(null);
   const target = useMemo(() => new Object3D(), []);
   const position = useMemo(() => ISLAND_CENTRE.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), SUN.distance).toArray(), []);
   const color = useMemo(() => lin(SUN.color), []);
+  const size = LEVELS[level].shadowMap;
   useEffect(() => {
     if (!light) return;
-    const n = TIER[tier].shadowMap;
-    light.shadow.mapSize.set(n, n);
+    light.castShadow = size > 0;
+    if (size > 0) light.shadow.mapSize.set(size, size);
     gl.shadowMap.needsUpdate = true;
-  }, [light, tier, gl]);
+  }, [light, size, gl]);
   const { left, right, top, bottom, near, far } = SUN.box;
   return (
     <>
@@ -144,7 +146,7 @@ export function SunLight({ tier }: { tier: Tier }) {
         position={position}
         intensity={SUN.intensity}
         color={color}
-        castShadow
+        castShadow={size > 0}
         shadow-bias={SUN.bias}
         shadow-normalBias={SUN.normalBias}
         shadow-radius={SUN.radius}
@@ -196,23 +198,28 @@ export function glowPoints(manifest: IslandCManifest, loaded: ReadonlySet<Module
 }
 
 /**
- * Everything of island C that depends on the tier: lights, shadow, files, glow, terrain group and buildings.
- * `tier` comes from the caller so the tier can be driven directly. `rehearsal` adds the load-test copies.
+ * Everything of island C that depends on the quality level: lights, shadow, files, glow, terrain group and
+ * buildings. `level` comes from the caller so it can be driven directly. `rehearsal` adds the load-test copies.
+ * `onTextures` / `beforeApply`: see ModuleLoader.
  */
 export function IslandCWorld({
   manifest,
-  tier,
+  level,
   running = false,
   rehearsal = false,
   onReady,
   onFiles,
+  onTextures,
+  beforeApply,
 }: {
   manifest: IslandCManifest;
-  tier: Tier;
+  level: Level;
   running?: boolean;
   rehearsal?: boolean;
   onReady?: () => void;
   onFiles?: (counts: FileCounts) => void;
+  onTextures?: (level: Level) => void;
+  beforeApply?: () => Promise<void>;
 }) {
   const [loaded, setLoaded] = useState<ReadonlySet<ModuleKey>>(new Set());
   const [scenes, setScenes] = useState<Readonly<Record<ModuleKey, Object3D>>>({});
@@ -231,49 +238,83 @@ export function IslandCWorld({
   const model = useCallback((id: BuildingId, onTop: (top: number) => void) => <ModulePlace id={id} onTop={onTop} />, []);
   return (
     <>
-      <SunLight tier={tier} />
+      <SunLight level={level} />
       <FillLights />
-      <ModuleLoader manifest={manifest} tier={tier} onReady={onReady} onFile={onFile} onFiles={onFiles} onScene={rehearsal ? onScene : undefined}>
+      <ModuleLoader
+        manifest={manifest}
+        level={level}
+        onReady={onReady}
+        onFile={onFile}
+        onFiles={onFiles}
+        onScene={rehearsal ? onScene : undefined}
+        onTextures={onTextures}
+        beforeApply={beforeApply}
+      >
         <Terrain model={<Modules />} />
         <Buildings running={running} model={model} />
       </ModuleLoader>
-      {rehearsal && <RehearsalCopies manifest={manifest} scenes={scenes} tier={tier} />}
-      <Glow points={points} />
+      {rehearsal && <RehearsalCopies manifest={manifest} scenes={scenes} level={level} />}
+      <Glow points={points} pools={LEVELS[level].glowPools} />
     </>
   );
 }
 
 /**
- * Island C (behind `?island=c`): same props and scene contract as IslandScene. The tier is measured once
- * every file has settled and the scene is ready to measure (useIslandReady). `onDprMax` reports the tier's
- * pixel-ratio cap to the Canvas owner. `rehearsal` (`&rehearsal=1`) adds the load-test copies and the stats probe.
+ * Island C (behind `?island=c`): same props and scene contract as IslandScene. The quality level starts low and
+ * is measured once every file has settled and the scene is ready (useIslandReady, useQuality). `onPixelRatio`
+ * reports the level's pixel ratio (cap and pixel budget for the canvas size) to the Canvas owner; it is
+ * recomputed on resize. `rehearsal` (`&rehearsal=1`) adds the load-test copies; `rehearsal` or `stats`
+ * (`&stats=1`) adds the stats probe.
  */
 export function IslandCScene({
   running = false,
   rehearsal = false,
+  stats = false,
   hudRects,
-  onDprMax,
+  onPixelRatio,
 }: {
   running?: boolean;
   rehearsal?: boolean;
+  stats?: boolean;
   hudRects?: () => NdcRect[];
-  onDprMax?: (max: number) => void;
+  onPixelRatio?: (ratio: number) => void;
 }) {
   const manifest = useIslandCManifest().data;
+  const gl = useThree((s) => s.gl);
+  const size = useThree((s) => s.size);
   const [filesSettled, setFilesSettled] = useState(false);
   const onReady = useCallback(() => setFilesSettled(true), []);
   const [files, setFiles] = useState<FileCounts>({ loaded: 0, failed: 0, total: 0, texturesFailed: 0 });
-  const tier = useTier(useIslandReady(filesSettled));
+  const [gate] = useState(() => new PointerGate());
+  useEffect(() => gate.attach(gl.domElement), [gate, gl]);
+  const beforeApply = useCallback(() => gate.whenQuiet(), [gate]);
+  const { state: quality, assetsReady } = useQuality(useIslandReady(filesSettled), gate);
+  const level = quality.level;
   useEffect(() => {
-    onDprMax?.(TIER[tier].dprMax);
-  }, [tier, onDprMax]);
+    if (!onPixelRatio || typeof window === 'undefined') return;
+    const update = () => onPixelRatio(pixelRatio(level, window.devicePixelRatio || 1, size.width, size.height));
+    update();
+    // Browser zoom and a move to another monitor change devicePixelRatio and fire resize.
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [level, size.width, size.height, onPixelRatio]);
+  const probe = rehearsal || stats;
   if (!manifest) return null;
   return (
     <>
       <Atmosphere />
-      <IslandCWorld manifest={manifest} tier={tier} running={running} rehearsal={rehearsal} onReady={onReady} onFiles={rehearsal ? setFiles : undefined} />
+      <IslandCWorld
+        manifest={manifest}
+        level={level}
+        running={running}
+        rehearsal={rehearsal}
+        onReady={onReady}
+        onFiles={probe ? setFiles : undefined}
+        onTextures={assetsReady}
+        beforeApply={beforeApply}
+      />
       <IslandMonsters />
-      {rehearsal && <IslandStatsProbe tier={tier} files={files} />}
+      {probe && <IslandStatsProbe quality={quality} files={files} />}
       <IslandControls avoid={hudRects} />
       {e2eProbeEnabled() && <E2EProbe />}
     </>

@@ -4,8 +4,7 @@ import type { InstancedMesh, Object3D } from 'three';
 import { LAYOUT, type IslandLayout } from '../layout';
 import type { IslandCManifest } from './manifest';
 import type { ModuleKey } from './Modules';
-import type { Tier } from './slots';
-import { TIER } from './tier';
+import { LEVELS, type Level } from './quality';
 
 /*
  * Rehearsal mode (`?island=c&rehearsal=1`): a LOAD TEST, not a picture. The one finished corner is repeated so
@@ -76,8 +75,8 @@ function turns(key: string, copies: number): Placement[] {
   }));
 }
 
-/** Copies of one loaded scene. Scatter copies follow the tier's instance share, like the real scatter. */
-function Copies({ source, placements, tier, scatter }: { source: Object3D; placements: Placement[]; tier: Tier; scatter: boolean }) {
+/** Copies of one loaded scene. Scatter copies follow the level's instance share, like the real scatter. */
+function Copies({ source, placements, level, scatter }: { source: Object3D; placements: Placement[]; level: Level; scatter: boolean }) {
   const gl = useThree((s) => s.gl);
   const copies = useMemo(() => placements.map(() => rehearsalCopy(source)), [source, placements]);
   useEffect(() => {
@@ -89,10 +88,10 @@ function Copies({ source, placements, tier, scatter }: { source: Object3D; place
     for (const c of copies) {
       c.traverse((o) => {
         const im = o as InstancedMesh;
-        if (im.isInstancedMesh) im.count = Math.ceil((im.userData.total as number) * TIER[tier].scatterFraction);
+        if (im.isInstancedMesh) im.count = Math.ceil((im.userData.total as number) * LEVELS[level].scatterFraction);
       });
     }
-  }, [copies, scatter, tier]);
+  }, [copies, scatter, level]);
   return (
     <>
       {placements.map((p, i) => (
@@ -105,7 +104,7 @@ function Copies({ source, placements, tier, scatter }: { source: Object3D; place
 }
 
 /** All rehearsal copies, in world space. `scenes` holds the prepared scenes of the files that have loaded. */
-export function RehearsalCopies({ manifest, scenes, tier }: { manifest: IslandCManifest; scenes: Readonly<Record<ModuleKey, Object3D>>; tier: Tier }) {
+export function RehearsalCopies({ manifest, scenes, level }: { manifest: IslandCManifest; scenes: Readonly<Record<ModuleKey, Object3D>>; level: Level }) {
   const plan = useMemo(() => rehearsalPlan(manifest, LAYOUT), [manifest]);
   const placements = useMemo(() => {
     const at = (file: RehearsalFile): Placement[] =>
@@ -118,7 +117,7 @@ export function RehearsalCopies({ manifest, scenes, tier }: { manifest: IslandCM
     <group name="rehearsal">
       {(['base', 'breeding', 'metal', 'scatter'] as const).map((k) => {
         const source = scenes[k];
-        return source ? <Copies key={k} source={source} placements={placements[k]} tier={tier} scatter={k === 'scatter'} /> : null;
+        return source ? <Copies key={k} source={source} placements={placements[k]} level={level} scatter={k === 'scatter'} /> : null;
       })}
     </group>
   );

@@ -21,9 +21,18 @@ const BASE = '/assets/island-c/materials';
 const DEFAULT_FALLBACK = 0x808080;
 const SLOT_PREFIX = 'slot:';
 
-export function textureUrls(slot: Slot, tier: Tier): { map: string; normalMap?: string; mr: string } {
+/** The "high" set has 1024 colour maps and (unless `normalMaps` is false) normal maps; the "low" set 512 colour maps and none. */
+export function textureUrls(slot: Slot, tier: Tier, normalMaps = tier === 'high'): { map: string; normalMap?: string; mr: string } {
   if (tier === 'low') return { map: `${BASE}/${slot}@512.webp`, mr: `${BASE}/${slot}_mr.webp` };
-  return { map: `${BASE}/${slot}.webp`, normalMap: `${BASE}/${slot}_n.webp`, mr: `${BASE}/${slot}_mr.webp` };
+  const set = { map: `${BASE}/${slot}.webp`, mr: `${BASE}/${slot}_mr.webp` };
+  return normalMaps ? { ...set, normalMap: `${BASE}/${slot}_n.webp` } : set;
+}
+
+export interface SetTierOptions {
+  /** High set only: false leaves the normal maps out (quality level 2). Default true. */
+  normalMaps?: boolean;
+  /** Awaited after the textures loaded and before they are applied (the pointer gate: no swap during a drag). */
+  beforeApply?: () => Promise<void>;
 }
 
 interface Maps {
@@ -173,11 +182,12 @@ export class MaterialLibrary {
     return p;
   }
 
-  async setTier(tier: Tier): Promise<void> {
+  async setTier(tier: Tier, options: SetTierOptions = {}): Promise<void> {
     const token = ++this.tierToken;
+    const normalMaps = options.normalMaps ?? true;
     const results = await Promise.all(
       SLOTS.map(async (slot) => {
-        const u = textureUrls(slot, tier);
+        const u = textureUrls(slot, tier, tier === 'high' && normalMaps);
         const [map, normalMap, mr] = await Promise.all([
           this.fetch(u.map, true),
           u.normalMap ? this.fetch(u.normalMap, false) : Promise.resolve(null),
@@ -188,6 +198,8 @@ export class MaterialLibrary {
       }),
     );
     if (token !== this.tierToken) return; // superseded by a newer setTier call
+    if (options.beforeApply) await options.beforeApply();
+    if (token !== this.tierToken) return;
     this.failedTextures = results.reduce((n, r) => n + r.failed, 0);
     const keep = new Set<Texture>();
     for (const { slot, map, normalMap, mr } of results) {

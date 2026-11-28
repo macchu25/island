@@ -210,7 +210,7 @@ describe('island C scene', () => {
   it('a failed module leaves the rest loaded', async () => {
     failing.add('/assets/island-c/metal.glb');
     const onReady = vi.fn();
-    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} />));
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} />));
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
     expect(named(r.scene, 'breeding')).toHaveLength(1);
     expect(named(r.scene, 'metal')).toHaveLength(0);
@@ -226,7 +226,7 @@ describe('island C scene', () => {
     const onReady = vi.fn();
     const counts: FileCounts[] = [];
     const r = await ReactThreeTestRenderer.create(
-      client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} onFiles={(c) => counts.push(c)} />),
+      client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} onFiles={(c) => counts.push(c)} />),
     );
     await vi.waitFor(() => expect(named(r.scene, 'sea')).toHaveLength(1));
     await act(async () => { await r.advanceFrames(2, 0.016); });
@@ -269,7 +269,7 @@ describe('island C scene', () => {
     });
     const counts: FileCounts[] = [];
     const onReady = vi.fn();
-    await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} onFiles={(c) => counts.push(c)} />));
+    await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} onFiles={(c) => counts.push(c)} />));
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
     expect(counts.at(-1)).toEqual({ loaded: 4, failed: 0, total: 4, texturesFailed: 2 });
   });
@@ -279,7 +279,7 @@ describe('island C scene', () => {
     const onReady = vi.fn();
     const counts: FileCounts[] = [];
     const r = await ReactThreeTestRenderer.create(
-      client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} onFiles={(c) => counts.push(c)} />),
+      client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} onFiles={(c) => counts.push(c)} />),
     );
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
     expect(named(r.scene, 'island-fallback')).toHaveLength(1);
@@ -292,7 +292,7 @@ describe('island C scene', () => {
   });
 
   it('loads base and textures first, then places by distance from the start view, then scatter', async () => {
-    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={() => {}} />));
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={() => {}} />));
     await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
     const order = [...new Set(gltfUrls.map((u) => u.split('/').pop()))];
     expect(order[0]).toBe('base.glb');
@@ -304,13 +304,13 @@ describe('island C scene', () => {
   it('scatter count follows the tier', async () => {
     const onReady = vi.fn();
     const wrap = client();
-    const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} tier="low" onReady={onReady} />));
+    const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} level={1} onReady={onReady} />));
     await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
     const tuft = () => named(r.scene, 'tuft-a')[0] as InstancedMesh;
     expect(tuft().count).toBe(200);
-    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} />)); });
+    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} />)); });
     expect(tuft().count).toBe(500);
-    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} tier="low" onReady={onReady} />)); });
+    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} level={1} onReady={onReady} />)); });
     expect(tuft().count).toBe(200);
     // Geometry is not reloaded by a tier change.
     expect(gltfUrls.filter((u) => u.endsWith('scatter.glb')).length).toBeGreaterThan(0);
@@ -320,7 +320,7 @@ describe('island C scene', () => {
   it('tier change re-renders the shadow once', async () => {
     const onReady = vi.fn();
     const wrap = client();
-    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} tier="high" onReady={onReady} /></>));
+    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} /></>));
     await vi.waitFor(() => expect(onReady).toHaveBeenCalled());
     await act(async () => { await r.advanceFrames(2, 0.016); });
     const sun = r.scene.findAll((n) => (n.instance as DirectionalLight).castShadow === true && (n.instance as DirectionalLight).isDirectionalLight === true);
@@ -337,10 +337,30 @@ describe('island C scene', () => {
         value = v;
       },
     });
-    await act(async () => { await r.update(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} tier="low" onReady={onReady} /></>)); });
+    await act(async () => { await r.update(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={1} onReady={onReady} /></>)); });
     expect(sets).toBe(1);
     expect(light.shadow.mapSize.x).toBe(1024);
     expect(light.shadow.mapSize.y).toBe(1024);
+  });
+
+  it('level 0: the sun casts no shadow, the glow pools are hidden, 15 % of the scatter; level 2: 60 %', async () => {
+    const onReady = vi.fn();
+    const wrap = client();
+    const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} level={0} onReady={onReady} />));
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    const sun = () => named(r.scene, 'sun')[0] as DirectionalLight;
+    const tuft = () => named(r.scene, 'tuft-a')[0] as InstancedMesh;
+    const pools = () => named(r.scene, 'glow-pools')[0]!;
+    expect(sun().castShadow).toBe(false);
+    expect(pools().visible).toBe(false);
+    expect(named(r.scene, 'glow-sprites')[0]!.visible).toBe(true);
+    expect(tuft().count).toBe(Math.ceil(500 * 0.15));
+    await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} level={2} onReady={onReady} />)); });
+    expect(sun().castShadow).toBe(true);
+    expect(sun().shadow.mapSize.x).toBe(1024);
+    expect(pools().visible).toBe(true);
+    expect(tuft().count).toBe(300);
+    expect(scenes.size, 'no reload').toBe(4);
   });
 
   it('glow uses two instanced batches', async () => {
@@ -367,7 +387,7 @@ describe('island C scene', () => {
 describe('island C looks', () => {
   it('the water uses the scene environment as its own envMap, so its envMapIntensity applies', async () => {
     const wrap = client();
-    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} tier="high" onReady={() => {}} /></>));
+    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={4} onReady={() => {}} /></>));
     await vi.waitFor(() => expect(named(r.scene, 'sea')).toHaveLength(1));
     const water = () => (named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial;
     expect(water().envMapIntensity).toBe(1.1);
@@ -393,7 +413,7 @@ describe('island C looks', () => {
         return group(mesh('base-land', 'slot:grass'), mesh('sea', 'water'), lamp);
       },
     };
-    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} tier="high" onReady={() => {}} />));
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={() => {}} />));
     await vi.waitFor(() => expect(named(r.scene, 'base-lamps')).toHaveLength(1));
     const m = (named(r.scene, 'base-lamps')[0] as Mesh).material as MeshBasicMaterial;
     expect(m.isMeshBasicMaterial).toBe(true);
