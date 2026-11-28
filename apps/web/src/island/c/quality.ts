@@ -14,8 +14,9 @@ export interface LevelBundle {
   budgetMp: number;
   /** devicePixelRatio cap. */
   dprCap: number;
-  /** Sun shadow map size; 0 = the sun casts no shadow (monsters keep their blob shadows). */
-  shadowMap: 2048 | 1024 | 0;
+  /** Sun shadow map size. The sun casts at every level (a static map, rendered once per load and per change). */
+  shadowMap: 2048 | 1024 | 512;
+  /** false: slots get the shared flat normal texture instead of their normal maps (same shader program). */
   normalMaps: boolean;
   /** Colour texture size: 1024 is the "high" texture set, 512 the "low" one. */
   colourSize: 1024 | 512;
@@ -29,7 +30,7 @@ export const LEVELS: Record<Level, LevelBundle> = {
   3: { budgetMp: 4.0, dprCap: 1.5, shadowMap: 2048, normalMaps: true, colourSize: 1024, scatterFraction: 1, glowPools: true },
   2: { budgetMp: 2.5, dprCap: 1.25, shadowMap: 1024, normalMaps: false, colourSize: 1024, scatterFraction: 0.6, glowPools: true },
   1: { budgetMp: 2.1, dprCap: 1.0, shadowMap: 1024, normalMaps: false, colourSize: 512, scatterFraction: 0.4, glowPools: true },
-  0: { budgetMp: 1.0, dprCap: 1.0, shadowMap: 0, normalMaps: false, colourSize: 512, scatterFraction: 0.15, glowPools: false },
+  0: { budgetMp: 1.0, dprCap: 1.0, shadowMap: 512, normalMaps: false, colourSize: 512, scatterFraction: 0.15, glowPools: false },
 };
 
 /** Texture set of the material library: levels 4, 3, 2 use the "high" set (1024 colour maps), 1 and 0 the "low" set. */

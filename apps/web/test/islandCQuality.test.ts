@@ -27,7 +27,8 @@ describe('quality ladder table', () => {
     expect(LEVELS[3]).toEqual({ budgetMp: 4, dprCap: 1.5, shadowMap: 2048, normalMaps: true, colourSize: 1024, scatterFraction: 1, glowPools: true });
     expect(LEVELS[2]).toEqual({ budgetMp: 2.5, dprCap: 1.25, shadowMap: 1024, normalMaps: false, colourSize: 1024, scatterFraction: 0.6, glowPools: true });
     expect(LEVELS[1]).toEqual({ budgetMp: 2.1, dprCap: 1, shadowMap: 1024, normalMaps: false, colourSize: 512, scatterFraction: 0.4, glowPools: true });
-    expect(LEVELS[0]).toEqual({ budgetMp: 1, dprCap: 1, shadowMap: 0, normalMaps: false, colourSize: 512, scatterFraction: 0.15, glowPools: false });
+    // Level 0 keeps a small static shadow map: the sun casts at every level, so no shader program changes.
+    expect(LEVELS[0]).toEqual({ budgetMp: 1, dprCap: 1, shadowMap: 512, normalMaps: false, colourSize: 512, scatterFraction: 0.15, glowPools: false });
     expect([4, 3, 2, 1, 0].map((l) => tierOf(l as Level))).toEqual(['high', 'high', 'high', 'low', 'low']);
     expect(START_LEVEL).toBe(1);
     expect([WINDOW_S, CLIMB_FPS, DROP_FPS, HARD_STALL_MS, SETTLE_S, STABLE_S, POINTER_QUIET_MS, HITCH_FRAMES]).toEqual([2, 50, 30, 1000, 1, 6, 300, 2]);

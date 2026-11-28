@@ -1,11 +1,10 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Component, createContext, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Box3,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  TextureLoader,
   type InstancedMesh,
   type Material,
   type Mesh,
@@ -17,7 +16,7 @@ import { e2eProbeEnabled } from '../E2EProbe';
 import { LAYOUT, type BuildingId } from '../layout';
 import { FLAT_SEA, GLOW_MATERIAL, lin, WATER } from './look';
 import { ISLAND_C_DIR, type GlowKind, type IslandCManifest } from './manifest';
-import { MaterialLibrary } from './materials';
+import { defaultTextureLoad, MaterialLibrary } from './materials';
 import { LEVELS, tierOf, type Level } from './quality';
 import { FallbackIsland } from '../Terrain';
 import { LOAD_TIMEOUT_MS } from './tier';
@@ -166,7 +165,8 @@ function prepare(root: Object3D, library: MaterialLibrary, looks: Looks, water: 
 
 interface Loader {
   manifest: IslandCManifest;
-  level: Level;
+  /** The level whose scatter share is drawn (the scene stage of a level change). */
+  sceneLevel: Level;
   water: boolean;
   library: MaterialLibrary;
   looks: Looks;
@@ -179,33 +179,40 @@ interface Loader {
 }
 const LoaderContext = createContext<Loader | null>(null);
 
+/** The library steps from a timer when no frame has stepped it for this long (frame loop paused behind a room). */
+export const STEP_IDLE_MS = 250;
+
 /**
  * Owns the material library and the load queue. Order: the level's textures and `base` together, then
  * place files one at a time (nearest the start view first), then scatter. A file that fails, or has not
  * loaded LOAD_TIMEOUT_MS after its turn came, is skipped (and never drawn later). `onReady` fires once, when
  * every listed file has loaded or failed. `onFiles` receives the counts after every change.
- * Level changes: the texture set follows the level (tierOf, normal maps per LEVELS); after the first set,
- * a new set is applied only once `beforeApply` resolves (the pointer gate). `onTextures(level)` reports that
- * the level's set is applied (also at once when a change keeps the same set).
+ * Level changes: the texture set follows `level` (tierOf, normal maps per LEVELS). The first set is switched in as
+ * soon as it loads; later sets are uploaded one texture per frame (`MaterialLibrary.step` in the frame loop) and
+ * switched in once all of them are on the GPU. `onTextures(level)` reports that the level's set is switched in
+ * (also at once when a change keeps the same set). `sceneLevel` (default `level`) sets the scatter share.
+ * `generation` counts restored WebGL contexts (the library uploads every texture again after one).
  */
 export function ModuleLoader({
   manifest,
   level,
+  sceneLevel = level,
+  generation = 0,
   onReady,
   onFile,
   onFiles,
   onScene,
   onTextures,
-  beforeApply,
   water = false,
   children,
 }: {
   manifest: IslandCManifest;
   level: Level;
+  sceneLevel?: Level;
+  generation?: number;
   /** The detailed water from base.glb (`water=1`); off draws the flat sea. */
   water?: boolean;
   onTextures?: (level: Level) => void;
-  beforeApply?: () => Promise<void>;
   onReady?: () => void;
   onFile?: (key: ModuleKey, ok: boolean) => void;
   onFiles?: (counts: FileCounts) => void;
@@ -213,6 +220,7 @@ export function ModuleLoader({
   children: ReactNode;
 }) {
   const camera = useThree((s) => s.camera) as { fov?: number };
+  const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
   const [order] = useState(() => {
     const aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9;
@@ -222,39 +230,56 @@ export function ModuleLoader({
   // Created in an effect so StrictMode's mount, unmount, mount ends with one live library.
   const [own, setOwn] = useState<{ library: MaterialLibrary; looks: Looks } | null>(null);
   useEffect(() => {
-    const loader = new TextureLoader();
-    const o = { library: new MaterialLibrary((url) => loader.loadAsync(url)), looks: new Looks() };
+    const o = { library: new MaterialLibrary(defaultTextureLoad()), looks: new Looks() };
     setOwn(o);
     return () => {
       o.library.dispose();
       o.looks.dispose();
     };
   }, []);
-  // Only the detailed water takes the environment; with it off there is no per-frame work.
+  useEffect(() => {
+    if (!own) return;
+    own.library.attach(gl);
+    return () => own.library.attach(null);
+  }, [own, gl]);
+  const firstGeneration = useRef(generation);
+  useEffect(() => {
+    if (own && generation !== firstGeneration.current) own.library.contextRestored();
+  }, [own, generation]);
+  // One texture step per rendered frame (at most one upload); a timer steps it while no frame runs.
+  const lastStep = useRef(0);
   useFrame(({ scene }) => {
+    // Only the detailed water takes the environment; with it off there is no per-frame work.
     if (water) own?.looks.syncEnvironment(scene.environment);
+    if (!own) return;
+    own.library.step();
+    lastStep.current = performance.now();
   });
+  useEffect(() => {
+    if (!own) return;
+    const id = setInterval(() => {
+      if (own.library.busy && performance.now() - lastStep.current >= STEP_IDLE_MS) {
+        own.library.step();
+        lastStep.current = performance.now();
+      }
+    }, STEP_IDLE_MS);
+    return () => clearInterval(id);
+  }, [own]);
   const [texturesDone, setTexturesDone] = useState(false);
   const [texturesFailed, setTexturesFailed] = useState(0);
   const tier = tierOf(level);
   const normalMaps = LEVELS[level].normalMaps;
   const setKey = `${tier}${tier === 'high' && normalMaps ? '+n' : ''}`;
   const [appliedSet, setAppliedSet] = useState<string | null>(null);
-  const beforeApplyRef = useRef(beforeApply);
-  beforeApplyRef.current = beforeApply;
-  const firstSet = useRef(true);
   useEffect(() => {
     if (!own) return;
     let live = true;
-    // The first set is never held: the load queue waits for it. Later sets wait for the pointer gate.
-    const gate = firstSet.current ? undefined : beforeApplyRef.current;
-    // A texture that fails leaves its slot on the flat fallback colour; it never blocks the geometry.
+    // A texture that fails leaves its slot on what it shows (the flat fallback colour at first); it never blocks the geometry.
     void own.library
-      .setTier(tier, { normalMaps, beforeApply: gate })
+      .setTier(tier, { normalMaps })
       .catch(() => {})
       .then(() => {
         if (!live) return;
-        firstSet.current = false;
         // Development log for the measurement scripts (`?e2e` only): when each texture set was applied.
         if (e2eProbeEnabled()) (window.__islandTextureLog ??= []).push({ at: Math.round(performance.now()), set: `${tier}${tier === 'high' && normalMaps ? '+n' : ''}` });
         setTexturesDone(true);
@@ -300,7 +325,7 @@ export function ModuleLoader({
     if (!own) return null;
     return {
       manifest,
-      level,
+      sceneLevel,
       water,
       library: own.library,
       looks: own.looks,
@@ -315,7 +340,7 @@ export function ModuleLoader({
         return texturesDone && order.slice(0, i).every((p) => p in settled);
       },
     };
-  }, [own, manifest, level, water, settle, onScene, settled, order, texturesDone]);
+  }, [own, manifest, sceneLevel, water, settle, onScene, settled, order, texturesDone]);
   if (!value) return null;
   return <LoaderContext.Provider value={value}>{children}</LoaderContext.Provider>;
 }
@@ -340,7 +365,7 @@ class FileBoundary extends Component<{ onError: () => void; children: ReactNode 
 }
 
 function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; position?: [number, number, number]; onTop?: (top: number) => void }) {
-  const { library, looks, settle, level, water, onScene } = useLoaderContext();
+  const { library, looks, settle, sceneLevel, water, onScene } = useLoaderContext();
   const gl = useThree((s) => s.gl);
   // No Draco loader (nothing is Draco-compressed, and its decoder lives on a CDN); meshopt decodes from inlined wasm.
   const gltf = useGLTF(url, false, true);
@@ -360,14 +385,15 @@ function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; po
     if (!box.isEmpty()) onTop(box.max.y);
   }, [scene, onTop]);
   // Scatter: draw the first share of each kind (the export shuffled instance order, so any prefix is spread out).
-  // The shadow refresh for a level change belongs to the sun (one refresh per change).
-  useEffect(() => {
+  // The shadow refresh for a level change belongs to the sun (its own stage, one refresh per change). A layout
+  // effect, so the new count is in place at the commit of the scene stage, never a frame later.
+  useLayoutEffect(() => {
     if (k !== 'scatter') return;
     scene.traverse((o) => {
       const im = o as InstancedMesh;
-      if (im.isInstancedMesh) im.count = Math.ceil((im.userData.total as number) * LEVELS[level].scatterFraction);
+      if (im.isInstancedMesh) im.count = Math.ceil((im.userData.total as number) * LEVELS[sceneLevel].scatterFraction);
     });
-  }, [scene, k, level]);
+  }, [scene, k, sceneLevel]);
   return <primitive object={scene} position={position ?? [0, 0, 0]} />;
 }
 

@@ -13,6 +13,10 @@ export interface IslandStats {
   /** -1 (shown as n/a) when no frame without the shadow pass was seen for SHADOW_NA_S, e.g. shadowMap.autoUpdate on. */
   tris: number;
   drawCalls: number;
+  /** Shader programs the renderer holds (`renderer.info.programs`): the same number at every quality level. */
+  programs: number;
+  /** A level change is still landing (stages.ts); `level` is its target. */
+  changing: boolean;
   /** Frames longer than MAX_SAMPLE_MS since the probe started (kept out of the mean). */
   stalls: number;
   /** Longest frame of the last STATS_WINDOW frames, stalls included. */

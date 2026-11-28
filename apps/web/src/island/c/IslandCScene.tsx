@@ -10,6 +10,7 @@ import {
   ShaderMaterial,
   SphereGeometry,
   type DirectionalLight,
+  type LightShadow,
 } from 'three';
 import { Buildings } from '../Buildings';
 import type { NdcRect } from '../camera';
@@ -26,6 +27,7 @@ import { ModuleLoader, ModulePlace, Modules, plotOf, type FileCounts, type Modul
 import { StandinCopies } from './Standins';
 import { PointerGate } from './pointer';
 import { LEVELS, pixelRatio, type Level } from './quality';
+import { useLevelStages } from './stages';
 import { IslandStatsProbe } from './StatsOverlay';
 import { useIslandReady, useQuality } from './useQuality';
 
@@ -129,10 +131,32 @@ function Atmosphere({ generation = 0 }: { generation?: number }) {
 }
 
 /**
- * The low golden-hour sun with the island's one static shadow map. A level change sets the map size and asks
- * for exactly one shadow re-render (the scatter count changes in the same commit, before the next frame). At
- * level 0 the sun casts no shadow (monsters keep their blob shadows). A restored WebGL context (`generation`)
- * asks for one re-render too: the static map's contents are not kept by three.js.
+ * A new shadow map size: the old render target (and its depth texture, as three.js's WebGLShadowMap does) is disposed
+ * and `shadow.map` set to null, so three.js allocates the new size at the next shadow render. Returns true when the
+ * size changed. (three.js 0.187 would also resize by itself: its shadow pass calls `map.setSize`, which disposes the
+ * GPU target, when `mapSize` differs from the map; doing it here makes the release explicit and testable.)
+ */
+export function resizeShadowMap(shadow: LightShadow, size: number): boolean {
+  if (shadow.mapSize.x === size && shadow.mapSize.y === size) return false;
+  shadow.mapSize.set(size, size);
+  const map = shadow.map;
+  if (map) {
+    if (map.depthTexture) {
+      map.depthTexture.dispose();
+      map.depthTexture = null;
+    }
+    map.dispose();
+    shadow.map = null;
+  }
+  return true;
+}
+
+/**
+ * The low golden-hour sun with the island's one static shadow map. It casts at every level (so the shader programs
+ * never change); level 0 uses a 512 map. A change of `level` (the shadow stage of a level change, which lands after
+ * the scatter stage) sets the map size and asks for exactly one shadow re-render, also when the size stays (the
+ * scatter share may have changed). A restored WebGL context (`generation`) asks for one re-render too: the static
+ * map's contents are not kept by three.js. A layout effect: the change is in place at the stage's commit.
  */
 export function SunLight({ level, generation = 0 }: { level: Level; generation?: number }) {
   const gl = useThree((s) => s.gl);
@@ -141,13 +165,13 @@ export function SunLight({ level, generation = 0 }: { level: Level; generation?:
   const position = useMemo(() => ISLAND_CENTRE.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), SUN.distance).toArray(), []);
   const color = useMemo(() => lin(SUN.color), []);
   const size = LEVELS[level].shadowMap;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!light) return;
-    light.castShadow = size > 0;
-    if (size > 0) light.shadow.mapSize.set(size, size);
+    light.castShadow = true;
+    resizeShadowMap(light.shadow, size);
     // Read on every run: three.js replaces gl.shadowMap when it restores a lost context.
     gl.shadowMap.needsUpdate = true;
-  }, [light, size, gl, generation]);
+  }, [light, level, size, gl, generation]);
   const { left, right, top, bottom, near, far } = SUN.box;
   return (
     <>
@@ -159,7 +183,7 @@ export function SunLight({ level, generation = 0 }: { level: Level; generation?:
         position={position}
         intensity={SUN.intensity}
         color={color}
-        castShadow={size > 0}
+        castShadow
         shadow-bias={SUN.bias}
         shadow-normalBias={SUN.normalBias}
         shadow-radius={SUN.radius}
@@ -212,24 +236,28 @@ export function glowPoints(manifest: IslandCManifest, loaded: ReadonlySet<Module
 
 /**
  * Everything of island C that depends on the quality level: lights, shadow, files, glow, terrain group and
- * buildings. `level` comes from the caller so it can be driven directly. `standins` adds the stand-in copies on
- * the plots that have no file yet (Standins.tsx).
- * `onTextures` / `beforeApply`: see ModuleLoader.
+ * buildings. `level` comes from the caller so it can be driven directly; it sets the texture set. `sceneLevel`
+ * (scatter share, glow pools) and `shadowLevel` (shadow map size) default to `level`; IslandCScene feeds them from
+ * the stages of a level change (stages.ts). `standins` adds the stand-in copies on the plots that have no file yet
+ * (Standins.tsx). `onTextures`: see ModuleLoader.
  */
 export function IslandCWorld({
   manifest,
   level,
+  sceneLevel = level,
+  shadowLevel = level,
   running = false,
   standins = false,
   onReady,
   onFiles,
   onTextures,
-  beforeApply,
   generation = 0,
   water = false,
 }: {
   manifest: IslandCManifest;
   level: Level;
+  sceneLevel?: Level;
+  shadowLevel?: Level;
   generation?: number;
   /** The detailed water (`water=1`); off by default: one flat sea instead. */
   water?: boolean;
@@ -238,7 +266,6 @@ export function IslandCWorld({
   onReady?: () => void;
   onFiles?: (counts: FileCounts) => void;
   onTextures?: (level: Level) => void;
-  beforeApply?: () => Promise<void>;
 }) {
   const [loaded, setLoaded] = useState<ReadonlySet<ModuleKey>>(new Set());
   const [scenes, setScenes] = useState<Readonly<Record<ModuleKey, Object3D>>>({});
@@ -257,33 +284,36 @@ export function IslandCWorld({
   const model = useCallback((id: BuildingId, onTop: (top: number) => void) => <ModulePlace id={id} onTop={onTop} />, []);
   return (
     <>
-      <SunLight level={level} generation={generation} />
+      <SunLight level={shadowLevel} generation={generation} />
       <FillLights />
       <ModuleLoader
         manifest={manifest}
         level={level}
+        sceneLevel={sceneLevel}
+        generation={generation}
         onReady={onReady}
         onFile={onFile}
         onFiles={onFiles}
         onScene={standins ? onScene : undefined}
         onTextures={onTextures}
-        beforeApply={beforeApply}
         water={water}
       >
         <Terrain model={<Modules />} />
         <Buildings running={running} model={model} />
       </ModuleLoader>
-      {standins && <StandinCopies manifest={manifest} scenes={scenes} level={level} />}
-      <Glow points={points} pools={LEVELS[level].glowPools} />
+      {standins && <StandinCopies manifest={manifest} scenes={scenes} level={sceneLevel} />}
+      <Glow points={points} pools={LEVELS[sceneLevel].glowPools} />
     </>
   );
 }
 
 /**
  * Island C (the map; `?island=classic` shows the old one): same props and scene contract as IslandScene. The quality level starts low and
- * is measured once every file has settled and the scene is ready (useIslandReady, useQuality). `onPixelRatio`
- * reports the level's pixel ratio (cap and pixel budget for the canvas size) to the Canvas owner; it is
- * recomputed on resize. `standins` (default on, `&standins=0` off) adds the stand-in copies; `stats` (`&stats=1`)
+ * is measured once every file has settled and the scene is ready (useIslandReady, useQuality). A level change lands
+ * in stages, one per frame (stages.ts): textures, then scatter and glow, then the shadow map, then the pixel ratio.
+ * `onPixelRatio` reports the ratio stage's pixel ratio (cap and pixel budget for the canvas size) to the Canvas
+ * owner, and the canvas takes it at the stage's commit (r3f `setDpr`; the owner's `dpr` prop then holds the same
+ * value); it is recomputed on resize. `standins` (default on, `&standins=0` off) adds the stand-in copies; `stats` (`&stats=1`)
  * adds the stats probe. While a full-screen room covers the island (PauseBehindRooms), the quality controller and
  * the probe treat the pause like a hidden tab. `water` (`&water=1`) draws the detailed water instead of the flat sea.
  */
@@ -308,20 +338,26 @@ export function IslandCScene({
   const [filesSettled, setFilesSettled] = useState(false);
   const onReady = useCallback(() => setFilesSettled(true), []);
   const [files, setFiles] = useState<FileCounts>({ loaded: 0, failed: 0, total: 0, texturesFailed: 0 });
+  const setDpr = useThree((s) => s.setDpr);
   const [gate] = useState(() => new PointerGate());
   useEffect(() => gate.attach(gl.domElement), [gate, gl]);
-  const beforeApply = useCallback(() => gate.whenQuiet(), [gate]);
   const paused = useRoomOpen();
   const { state: quality, assetsReady } = useQuality(useIslandReady(filesSettled), gate, paused);
   const level = quality.level;
-  useEffect(() => {
+  const stages = useLevelStages(level, assetsReady);
+  const ratioLevel = stages.ratio;
+  useLayoutEffect(() => {
     if (!onPixelRatio || typeof window === 'undefined') return;
-    const update = () => onPixelRatio(pixelRatio(level, window.devicePixelRatio || 1, size.width, size.height));
+    const update = () => {
+      const ratio = pixelRatio(ratioLevel, window.devicePixelRatio || 1, size.width, size.height);
+      onPixelRatio(ratio);
+      setDpr(ratio);
+    };
     update();
     // Browser zoom and a move to another monitor change devicePixelRatio and fire resize.
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
-  }, [level, size.width, size.height, onPixelRatio]);
+  }, [ratioLevel, size.width, size.height, onPixelRatio, setDpr]);
   if (!manifest) return null;
   return (
     <>
@@ -329,17 +365,18 @@ export function IslandCScene({
       <IslandCWorld
         manifest={manifest}
         level={level}
+        sceneLevel={stages.scene}
+        shadowLevel={stages.shadow}
         generation={quality.generation}
         water={water}
         running={running}
         standins={standins}
         onReady={onReady}
         onFiles={stats ? setFiles : undefined}
-        onTextures={assetsReady}
-        beforeApply={beforeApply}
+        onTextures={stages.onTextures}
       />
       <IslandMonsters />
-      {stats && <IslandStatsProbe quality={quality} files={files} paused={paused} />}
+      {stats && <IslandStatsProbe quality={quality} files={files} paused={paused} changing={stages.isChanging} />}
       <IslandControls avoid={hudRects} />
       {e2eProbeEnabled() && <E2EProbe />}
     </>

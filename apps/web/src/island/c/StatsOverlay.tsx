@@ -43,7 +43,20 @@ export function gpuName(gl: WebGLRenderer): string {
  * on), tris and calls are published as -1 (n/a), never as a stale 0. Frames over MAX_SAMPLE_MS stay out of the mean
  * but are counted as stalls, and the window's longest frame includes them. Publishes every STATS_PERIOD_S seconds.
  */
-export function IslandStatsProbe({ quality, files, paused = false }: { quality: QualityState; files: FileCounts; paused?: boolean }) {
+export function IslandStatsProbe({
+  quality,
+  files,
+  paused = false,
+  changing,
+}: {
+  quality: QualityState;
+  files: FileCounts;
+  paused?: boolean;
+  /** True while a level change is landing. */
+  changing?: () => boolean;
+}) {
+  const changingRef = useRef(changing);
+  changingRef.current = changing;
   // Behind a room (paused) no frame is drawn; the pause, like a hidden tab, is not a gap.
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
@@ -124,6 +137,8 @@ export function IslandStatsProbe({ quality, files, paused = false }: { quality: 
       maxFrameMs: Math.max(0, ...s.deltas),
       tris: na ? -1 : s.tris,
       drawCalls: na ? -1 : s.calls,
+      programs: gl.info.programs?.length ?? 0,
+      changing: changingRef.current?.() ?? false,
       level: q.level,
       ceiling: q.ceiling,
       source: q.source,
@@ -214,7 +229,8 @@ export function statsText(s: IslandStats | null, classicShown = false, clock: Te
     `tris   ${s.tris < 0 ? 'n/a (shadow auto)' : int(s.tris)}`,
     `island ${count(s.islandTris)}`,
     `calls  ${count(s.drawCalls)}  island ${count(s.islandDrawCalls)}`,
-    `level  ${s.level}${s.ceiling < 4 ? `  max ${s.ceiling}` : ''}${s.source ? `  ${s.source}` : ''}`,
+    `progs  ${s.programs}`,
+    `level  ${s.level}${s.changing ? '  changing' : ''}${s.ceiling < 4 ? `  max ${s.ceiling}` : ''}${s.source ? `  ${s.source}` : ''}`,
     `px     ${s.canvasWidth}x${s.canvasHeight}  ${((s.canvasWidth * s.canvasHeight) / 1e6).toFixed(1)} MP  ratio ${s.dpr.toFixed(2)}`,
     `gpu    ${gpu}`,
     `mons   ${s.monsters}`,

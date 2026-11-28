@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Group, Mesh, MeshStandardMaterial, SRGBColorSpace, LinearSRGBColorSpace, RepeatWrapping, Texture, type Side } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { MaterialLibrary, textureUrls } from '../src/island/c/materials';
+import { BITMAP_OPTIONS, defaultTextureLoad, FLAT_NORMAL, imageBitmapsUsable, MaterialLibrary, RETIRE_DELAY_STEPS, textureUrls, WHITE_MAP, WHITE_MR } from '../src/island/c/materials';
 import { SLOTS } from '../src/island/c/slots';
 
 const fakeLoad = () => vi.fn(async (_url: string) => new Texture());
@@ -59,7 +59,7 @@ describe('island C material library', () => {
     expect(without1.material).toBe(without2.material);
     expect(without1.material).not.toBe(withC.material);
   });
-  it('setTier high sets all maps with correct settings; low clears normalMap', async () => {
+  it('setTier high sets all maps with correct settings; low puts the flat normal in', async () => {
     const load = fakeLoad();
     const lib = new MaterialLibrary(load);
     const root = new Group();
@@ -83,10 +83,17 @@ describe('island C material library', () => {
       expect(m.color.getHex()).toBe(0xffffff);
     }
     await lib.setTier('low');
-    expect(lib.material('grass').normalMap).toBeNull();
+    expect(lib.material('grass').normalMap, 'never null: same shader program').toBe(FLAT_NORMAL);
     expect(lib.material('grass').map).toBeInstanceOf(Texture);
   });
-  it('level 2 set: 1024 colour maps without normal maps; a held apply waits for its gate', async () => {
+  it('a slot material has every map from the start: placeholders until its set loads', () => {
+    const lib = new MaterialLibrary(fakeLoad());
+    const m = lib.material('rock');
+    expect([m.map, m.normalMap, m.roughnessMap, m.metalnessMap]).toEqual([WHITE_MAP, FLAT_NORMAL, WHITE_MR, WHITE_MR]);
+    expect(Array.from(FLAT_NORMAL.image.data as Uint8Array)).toEqual([128, 128, 255, 255]);
+    expect([FLAT_NORMAL.image.width, FLAT_NORMAL.image.height]).toEqual([1, 1]);
+  });
+  it('level 2 set: 1024 colour maps without normal map files (the flat normal instead)', async () => {
     expect(textureUrls('grass', 'high', false)).toEqual({ map: '/assets/island-c/materials/grass.webp', mr: '/assets/island-c/materials/grass_mr.webp' });
     const load = fakeLoad();
     const lib = new MaterialLibrary(load);
@@ -95,18 +102,10 @@ describe('island C material library', () => {
     lib.apply(root);
     await lib.setTier('high', { normalMaps: false });
     expect(lib.material('grass').map).toBeInstanceOf(Texture);
-    expect(lib.material('grass').normalMap).toBeNull();
+    expect(lib.material('grass').normalMap).toBe(FLAT_NORMAL);
     expect(load.mock.calls.some(([u]) => u.endsWith('_n.webp'))).toBe(false);
-    let open: () => void = () => {};
-    const gate = new Promise<void>((res) => (open = res));
-    let done = false;
-    void lib.setTier('high', { beforeApply: () => gate }).then(() => (done = true));
-    await new Promise((res) => setTimeout(res, 10));
-    expect(done).toBe(false);
-    expect(lib.material('grass').normalMap, 'not applied while the gate is closed').toBeNull();
-    open();
-    await vi.waitFor(() => expect(done).toBe(true));
-    expect(lib.material('grass').normalMap).toBeInstanceOf(Texture);
+    await lib.setTier('high');
+    expect(lib.material('grass').normalMap).not.toBe(FLAT_NORMAL);
   });
   it('texture failure keeps the flat colour', async () => {
     const load = vi.fn(async (url: string) => {
@@ -119,7 +118,7 @@ describe('island C material library', () => {
     lib.apply(root);
     await expect(lib.setTier('high')).resolves.toBeUndefined();
     const m = lib.material('rock');
-    expect(m.map).toBeNull();
+    expect(m.map, 'the white placeholder: map x colour = the flat colour').toBe(WHITE_MAP);
     expect(m.color.getHex()).toBe(new Color(0x123456).getHex());
     expect(load.mock.calls.filter(([u]) => u.endsWith('/rock.webp'))).toHaveLength(1);
     // Counted for the readout: one texture of the active tier is missing.
@@ -142,7 +141,7 @@ describe('island C material library', () => {
     bad.apply(mk());
     expect(bad.material('brass').metalness).toBe(1);
     await bad.setTier('high');
-    expect(bad.material('brass').roughnessMap).toBeNull();
+    expect(bad.material('brass').roughnessMap).toBe(WHITE_MR);
     expect(bad.material('brass').metalness).toBe(1);
     expect(bad.material('brass').roughness).toBe(0.32);
     const ok = new MaterialLibrary(async () => new Texture());
@@ -200,7 +199,97 @@ describe('island C material library', () => {
     expect(mat(late).color.getHex()).toBe(0xffffff);
     expect(mat(late).normalScale.y).toBe(-1);
     await lib.setTier('low');
-    for (const m of [one, two, twoNoColor, late]) expect(mat(m).normalMap, 'low tier drops normal maps').toBeNull();
+    for (const m of [one, two, twoNoColor, late]) expect(mat(m).normalMap, 'low tier: the flat normal').toBe(FLAT_NORMAL);
+  });
+  it('ImageBitmap path: decode off the main thread, rows kept as stored (no flipY), no premultiplied alpha', async () => {
+    // three.js ignores Texture.flipY for an ImageBitmap: the orientation is decided by the createImageBitmap options.
+    expect(BITMAP_OPTIONS).not.toHaveProperty('imageOrientation');
+    expect(imageBitmapsUsable('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36')).toBe(false); // jsdom: no createImageBitmap
+    const bitmap = { width: 4, height: 4, close: vi.fn() };
+    const create = vi.fn(async (_blob: Blob, _opts?: ImageBitmapOptions) => bitmap);
+    vi.stubGlobal('createImageBitmap', create);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]))));
+    try {
+      expect(imageBitmapsUsable('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36')).toBe(true);
+      expect(imageBitmapsUsable('Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.4 Safari/605.1.15')).toBe(false);
+      expect(imageBitmapsUsable('Mozilla/5.0 (Windows NT 10.0; rv:97.0) Gecko/20100101 Firefox/97.0')).toBe(false);
+      const lib = new MaterialLibrary(defaultTextureLoad());
+      lib.apply(new Group().add(meshNamed('slot:brick', 0x884422, true)));
+      await lib.setTier('high');
+      expect(create).toHaveBeenCalled();
+      for (const [, opts] of create.mock.calls) {
+        expect(opts?.imageOrientation).not.toBe('flipY');
+        expect(opts?.premultiplyAlpha).toBe('none');
+        expect(opts?.colorSpaceConversion).toBe('none');
+      }
+      const m = lib.material('brick');
+      expect(m.map!.image).toBe(bitmap);
+      expect(m.map!.version, 'marked for upload').toBeGreaterThan(0);
+      expect(m.map!.flipY).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('a later set is uploaded one texture per frame and switched in only when all of it is on the GPU; old textures go later, one per frame', async () => {
+    const lib = new MaterialLibrary(fakeLoad());
+    const variants = [meshNamed('slot:grass', 0x336622, true), meshNamed('slot:grass', 0x336622, false), meshNamed('slot:rock', 0x777777, true, DoubleSide)];
+    lib.apply(new Group().add(...variants));
+    const mats = () => [...new Set([...SLOTS.map((s) => lib.material(s)), ...variants.map((v) => v.material as MeshStandardMaterial)])];
+    await lib.setTier('low'); // the first set: at once (the load queue waits for it)
+    const low = new Set(mats().flatMap((m) => [m.map, m.roughnessMap]));
+    let frame = 0;
+    const perFrame = new Map<number, number>();
+    const uploaded = new Set<Texture>();
+    lib.attach({
+      initTexture: (t) => {
+        perFrame.set(frame, (perFrame.get(frame) ?? 0) + 1);
+        uploaded.add(t);
+      },
+    });
+    const disposed: Texture[] = [];
+    for (const t of low) t?.addEventListener('dispose', () => disposed.push(t));
+    let done = false;
+    void lib.setTier('high').then(() => (done = true));
+    await new Promise((res) => setTimeout(res, 0));
+    const seen = (m: MeshStandardMaterial) => [m.map, m.normalMap, m.roughnessMap].filter((t) => t !== WHITE_MAP && t !== FLAT_NORMAL && t !== WHITE_MR);
+    let switchFrame = -1;
+    for (frame = 1; frame <= 80; frame++) {
+      lib.step();
+      await Promise.resolve();
+      // Every material only ever holds textures that were initialised (or the first set's, or placeholders).
+      for (const m of mats()) for (const t of seen(m)) expect(uploaded.has(t!) || low.has(t), `frame ${frame}`).toBe(true);
+      if (switchFrame < 0 && lib.material('grass').normalMap !== FLAT_NORMAL) switchFrame = frame;
+    }
+    expect(done).toBe(true);
+    expect(Math.max(...perFrame.values()), 'never more than one initTexture per frame').toBe(1);
+    // 10 slots x (1024 colour, normal, roughness-metalness): 30 textures. The roughness-metalness maps are the low set's
+    // (shared files): the first set was switched in at once, so they are initialised too (a no-op upload in three.js).
+    expect(uploaded.size).toBe(30);
+    expect(switchFrame, 'the switch comes in the frame after the last upload').toBe(31);
+    for (const m of mats()) expect(seen(m).every((t) => uploaded.has(t!) || !low.has(t) || m.roughnessMap === t)).toBe(true);
+    // The 10 low colour maps are retired from RETIRE_DELAY_STEPS frames after the switch, one per frame; the shared maps stay.
+    expect(disposed).toHaveLength(10);
+    expect(disposed.every((t) => !mats().some((m) => m.roughnessMap === t))).toBe(true);
+  });
+  it('a retired texture is disposed one per frame, starting RETIRE_DELAY_STEPS frames after the switch', async () => {
+    const lib = new MaterialLibrary(fakeLoad());
+    lib.apply(new Group().add(meshNamed('slot:grass', 0x336622, true)));
+    await lib.setTier('low');
+    const lowMaps = SLOTS.map((s) => lib.material(s).map!);
+    lib.attach({ initTexture: () => {} });
+    const disposedAt: number[] = [];
+    let frame = 0;
+    for (const t of lowMaps) t.addEventListener('dispose', () => disposedAt.push(frame));
+    void lib.setTier('high', { normalMaps: false });
+    await new Promise((res) => setTimeout(res, 0));
+    let switched = -1;
+    for (frame = 1; frame <= 40; frame++) {
+      lib.step();
+      if (switched < 0 && lib.material('grass').map !== lowMaps[SLOTS.indexOf('grass')]) switched = frame;
+    }
+    expect(switched).toBe(21); // 10 colour maps and the 10 shared roughness-metalness maps, then the switch
+    expect(disposedAt).toEqual(Array.from({ length: 10 }, (_, i) => switched + RETIRE_DELAY_STEPS + 1 + i));
+    expect(lib.busy).toBe(false);
   });
   it('covers every slot', () => {
     expect(SLOTS).toHaveLength(10);

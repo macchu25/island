@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo } from 'react';
 import type { InstancedMesh, Object3D } from 'three';
 import { LAYOUT, type IslandLayout } from '../layout';
 import type { IslandCManifest } from './manifest';
@@ -94,7 +94,8 @@ function Copies({ source, placements, level, scatter }: { source: Object3D; plac
     // Static shadow map: render it once more so the copies cast shadows too.
     if (copies.length > 0) gl.shadowMap.needsUpdate = true;
   }, [copies, gl]);
-  useEffect(() => {
+  // A layout effect: the scatter share is in place at the commit of a level change's scene stage.
+  useLayoutEffect(() => {
     if (!scatter) return;
     for (const c of copies) {
       c.traverse((o) => {

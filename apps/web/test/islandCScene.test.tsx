@@ -18,6 +18,7 @@ import {
   PMREMGenerator,
   Texture,
   TextureLoader,
+  type Camera,
   type DirectionalLight,
   type Scene,
   type Object3D,
@@ -57,12 +58,13 @@ vi.mock('@react-three/drei', async (orig) => ({
 
 import { IslandView } from '../src/island/IslandView';
 import { IslandCWorld } from '../src/island/c/IslandCScene';
-import { MaterialLibrary } from '../src/island/c/materials';
+import { FLAT_NORMAL, MaterialLibrary, WHITE_MAP } from '../src/island/c/materials';
 import type { FileCounts } from '../src/island/c/Modules';
 import { LOAD_TIMEOUT_MS } from '../src/island/c/tier';
 import { Glow, type GlowPoint } from '../src/island/c/Glow';
 import { parseIslandCManifest, type IslandCManifest } from '../src/island/c/manifest';
 import { LAYOUT } from '../src/island/layout';
+import type { Level } from '../src/island/c/quality';
 
 const MANIFEST_TEXT = readFileSync(join(__dirname, '../public/assets/island-c/manifest.json'), 'utf8');
 const MANIFEST = parseIslandCManifest(JSON.parse(MANIFEST_TEXT))!;
@@ -256,8 +258,9 @@ describe('island C scene', () => {
     expect(done).toBe(false);
     await act(async () => { vi.advanceTimersByTime(2); });
     await vi.waitFor(() => expect(done).toBe(true));
-    expect(lib.material('rock').map).toBeNull();
+    expect(lib.material('rock').map, 'the shared white placeholder: flat colour, same shader').toBe(WHITE_MAP);
     expect(lib.material('rock').normalMap).toBeInstanceOf(Texture);
+    expect(lib.material('rock').normalMap).not.toBe(FLAT_NORMAL);
     expect(lib.material('grass').map).toBeInstanceOf(Texture);
     expect(lib.failedTextures).toBe(1);
   });
@@ -338,13 +341,27 @@ describe('island C scene', () => {
         value = v;
       },
     });
+    // A rendered map of the old size: disposed and cleared, so three.js allocates the new size.
+    const depth = { dispose: vi.fn() };
+    const oldMap = { dispose: vi.fn(), depthTexture: depth as { dispose: () => void } | null };
+    light.shadow.map = oldMap as unknown as typeof light.shadow.map;
     await act(async () => { await r.update(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={1} onReady={onReady} /></>)); });
     expect(sets).toBe(1);
     expect(light.shadow.mapSize.x).toBe(1024);
     expect(light.shadow.mapSize.y).toBe(1024);
+    expect(oldMap.dispose).toHaveBeenCalledTimes(1);
+    expect(depth.dispose).toHaveBeenCalledTimes(1);
+    expect(light.shadow.map).toBeNull();
+    // 1 -> 2 keeps the 1024 map but changes the scatter share: still one re-render, and the map is kept.
+    const kept = { dispose: vi.fn(), depthTexture: null };
+    light.shadow.map = kept as unknown as typeof light.shadow.map;
+    await act(async () => { await r.update(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={2} onReady={onReady} /></>)); });
+    expect(sets).toBe(2);
+    expect(kept.dispose).not.toHaveBeenCalled();
+    expect(light.shadow.map).toBe(kept);
   });
 
-  it('level 0: the sun casts no shadow, the glow pools are hidden, 15 % of the scatter; level 2: 60 %', async () => {
+  it('level 0: the sun casts a 512 shadow map, the glow pools are hidden, 15 % of the scatter; level 2: 60 %', async () => {
     const onReady = vi.fn();
     const wrap = client();
     const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} level={0} onReady={onReady} />));
@@ -352,7 +369,8 @@ describe('island C scene', () => {
     const sun = () => named(r.scene, 'sun')[0] as DirectionalLight;
     const tuft = () => named(r.scene, 'tuft-a')[0] as InstancedMesh;
     const pools = () => named(r.scene, 'glow-pools')[0]!;
-    expect(sun().castShadow).toBe(false);
+    expect(sun().castShadow, 'the sun casts at every level: no shader change').toBe(true);
+    expect(sun().shadow.mapSize.x).toBe(512);
     expect(pools().visible).toBe(false);
     expect(named(r.scene, 'glow-sprites')[0]!.visible).toBe(true);
     expect(tuft().count).toBe(Math.ceil(500 * 0.15));
@@ -513,5 +531,57 @@ describe('island C manifest', () => {
     expect(m.files.base.file).toBe('base.glb');
     expect(Object.keys(m.files).sort()).toEqual(['base', 'breeding', 'metal']);
     expect(m.scatter?.file).toBe('scatter.glb');
+  });
+});
+
+describe('island C: one shader program set for every quality level', () => {
+  it('switching through every level (1, 0 to 4 and back to 0) adds no program and changes no program cache key', async () => {
+    let camera: Camera | null = null;
+    function GrabAll() {
+      grabbed = useThree((s) => s.gl);
+      grabbedScene = useThree((s) => s.scene);
+      camera = useThree((s) => s.camera);
+      return null;
+    }
+    const wrap = client();
+    const world = (level: Level) => wrap(<><GrabAll /><IslandCWorld manifest={MANIFEST} level={level} standins onReady={() => {}} /></>);
+    const r = await ReactThreeTestRenderer.create(world(1), { shadows: true });
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    // Enough frames for every texture of a set to be uploaded (one per frame) and for every stage to land.
+    const frames = () => act(async () => { await r.advanceFrames(60, 0.016); });
+    await frames();
+    const gl = grabbed!;
+    expect(gl.shadowMap.enabled).toBe(true);
+    // gl.compile builds (or finds) the program of every material in the scene with the scene's lights and shadows,
+    // through the same getParameters and getProgramCacheKey calls as a render.
+    const keys = () => {
+      gl.compile(grabbedScene!, camera!);
+      return [...new Set(gl.info.programs!.map((p) => p.cacheKey))].sort();
+    };
+    const first = keys();
+    const count = gl.info.programs!.length;
+    expect(count).toBeGreaterThan(0);
+    // No swap sets needsUpdate (it would make three.js recompute every slot material's program key).
+    const slotMaterials = () => {
+      const out = new Set<MeshStandardMaterial>();
+      grabbedScene!.traverse((o) => {
+        const m = (o as Mesh).material as MeshStandardMaterial | undefined;
+        if ((o as Mesh).isMesh && m && !Array.isArray(m) && m.normalMap) out.add(m);
+      });
+      return [...out];
+    };
+    const versions = new Map(slotMaterials().map((m) => [m, m.version]));
+    expect(versions.size).toBeGreaterThan(0);
+    for (const level of [0, 1, 2, 3, 4, 3, 2, 1, 0] as Level[]) {
+      await act(async () => { await r.update(world(level)); });
+      await frames();
+      expect(keys(), `level ${level}`).toEqual(first);
+      expect(gl.info.programs!.length, `level ${level}: no new program`).toBe(count);
+      for (const m of slotMaterials()) {
+        expect([m.map, m.normalMap, m.roughnessMap, m.metalnessMap].every((t) => t !== null), `level ${level}: every map set`).toBe(true);
+        expect(m.version, `level ${level}: no needsUpdate`).toBe(versions.get(m));
+      }
+      expect(slotMaterials().some((m) => m.normalMap === FLAT_NORMAL), `level ${level}: flat normal`).toBe(level <= 2);
+    }
   });
 });

@@ -195,14 +195,16 @@ describe('stand-in pure logic', () => {
 describe('readout text', () => {
   const GPU = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU (0x00002560) Direct3D11 vs_5_0 ps_5_0, D3D11)';
   const reading = {
-    fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, stalls: 0, maxFrameMs: 21, level: 4 as const, ceiling: 4 as const, source: null, dpr: 1.75,
+    fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, programs: 24, changing: false, stalls: 0, maxFrameMs: 21, level: 4 as const, ceiling: 4 as const, source: null, dpr: 1.75,
     monsters: 3, monsterTris: 100, islandTris: 900, islandDrawCalls: 7, filesLoaded: 3, filesTotal: 4, filesFailed: 1, texturesFailed: 0,
     gpu: GPU, canvasWidth: 2240, canvasHeight: 1260, contextLost: 0, contextRestored: 0,
   };
   const clock = { now: 10_000, lastFrameAt: 9_900, longestGapMs: 450 };
-  it('lines in order: fps, tris, island, calls, level, px, gpu, mons, files, ctx, last frame, stall', () => {
+  it('lines in order: fps, tris, island, calls, progs, level, px, gpu, mons, files, ctx, last frame, stall', () => {
     const lines = statsText(reading, false, clock).split('\n');
-    expect(lines.map((l) => l.split(' ')[0])).toEqual(['fps', 'tris', 'island', 'calls', 'level', 'px', 'gpu', 'mons', 'files', 'ctx', 'last', 'stall']);
+    expect(lines.map((l) => l.split(' ')[0])).toEqual(['fps', 'tris', 'island', 'calls', 'progs', 'level', 'px', 'gpu', 'mons', 'files', 'ctx', 'last', 'stall']);
+    expect(lines[4]).toBe('progs  24');
+    lines.splice(4, 1);
     expect(lines[4]).toBe('level  4');
     expect(lines[5]).toBe('px     2240x1260  2.8 MP  ratio 1.75');
     expect(lines[6]!.length).toBeLessThanOrEqual(48);
@@ -213,14 +215,15 @@ describe('readout text', () => {
     expect(lines[10]).toBe('last frame 0.1 s  longest gap 0.5 s');
     expect(lines.join('\n')).not.toContain('tier');
     // A missing or timed-out texture makes the reading invalid too: it is named on the same line.
-    expect(statsText({ ...reading, filesLoaded: 4, filesFailed: 0, texturesFailed: 2 }, false, clock).split('\n')[8]).toBe('files  4/4  failed 0  tex failed 2');
-    // The ceiling lock and where the level came from.
-    expect(statsText({ ...reading, level: 2, ceiling: 3, source: 'stored' }, false, clock).split('\n')[4]).toBe('level  2  max 3  stored');
-    expect(statsText({ ...reading, level: 0, ceiling: 0, source: 'forced' }, false, clock).split('\n')[4]).toBe('level  0  max 0  forced');
+    expect(statsText({ ...reading, filesLoaded: 4, filesFailed: 0, texturesFailed: 2 }, false, clock).split('\n')[9]).toBe('files  4/4  failed 0  tex failed 2');
+    // The ceiling lock and where the level came from; a change still landing shows its target and `changing`.
+    expect(statsText({ ...reading, level: 2, ceiling: 3, source: 'stored' }, false, clock).split('\n')[5]).toBe('level  2  max 3  stored');
+    expect(statsText({ ...reading, level: 0, ceiling: 0, source: 'forced' }, false, clock).split('\n')[5]).toBe('level  0  max 0  forced');
+    expect(statsText({ ...reading, level: 3, changing: true }, false, clock).split('\n')[5]).toBe('level  3  changing');
     // The copied text keeps the whole renderer string.
     expect(statsText(reading, false, { ...clock, full: true })).toContain(`gpu    ${GPU}`);
     // A frame that is in progress for longer than every finished gap is the longest gap.
-    expect(statsText(reading, false, { now: 20_000, lastFrameAt: 9_900, longestGapMs: 450 }).split('\n')[10]).toBe('last frame 10.1 s  longest gap 10.1 s');
+    expect(statsText(reading, false, { now: 20_000, lastFrameAt: 9_900, longestGapMs: 450 }).split('\n')[11]).toBe('last frame 10.1 s  longest gap 10.1 s');
   });
   it('says so when island C did not load and the classic island is shown', () => {
     expect(statsText(null, true)).toBe('island c: not loaded (classic shown)');
@@ -236,7 +239,7 @@ describe('stats plate', () => {
     publishStats(null);
   });
   const reading = {
-    fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, stalls: 0, maxFrameMs: 21, level: 1 as const, ceiling: 4 as const, source: null, dpr: 1,
+    fps: 50, frameMs: 20, tris: 1000, drawCalls: 10, programs: 24, changing: false, stalls: 0, maxFrameMs: 21, level: 1 as const, ceiling: 4 as const, source: null, dpr: 1,
     monsters: 3, monsterTris: 100, islandTris: 900, islandDrawCalls: 7, filesLoaded: 4, filesTotal: 4, filesFailed: 0, texturesFailed: 0,
     gpu: 'SwiftShader Device (Subzero)', canvasWidth: 1280, canvasHeight: 720, contextLost: 0, contextRestored: 0,
   };
@@ -342,6 +345,9 @@ describe('stand-ins and the readout on the page', () => {
     expect(s.gpu.length).toBeGreaterThan(0);
     expect([s.canvasWidth, s.canvasHeight]).toEqual([gl.domElement.width, gl.domElement.height]);
     expect([s.contextLost, s.contextRestored]).toEqual([0, 0]);
+    // renderer.info.programs at the last reading (the ready gate's compile may add programs after it).
+    expect(Number.isInteger(s.programs) && s.programs <= gl.info.programs!.length).toBe(true);
+    expect(s.changing, 'the forced level has landed').toBe(false);
     // A frame that renders the shadow map is not a reading: its counters include the shadow pass.
     gl.shadowMap.needsUpdate = true;
     await act(async () => { await r.advanceFrames(1, 0.1); });
