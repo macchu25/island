@@ -14,7 +14,7 @@ import {
 } from 'three';
 import { startView } from '../camera';
 import { LAYOUT, type BuildingId } from '../layout';
-import { GLOW_MATERIAL, WATER } from './look';
+import { FLAT_SEA, GLOW_MATERIAL, lin, WATER } from './look';
 import { ISLAND_C_DIR, type GlowKind, type IslandCManifest } from './manifest';
 import { MaterialLibrary } from './materials';
 import { LEVELS, tierOf, type Level } from './quality';
@@ -112,8 +112,34 @@ function make(orig: Material): Material {
   return new MeshBasicMaterial({ name: orig.name, color, side: orig.side });
 }
 
-/** Shadow flags, code-defined looks, then the shared slot materials. Works on a clone of the cached scene. */
-function prepare(root: Object3D, library: MaterialLibrary, looks: Looks): Object3D {
+/** True for a mesh drawn with the exported `water` material (the detailed water). */
+export const isWaterMesh = (o: Object3D): boolean => {
+  const mesh = o as Mesh;
+  if (!mesh.isMesh) return false;
+  return (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => m?.name === 'water');
+};
+
+/** Takes every detailed water mesh out of `root` (a childless mesh is removed, one with children is hidden and renamed). */
+export function stripWater(root: Object3D): void {
+  const found: Object3D[] = [];
+  root.traverse((o) => {
+    if (isWaterMesh(o)) found.push(o);
+  });
+  for (const o of found) {
+    if (o.children.length === 0 && o.parent) o.parent.remove(o);
+    else {
+      o.visible = false;
+      o.name = `${o.name}-off`;
+    }
+  }
+}
+
+/**
+ * Shadow flags, code-defined looks, then the shared slot materials. Works on a clone of the cached scene.
+ * Without `water` the detailed water is taken out first (the flat sea replaces it).
+ */
+function prepare(root: Object3D, library: MaterialLibrary, looks: Looks, water: boolean): Object3D {
+  if (!water) stripWater(root);
   root.traverse((o) => {
     const mesh = o as Mesh;
     if (!mesh.isMesh) return;
@@ -133,6 +159,7 @@ function prepare(root: Object3D, library: MaterialLibrary, looks: Looks): Object
 interface Loader {
   manifest: IslandCManifest;
   level: Level;
+  water: boolean;
   library: MaterialLibrary;
   looks: Looks;
   active: (key: ModuleKey) => boolean;
@@ -162,10 +189,13 @@ export function ModuleLoader({
   onScene,
   onTextures,
   beforeApply,
+  water = false,
   children,
 }: {
   manifest: IslandCManifest;
   level: Level;
+  /** The detailed water from base.glb (`water=1`); off draws the flat sea. */
+  water?: boolean;
   onTextures?: (level: Level) => void;
   beforeApply?: () => Promise<void>;
   onReady?: () => void;
@@ -192,7 +222,10 @@ export function ModuleLoader({
       o.looks.dispose();
     };
   }, []);
-  useFrame(({ scene }) => own?.looks.syncEnvironment(scene.environment));
+  // Only the detailed water takes the environment; with it off there is no per-frame work.
+  useFrame(({ scene }) => {
+    if (water) own?.looks.syncEnvironment(scene.environment);
+  });
   const [texturesDone, setTexturesDone] = useState(false);
   const [texturesFailed, setTexturesFailed] = useState(0);
   const tier = tierOf(level);
@@ -258,6 +291,7 @@ export function ModuleLoader({
     return {
       manifest,
       level,
+      water,
       library: own.library,
       looks: own.looks,
       settle,
@@ -271,7 +305,7 @@ export function ModuleLoader({
         return texturesDone && order.slice(0, i).every((p) => p in settled);
       },
     };
-  }, [own, manifest, level, settle, onScene, settled, order, texturesDone]);
+  }, [own, manifest, level, water, settle, onScene, settled, order, texturesDone]);
   if (!value) return null;
   return <LoaderContext.Provider value={value}>{children}</LoaderContext.Provider>;
 }
@@ -296,11 +330,11 @@ class FileBoundary extends Component<{ onError: () => void; children: ReactNode 
 }
 
 function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; position?: [number, number, number]; onTop?: (top: number) => void }) {
-  const { library, looks, settle, level, onScene } = useLoaderContext();
+  const { library, looks, settle, level, water, onScene } = useLoaderContext();
   const gl = useThree((s) => s.gl);
   // No Draco loader (nothing is Draco-compressed, and its decoder lives on a CDN); meshopt decodes from inlined wasm.
   const gltf = useGLTF(url, false, true);
-  const scene = useMemo(() => prepare(gltf.scene.clone(true), library, looks), [gltf.scene, library, looks]);
+  const scene = useMemo(() => prepare(gltf.scene.clone(true), library, looks, water), [gltf.scene, library, looks, water]);
   useEffect(() => {
     settle(k, true);
     gl.shadowMap.needsUpdate = true;
@@ -349,6 +383,18 @@ function ModuleFile({ k, position, onTop }: { k: ModuleKey; position?: [number, 
   );
 }
 
+/** The cheap sea (water off): one unlit fogged disc at the water height, named `sea` for the scene contract. */
+function FlatSea() {
+  const { cx, cz } = LAYOUT.island;
+  const color = useMemo(() => lin(FLAT_SEA.color), []);
+  return (
+    <mesh name="sea" rotation={[-Math.PI / 2, 0, 0]} position={[cx, FLAT_SEA.y, cz]} castShadow={false} receiveShadow={false}>
+      <circleGeometry args={[FLAT_SEA.radius, FLAT_SEA.segments]} />
+      <meshBasicMaterial name="flat-sea" color={color} fog />
+    </mesh>
+  );
+}
+
 /**
  * Used only when base.glb fails (design 4: the primitive fallback still renders): a flat sea with the same
  * name as the real one, and the classic primitive island with its plot discs, under island C lighting.
@@ -370,9 +416,10 @@ export function Modules() {
   return (
     <group name="island-c">
       <ModuleFile k="base" />
+      {!ctx.water && <FlatSea />}
       {ctx.failed('base') && (
         <>
-          <FallbackSea />
+          {ctx.water && <FallbackSea />}
           <FallbackIsland />
         </>
       )}

@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import type { NdcRect } from './camera';
 import { IslandCScene } from './c/IslandCScene';
 import { useIslandCManifest } from './c/manifest';
-import { islandVariant, rehearsalEnabled, statsEnabled } from './c/variant';
+import { detailedWater, islandVariant, rehearsalEnabled, statsEnabled } from './c/variant';
 import { IslandScene } from './IslandScene';
 
 /** Pixel-ratio range of the classic island. */
@@ -25,7 +25,7 @@ interface Props {
   onDpr?: (dpr: Dpr) => void;
 }
 
-function IslandCOrClassic({ running, rehearsal, stats, hudRects, onDpr }: Omit<Props, 'search'> & { rehearsal: boolean; stats: boolean }) {
+function IslandCOrClassic({ running, rehearsal, stats, water, hudRects, onDpr }: Omit<Props, 'search'> & { rehearsal: boolean; stats: boolean; water: boolean }) {
   const manifest = useIslandCManifest();
   useEffect(() => {
     if (manifest.failed) onDpr?.(CLASSIC_DPR);
@@ -33,12 +33,12 @@ function IslandCOrClassic({ running, rehearsal, stats, hudRects, onDpr }: Omit<P
   if (manifest.failed) return <IslandScene running={running} hudRects={hudRects} />;
   // Nothing while the manifest loads: no flash of the classic island.
   if (!manifest.data) return null;
-  return <IslandCScene running={running} rehearsal={rehearsal} stats={stats} hudRects={hudRects} onPixelRatio={onDpr} />;
+  return <IslandCScene running={running} rehearsal={rehearsal} stats={stats} water={water} hudRects={hudRects} onPixelRatio={onDpr} />;
 }
 
 /** Classic island unless the URL has `island=c`; island C falls back to classic when its manifest is missing or bad. */
 export function IslandView({ search, ...props }: Props) {
   const variant = useMemo(() => islandVariant(search), [search]);
   if (variant === 'classic') return <IslandScene running={props.running} hudRects={props.hudRects} />;
-  return <IslandCOrClassic {...props} rehearsal={rehearsalEnabled(search)} stats={statsEnabled(search)} />;
+  return <IslandCOrClassic {...props} rehearsal={rehearsalEnabled(search)} stats={statsEnabled(search)} water={detailedWater(search)} />;
 }

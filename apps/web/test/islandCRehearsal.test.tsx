@@ -399,6 +399,15 @@ describe('rehearsal mode', () => {
     expect(window.__islandStats).toBeUndefined();
   });
 
+  it('with water=1 the detailed water is drawn once, never in the copies', async () => {
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={1} rehearsal water onReady={() => {}} />));
+    await vi.waitFor(() => expect(prefixed(r.scene, 'rehearsal:tuft-a')).toHaveLength(3));
+    expect(named(r.scene, 'sea')).toHaveLength(1);
+    expect(((named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial).name).toBe('water');
+    expect(named(r.scene, 'rehearsal:sea')).toHaveLength(0);
+    expect(named(r.scene, 'rehearsal:base-land')).toHaveLength(3);
+  });
+
   it('rehearsal copies share geometry, materials and instance buffers, and follow the tier', async () => {
     const wrap = client();
     const onReady = vi.fn();
@@ -412,12 +421,14 @@ describe('rehearsal mode', () => {
     expect(named(r.scene, 'tuft-a')).toHaveLength(1);
     expect(named(r.scene, 'rehearsal:breeding')).toHaveLength(5);
     expect(named(r.scene, 'rehearsal:metal')).toHaveLength(6);
-    expect(named(r.scene, 'rehearsal:sea')).toHaveLength(3);
+    // The detailed water is off by default: the base copies carry no water, the one flat sea is not copied.
+    expect(named(r.scene, 'rehearsal:sea')).toHaveLength(0);
+    expect(named(r.scene, 'rehearsal:base-land')).toHaveLength(3);
     // No second download: one cached scene per file.
     expect(scenes.size).toBe(4);
     expect(new Set(gltfUrls).size).toBe(4);
     const src = (n: string) => named(r.scene, n)[0] as Mesh;
-    for (const n of ['breeding', 'metal', 'sea', 'base-land', 'tuft-a']) {
+    for (const n of ['breeding', 'metal', 'base-land', 'tuft-a']) {
       for (const c of named(r.scene, `rehearsal:${n}`) as Mesh[]) {
         expect(c.geometry, n).toBe(src(n).geometry);
         expect(c.material, n).toBe(src(n).material);

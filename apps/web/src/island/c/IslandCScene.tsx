@@ -224,10 +224,13 @@ export function IslandCWorld({
   onTextures,
   beforeApply,
   generation = 0,
+  water = false,
 }: {
   manifest: IslandCManifest;
   level: Level;
   generation?: number;
+  /** The detailed water (`water=1`); off by default: one flat sea instead. */
+  water?: boolean;
   running?: boolean;
   rehearsal?: boolean;
   onReady?: () => void;
@@ -263,6 +266,7 @@ export function IslandCWorld({
         onScene={rehearsal ? onScene : undefined}
         onTextures={onTextures}
         beforeApply={beforeApply}
+        water={water}
       >
         <Terrain model={<Modules />} />
         <Buildings running={running} model={model} />
@@ -278,18 +282,20 @@ export function IslandCWorld({
  * is measured once every file has settled and the scene is ready (useIslandReady, useQuality). `onPixelRatio`
  * reports the level's pixel ratio (cap and pixel budget for the canvas size) to the Canvas owner; it is
  * recomputed on resize. `rehearsal` (`&rehearsal=1`) adds the load-test copies; `rehearsal` or `stats`
- * (`&stats=1`) adds the stats probe.
+ * (`&stats=1`) adds the stats probe. `water` (`&water=1`) draws the detailed water instead of the flat sea.
  */
 export function IslandCScene({
   running = false,
   rehearsal = false,
   stats = false,
+  water = false,
   hudRects,
   onPixelRatio,
 }: {
   running?: boolean;
   rehearsal?: boolean;
   stats?: boolean;
+  water?: boolean;
   hudRects?: () => NdcRect[];
   onPixelRatio?: (ratio: number) => void;
 }) {
@@ -321,6 +327,7 @@ export function IslandCScene({
         manifest={manifest}
         level={level}
         generation={quality.generation}
+        water={water}
         running={running}
         rehearsal={rehearsal}
         onReady={onReady}

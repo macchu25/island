@@ -185,8 +185,8 @@ describe('island C scene', () => {
     await vi.waitFor(() => {
       for (const n of ['terrain', 'sea', 'building-breeding', 'hit-breeding', 'sign-metal', 'breeding', 'metal', 'tuft-a']) expect(named(r.scene, n), n).toHaveLength(1);
     });
-    // The classic sea and classic models are not rendered: the only `sea` is the one from base.glb.
-    expect((named(r.scene, 'sea')[0] as Mesh).geometry.type).not.toBe('CircleGeometry');
+    // The classic sea and classic models are not rendered: the only `sea` is island C's flat sea (water off by default).
+    expect(((named(r.scene, 'sea')[0] as Mesh).material as MeshBasicMaterial).name).toBe('flat-sea');
     expect(named(r.scene, 'island-fallback')).toHaveLength(0);
     expect(named(r.scene, 'breeding-machine')).toHaveLength(0);
     expect(fetched.some((u) => u.includes('/assets/island/manifest.json'))).toBe(false);
@@ -229,7 +229,7 @@ describe('island C scene', () => {
     const r = await ReactThreeTestRenderer.create(
       client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} onFiles={(c) => counts.push(c)} />),
     );
-    await vi.waitFor(() => expect(named(r.scene, 'sea')).toHaveLength(1));
+    await vi.waitFor(() => expect(named(r.scene, 'base-land')).toHaveLength(1));
     await act(async () => { await r.advanceFrames(2, 0.016); });
     expect(named(r.scene, 'metal')).toHaveLength(0);
     await act(async () => { vi.advanceTimersByTime(LOAD_TIMEOUT_MS - 1500); });
@@ -388,8 +388,8 @@ describe('island C scene', () => {
 describe('island C looks', () => {
   it('the water uses the scene environment as its own envMap, so its envMapIntensity applies', async () => {
     const wrap = client();
-    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={4} onReady={() => {}} /></>));
-    await vi.waitFor(() => expect(named(r.scene, 'sea')).toHaveLength(1));
+    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={4} water onReady={() => {}} /></>));
+    await vi.waitFor(() => expect(named(r.scene, 'base-land')).toHaveLength(1));
     const water = () => (named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial;
     expect(water().envMapIntensity).toBe(1.1);
     // three.js uses scene.environmentIntensity, not envMapIntensity, for a material without its own envMap.
@@ -419,6 +419,56 @@ describe('island C looks', () => {
     const m = (named(r.scene, 'base-lamps')[0] as Mesh).material as MeshBasicMaterial;
     expect(m.isMeshBasicMaterial).toBe(true);
     expect(m.side).toBe(DoubleSide);
+  });
+});
+
+describe('island C water (off by default)', () => {
+  const detailed = (root: Object3D) => {
+    const out: Mesh[] = [];
+    root.traverse((o) => {
+      const m = o as Mesh;
+      if (m.isMesh && !Array.isArray(m.material) && m.material.name === 'water') out.push(m);
+    });
+    return out;
+  };
+
+  it('default: one flat unlit sea named sea, no detailed water drawn, no per-frame environment work', async () => {
+    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=c" /></>));
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    await act(async () => { await r.advanceFrames(2, 0.016); });
+    const seas = named(r.scene, 'sea') as Mesh[];
+    expect(seas).toHaveLength(1);
+    const m = seas[0]!.material as MeshBasicMaterial;
+    expect(m.isMeshBasicMaterial).toBe(true);
+    expect(m.name).toBe('flat-sea');
+    expect(m.fog).toBe(true);
+    expect(m.envMap).toBeNull();
+    expect(m.vertexColors).toBe(false);
+    expect([seas[0]!.castShadow, seas[0]!.receiveShadow]).toEqual([false, false]);
+    expect(seas[0]!.position.y).toBe(-1.25);
+    expect(detailed(grabbedScene!).filter((w) => w.visible)).toEqual([]);
+    // Nothing gives an environment to a water material: none exists.
+    grabbedScene!.environment = new Texture();
+    await act(async () => { await r.advanceFrames(2, 0.016); });
+    expect(detailed(grabbedScene!)).toEqual([]);
+  });
+
+  it('water=1 brings the detailed water back (and no flat sea)', async () => {
+    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=c&water=1" /></>));
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    const seas = named(r.scene, 'sea') as Mesh[];
+    expect(seas).toHaveLength(1);
+    expect((seas[0]!.material as MeshStandardMaterial).name).toBe('water');
+    expect((seas[0]!.material as MeshStandardMaterial).envMapIntensity).toBe(1.1);
+  });
+
+  it('with base.glb failed and water=1 the fallback sea is the only sea', async () => {
+    failing.add('/assets/island-c/base.glb');
+    const onReady = vi.fn();
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={4} water onReady={onReady} />));
+    await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+    expect(named(r.scene, 'sea')).toHaveLength(1);
+    expect(named(r.scene, 'island-fallback')).toHaveLength(1);
   });
 });
 

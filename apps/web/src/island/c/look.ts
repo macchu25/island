@@ -58,6 +58,12 @@ export const TONE = { mapping: AgXToneMapping, exposure: 1.0 } as const;
 /** scene.environment is the sky gradient prefiltered (PMREM), at this intensity. */
 export const ENV_INTENSITY = 0.5;
 
+/**
+ * The cheap sea drawn instead of the detailed water (the owner's call: water off unless `water=1`): one disc at
+ * the exported water height, unlit single colour (linear RGB), fogged into the horizon, no shadow, no environment.
+ */
+export const FLAT_SEA = { color: [0.17, 0.28, 0.36] as Rgb, y: -1.25, radius: 320, segments: 64 } as const;
+
 /** Water material: the exported vertex colours (deep-teal gradient, foam) and roughness, stronger sky reflection. */
 export const WATER = { envMapIntensity: 1.1, maxRoughness: 0.15 } as const;
 

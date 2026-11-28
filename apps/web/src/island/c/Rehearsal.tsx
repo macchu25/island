@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import type { InstancedMesh, Object3D } from 'three';
 import { LAYOUT, type IslandLayout } from '../layout';
 import type { IslandCManifest } from './manifest';
-import type { ModuleKey } from './Modules';
+import { stripWater, type ModuleKey } from './Modules';
 import { LEVELS, type Level } from './quality';
 
 /*
@@ -41,7 +41,8 @@ export function rehearsalPlan(manifest: IslandCManifest, layout: IslandLayout): 
  * Node-tree clone that shares everything heavy with `source`: Mesh.copy keeps the geometry and material
  * references; InstancedMesh.copy would copy the instance matrices into a new buffer, so the copy is pointed
  * back at the source attributes. Node names get a `rehearsal:` prefix so scene lookups by name still find
- * only the real files.
+ * only the real files. The detailed water is never copied: four coplanar seas z-fight (the flat sea or, with
+ * `water=1`, the one real water is drawn once).
  */
 export function rehearsalCopy(source: Object3D): Object3D {
   const copy = source.clone(true);
@@ -58,6 +59,7 @@ export function rehearsalCopy(source: Object3D): Object3D {
     }
     if (o.name) o.name = `rehearsal:${o.name}`;
   });
+  stripWater(copy);
   return copy;
 }
 
