@@ -3,6 +3,7 @@ import {
   CLIMB_FPS,
   DROP_FPS,
   HARD_STALL_MS,
+  HITCH_FRAMES,
   LEVELS,
   localLevelStore,
   parseQuality,
@@ -29,7 +30,7 @@ describe('quality ladder table', () => {
     expect(LEVELS[0]).toEqual({ budgetMp: 1, dprCap: 1, shadowMap: 0, normalMaps: false, colourSize: 512, scatterFraction: 0.15, glowPools: false });
     expect([4, 3, 2, 1, 0].map((l) => tierOf(l as Level))).toEqual(['high', 'high', 'high', 'low', 'low']);
     expect(START_LEVEL).toBe(1);
-    expect([WINDOW_S, CLIMB_FPS, DROP_FPS, HARD_STALL_MS, SETTLE_S, STABLE_S, POINTER_QUIET_MS]).toEqual([2, 50, 30, 1000, 1, 6, 300]);
+    expect([WINDOW_S, CLIMB_FPS, DROP_FPS, HARD_STALL_MS, SETTLE_S, STABLE_S, POINTER_QUIET_MS, HITCH_FRAMES]).toEqual([2, 50, 30, 1000, 1, 6, 300, 2]);
   });
 
   it('pixel ratio = min(devicePixelRatio, cap, sqrt(budget / css pixels))', () => {
@@ -179,13 +180,24 @@ describe('quality controller', () => {
     expect(h.c.level).toBe(0);
   });
 
-  it('a stall while settling after a change is the change itself and does not drop', () => {
+  it('the first two frames after a change or a texture apply may stall; a later stall drops even before the settle ends', () => {
     const h = harness();
     h.c.ready();
-    h.run(130, 16); // -> 2
+    expect(h.run(125, 16)).toBe(1); // -> 2 on the last frame of the window
+    h.run(2, 1800); // shadow map redraw, new pixel ratio
     h.applied();
-    h.run(1, 1800); // texture upload and recompile
+    h.run(2, 1800); // texture upload and recompile
     expect(h.c.level).toBe(2);
+    h.run(1, 1800); // a third: the level itself is too heavy
+    expect(h.c.level).toBe(1);
+    expect(h.c.snapshot().ceiling).toBe(1);
+    // While still waiting for the textures, too.
+    const w = harness();
+    w.c.ready();
+    w.run(125, 16); // -> 2
+    w.run(2, 16);
+    w.run(1, 1500);
+    expect(w.c.level).toBe(1);
   });
 
   it('never changes while a pointer is down; applies the change on a quiet frame', () => {

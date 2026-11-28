@@ -13,6 +13,7 @@ import {
   type Texture,
 } from 'three';
 import { startView } from '../camera';
+import { e2eProbeEnabled } from '../E2EProbe';
 import { LAYOUT, type BuildingId } from '../layout';
 import { FLAT_SEA, GLOW_MATERIAL, lin, WATER } from './look';
 import { ISLAND_C_DIR, type GlowKind, type IslandCManifest } from './manifest';
@@ -20,6 +21,13 @@ import { MaterialLibrary } from './materials';
 import { LEVELS, tierOf, type Level } from './quality';
 import { FallbackIsland } from '../Terrain';
 import { LOAD_TIMEOUT_MS } from './tier';
+
+declare global {
+  interface Window {
+    /** Texture sets applied on this page (`?e2e` only). */
+    __islandTextureLog?: { at: number; set: string }[];
+  }
+}
 
 /** Load keys: `base`, one per place file (a LAYOUT plot id), `scatter`. */
 export type ModuleKey = string;
@@ -247,6 +255,8 @@ export function ModuleLoader({
       .then(() => {
         if (!live) return;
         firstSet.current = false;
+        // Development log for the measurement scripts (`?e2e` only): when each texture set was applied.
+        if (e2eProbeEnabled()) (window.__islandTextureLog ??= []).push({ at: Math.round(performance.now()), set: `${tier}${tier === 'high' && normalMaps ? '+n' : ''}` });
         setTexturesDone(true);
         setTexturesFailed(own.library.failedTextures);
         setAppliedSet(`${tier}${tier === 'high' && normalMaps ? '+n' : ''}`);

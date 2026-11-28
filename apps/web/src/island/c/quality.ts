@@ -53,6 +53,12 @@ export const CLIMB_WORST_MS = 50;
 export const DROP_FPS = 30;
 /** One frame longer than this drops a level at once (and locks), except the first frame after the tab was hidden. */
 export const HARD_STALL_MS = 1000;
+/**
+ * After a change (and after its textures are applied, and after a restored context) the first this many frames
+ * may stall without a drop: they upload textures, compile shaders and redraw the shadow map. Later frames over
+ * HARD_STALL_MS drop at once, also while the change still waits for its textures or settles.
+ */
+export const HITCH_FRAMES = 2;
 /** After a change: the level's textures are applied, then this many seconds of frames are not sampled. */
 export const SETTLE_S = 1;
 /** A level change waits at most this long for its textures (each texture already times out at LOAD_TIMEOUT_MS). */
@@ -130,7 +136,7 @@ export interface QualitySnapshot {
 }
 
 export interface LevelChange {
-  /** Milliseconds since the controller started (sum of frame times is not used: real time from `now`). */
+  /** When, on the controller's clock (performance.now() ms in the page). */
   at: number;
   from: Level;
   to: Level;
@@ -157,9 +163,9 @@ export class QualityController {
   private storedLevel: Level | null;
   private assetsLevel: Level | null = null;
   private skipNext = false;
+  private hitchFrames = 0;
   private pending: { to: Level; reason: LevelChange['reason'] } | null = null;
   readonly changes: LevelChange[] = [];
-  private t0: number;
 
   constructor(
     search: string,
@@ -167,8 +173,6 @@ export class QualityController {
     private now: () => number = () => (typeof performance === 'undefined' ? Date.now() : performance.now()),
   ) {
     const q = parseQuality(search);
-    const start = this.now();
-    this.t0 = start;
     if (q.forced !== null) {
       this.storedLevel = null;
       this.s = { level: q.forced, ceiling: q.forced, source: 'forced', phase: 'fixed', contextLost: 0, contextRestored: 0 };
@@ -219,6 +223,7 @@ export class QualityController {
   contextRestored(quiet: boolean): boolean {
     this.s.contextRestored += 1;
     if (this.s.phase !== 'lost') return false;
+    this.hitchFrames = 0;
     if (this.assetsLevel === this.s.level) this.toSettling();
     else this.toChanging();
     return this.flush(quiet);
@@ -237,6 +242,11 @@ export class QualityController {
       return this.flush(quiet);
     }
     if (phase === 'waiting' || phase === 'lost') return this.flush(quiet);
+    if ((phase === 'changing' || phase === 'settling') && ++this.hitchFrames > HITCH_FRAMES && ms > HARD_STALL_MS) {
+      this.lock(this.s.level - 1);
+      this.request(minLevel(this.s.level - 1, this.s.level), 'stall', true);
+      return this.flush(quiet);
+    }
     if (phase === 'changing') {
       this.waitMs += ms;
       if (this.waitMs >= ASSET_WAIT_MS) this.toSettling();
@@ -294,7 +304,7 @@ export class QualityController {
     const { to, reason } = this.pending;
     this.pending = null;
     if (to === this.s.level) return false;
-    this.changes.push({ at: Math.round(this.now() - this.t0), from: this.s.level, to, reason });
+    this.changes.push({ at: Math.round(this.now()), from: this.s.level, to, reason });
     this.s.level = to;
     this.stableMs = 0;
     this.resetWindow();
@@ -306,12 +316,14 @@ export class QualityController {
   private toChanging() {
     this.s.phase = 'changing';
     this.waitMs = 0;
+    this.hitchFrames = 0;
     if (this.assetsLevel === this.s.level) this.toSettling();
   }
 
   private toSettling() {
     this.s.phase = 'settling';
     this.settleS = 0;
+    this.hitchFrames = 0;
   }
 
   private toMeasuring() {
