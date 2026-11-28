@@ -11,12 +11,17 @@ import { CodexPanel } from '../codex/CodexPanel';
 import { MonsterDetail } from '../codex/MonsterDetail';
 import { PeriodicTable } from '../codex/PeriodicTable';
 import type { NdcRect } from '../island/camera';
-import { IslandScene } from '../island/IslandScene';
+import { initialDpr, IslandView, type Dpr } from '../island/IslandView';
 import { PauseBehindRooms } from '../island/PauseBehindRooms';
+import { StatsOverlay } from '../island/c/StatsOverlay';
+import { statsEnabled } from '../island/c/variant';
 import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
 import { WorkshopPanel } from '../workshop/WorkshopPanel';
 import { MarketPanel } from '../market/MarketPanel';
 import { LabsPanel } from '../labs/LabsPanel';
+
+// One object for the Canvas lifetime; island C sets its own tone mapping while mounted and restores this one.
+const GL = { toneMapping: NeutralToneMapping };
 
 export function LabScreen() {
   const me = useMe().data;
@@ -27,6 +32,11 @@ export function LabScreen() {
   const [result, setResult] = useState<CollectResponse | null>(null);
   const running = (me?.sessions ?? []).some((s) => s.status === 'running');
   const root = useRef<HTMLDivElement>(null);
+  // Read once: the island variant is fixed for the page (island C, or `?island=classic`).
+  const [search] = useState(() => (typeof window === 'undefined' ? '' : window.location.search));
+  // Pixel ratio: classic is a fixed range; island C reports its quality level's ratio (cap and pixel budget).
+  // A change never remounts the Canvas.
+  const [dpr, setDpr] = useState<Dpr>(() => initialDpr(search));
   // Screen areas the HUD covers, in canvas NDC; the island start view keeps habitats out of them.
   const hudRects = useCallback((): NdcRect[] => {
     const box = root.current?.getBoundingClientRect();
@@ -46,17 +56,17 @@ export function LabScreen() {
       <Canvas
         data-testid="island"
         shadows
-        dpr={[1, 1.75]}
+        dpr={dpr}
         // near 1 (the closest zoom is 7 away) doubles depth precision for the island's 0.003-apart surfaces.
         camera={{ position: [0, 30, 30], fov: 45, near: 1, far: 400 }}
-        gl={{ toneMapping: NeutralToneMapping }}
+        gl={GL}
         onCreated={({ gl }) => {
           // Static scenery and a fixed sun: render the shadow map only when an asset loads.
           gl.shadowMap.autoUpdate = false;
           gl.shadowMap.needsUpdate = true;
         }}
       >
-        <IslandScene running={running} hudRects={hudRects} />
+        <IslandView search={search} running={running} hudRects={hudRects} onDpr={setDpr} />
         {/* Once per canvas, beside the scene: the island stops drawing under a room, whichever scene is shown. */}
         <PauseBehindRooms />
       </Canvas>
@@ -70,6 +80,8 @@ export function LabScreen() {
       {room === 'labs' && <LabsPanel />}
       {panel === 'monster' && <MonsterDetail />}
       {result && <DiscoveryOverlay result={result} onClose={() => setResult(null)} />}
+      {/* Development readout over island C, `?stats=1` (alias `?rehearsal=1`) only. */}
+      {statsEnabled(search) && <StatsOverlay />}
     </div>
   );
 }

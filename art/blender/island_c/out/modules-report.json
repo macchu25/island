@@ -1,0 +1,281 @@
+{
+  "dropped_on_other_plots": [
+    "boulders Icosphere.025 at (-7.4, -5.1) in plot extractor",
+    "boulders Icosphere.028 at (-13.0, 9.6) in plot noble",
+    "boulders Icosphere.030 at (2.6, 9.6) in plot spring",
+    "scatter bush_a at (-4.60, -5.60) in plot extractor",
+    "scatter bush_a at (-11.40, 10.40) in plot noble",
+    "scatter bush_a at (4.40, 7.20) in plot spring",
+    "scatter kind bush_a left out: 0 copies left off the plots",
+    "scatter bush_b at (-14.20, 12.40) in plot noble",
+    "scatter bush_b at (-16.00, -4.20) in plot dock",
+    "scatter bush_c at (-6.60, 9.80) in plot crystal",
+    "scatter moss_a at (-15.55, -7.02) in plot dock",
+    "scatter moss_a at (-7.44, -5.40) in plot extractor",
+    "scatter moss_a at (-7.21, -4.85) in plot extractor",
+    "scatter moss_a at (-13.29, 9.98) in plot noble",
+    "scatter moss_a at (-12.56, 9.41) in plot noble",
+    "scatter moss_a at (3.01, 9.72) in plot spring",
+    "scatter moss_a at (2.24, 9.84) in plot spring",
+    "scatter moss_b at (-17.04, -5.00) in plot dock",
+    "scatter moss_b at (-16.67, -5.56) in plot dock",
+    "scatter pine_a at (-15.20, 9.60) in plot noble",
+    "scatter pine_a at (-13.40, 12.00) in plot noble",
+    "scatter pine_b at (-15.20, -6.60) in plot dock"
+  ],
+  "breeding_extent": {
+    "max_radius": 4.227,
+    "plot_r": 3.0,
+    "min_z": 0.0,
+    "max_z": 6.47
+  },
+  "metal_extent": {
+    "max_radius": 7.206,
+    "plot_r": 4.6,
+    "min_z": -0.0312,
+    "max_z": 3.44
+  },
+  "files": {
+    "base": {
+      "file": "base.glb",
+      "tris": 20862,
+      "drawCalls": 6,
+      "bytes": 1216828,
+      "materials": [
+        "glow:lantern",
+        "slot:cobblestone",
+        "slot:grass",
+        "slot:rock",
+        "slot:timber",
+        "water"
+      ],
+      "doubleSided": []
+    },
+    "breeding": {
+      "file": "breeding.glb",
+      "tris": 9718,
+      "drawCalls": 6,
+      "bytes": 498440,
+      "materials": [
+        "glass",
+        "glow:lab",
+        "slot:brass",
+        "slot:grass",
+        "slot:sandstone",
+        "slot:timber"
+      ],
+      "doubleSided": []
+    },
+    "metal": {
+      "file": "metal.glb",
+      "tris": 7632,
+      "drawCalls": 6,
+      "bytes": 375128,
+      "materials": [
+        "glow:fire",
+        "slot:brass",
+        "slot:brick",
+        "slot:rock",
+        "slot:stone-slabs",
+        "slot:timber"
+      ],
+      "doubleSided": []
+    },
+    "scatter": {
+      "file": "scatter.glb",
+      "tris": 3111,
+      "drawCalls": 17,
+      "bytes": 309980,
+      "materials": [
+        "flat:flowers",
+        "slot:grass",
+        "slot:rock"
+      ],
+      "doubleSided": [
+        "flat:flowers",
+        "slot:grass"
+      ]
+    }
+  },
+  "scatter_kinds": {
+    "bush-b": {
+      "count": 5,
+      "tris": 128
+    },
+    "bush-c": {
+      "count": 2,
+      "tris": 256
+    },
+    "cobble-a": {
+      "count": 204,
+      "tris": 20
+    },
+    "cobble-b": {
+      "count": 168,
+      "tris": 24
+    },
+    "flowers-p": {
+      "count": 36,
+      "tris": 19
+    },
+    "flowers-w": {
+      "count": 37,
+      "tris": 19
+    },
+    "flowers-y": {
+      "count": 57,
+      "tris": 19
+    },
+    "moss-a": {
+      "count": 62,
+      "tris": 42
+    },
+    "moss-b": {
+      "count": 42,
+      "tris": 42
+    },
+    "pebble-a": {
+      "count": 78,
+      "tris": 20
+    },
+    "pebble-b": {
+      "count": 62,
+      "tris": 20
+    },
+    "pine-a": {
+      "count": 3,
+      "tris": 858
+    },
+    "pine-b": {
+      "count": 2,
+      "tris": 882
+    },
+    "pine-c": {
+      "count": 6,
+      "tris": 738
+    },
+    "tuft-a": {
+      "count": 517,
+      "tris": 8
+    },
+    "tuft-b": {
+      "count": 487,
+      "tris": 7
+    },
+    "tuft-c": {
+      "count": 496,
+      "tris": 9
+    }
+  },
+  "glows": {
+    "base": [
+      {
+        "kind": "lantern",
+        "x": -5.8886,
+        "y": 1.7217,
+        "z": -2.1221
+      },
+      {
+        "kind": "lantern",
+        "x": -6.8886,
+        "y": 1.7011,
+        "z": 0.4221
+      },
+      {
+        "kind": "lantern",
+        "x": -3.86,
+        "y": 1.7,
+        "z": 2.7497
+      },
+      {
+        "kind": "lantern",
+        "x": -15.8114,
+        "y": 1.7656,
+        "z": 1.0221
+      },
+      {
+        "kind": "lantern",
+        "x": 1.6,
+        "y": 1.7,
+        "z": 4.08
+      },
+      {
+        "kind": "lantern",
+        "x": -0.98,
+        "y": 1.7174,
+        "z": -5.2
+      }
+    ],
+    "breeding": [
+      {
+        "kind": "lab",
+        "x": 0,
+        "y": 1.64,
+        "z": 0
+      }
+    ],
+    "metal": [
+      {
+        "kind": "fire",
+        "x": -4.1471,
+        "y": 0.5,
+        "z": -2.2234
+      }
+    ]
+  },
+  "texture_bytes": 1596396,
+  "textures": {
+    "cobblestone.webp": 99862,
+    "cobblestone@512.webp": 26830,
+    "cobblestone_n.webp": 40246,
+    "cobblestone_mr.webp": 19412,
+    "stone-slabs.webp": 37288,
+    "stone-slabs@512.webp": 9092,
+    "stone-slabs_n.webp": 35100,
+    "stone-slabs_mr.webp": 9656,
+    "grass.webp": 188824,
+    "grass@512.webp": 33702,
+    "grass_n.webp": 51764,
+    "grass_mr.webp": 10208,
+    "rock.webp": 142478,
+    "rock@512.webp": 28448,
+    "rock_n.webp": 51762,
+    "rock_mr.webp": 14578,
+    "brick.webp": 73118,
+    "brick@512.webp": 17414,
+    "brick_n.webp": 39416,
+    "brick_mr.webp": 9710,
+    "sandstone.webp": 115432,
+    "sandstone@512.webp": 17312,
+    "sandstone_n.webp": 34156,
+    "sandstone_mr.webp": 6346,
+    "brass.webp": 75616,
+    "brass@512.webp": 18906,
+    "brass_n.webp": 25376,
+    "brass_mr.webp": 19038,
+    "timber.webp": 89476,
+    "timber@512.webp": 22312,
+    "timber_n.webp": 40458,
+    "timber_mr.webp": 12156,
+    "plaster.webp": 61884,
+    "plaster@512.webp": 10858,
+    "plaster_n.webp": 31758,
+    "plaster_mr.webp": 6322,
+    "slate-roof.webp": 27222,
+    "slate-roof@512.webp": 7370,
+    "slate-roof_n.webp": 22866,
+    "slate-roof_mr.webp": 12624
+  },
+  "texture_sources": {
+    "grass": "art/blender/island_c/standin/grass.png",
+    "cobblestone": "art/blender/island_c/standin/cobblestone.png",
+    "stone-slabs": "art/blender/island_c/standin/stone-slabs.png",
+    "rock": "art/blender/island_c/standin/rock.png",
+    "sandstone": "art/blender/island_c/standin/sandstone.png",
+    "brass": "art/blender/island_c/standin/brass.png",
+    "brick": "art/blender/island_c/standin/brick.png",
+    "timber": "art/blender/island_c/standin/timber.png",
+    "plaster": "art/blender/island_c/standin/plaster.png",
+    "slate-roof": "art/blender/island_c/standin/slate-roof.png"
+  }
+}

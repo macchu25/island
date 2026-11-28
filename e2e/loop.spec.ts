@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { E2E_WEB_URL } from './env';
+import { gameUrl } from './helpers/game';
 
 const OUT = fileURLToPath(new URL('../test-results/', import.meta.url));
 
@@ -37,7 +38,7 @@ test.describe.serial('breeding loop', () => {
     codexPanel().locator('div').filter({ has: page.getByText(waterName, { exact: true }) }).last();
 
   test('register, breed 2 H2 + O2 with a spark, collect, see H2O in the Codex', async () => {
-    await page.goto('/');
+    await page.goto(gameUrl());
     await page.getByRole('tab', { name: 'Đăng ký' }).click();
     await page.getByLabel('Email').fill(user.email);
     await page.getByLabel('Tên hiển thị').fill(user.displayName);
@@ -212,7 +213,7 @@ test('deliver a market order: Giao pays 15 Xu, the stall cools down', async ({ p
     data: { email: `ord-${suffix}@example.com`, displayName: `ord_${suffix}`, password: 'password123' },
   });
   expect(reg.status()).toBe(201);
-  await page.goto('/');
+  await page.goto(gameUrl());
   const coins = page.getByRole('banner').getByLabel('Số Xu');
   await expect(coins).toHaveText('200 Xu');
 
@@ -246,7 +247,7 @@ test('craft a can: extract 2 Al, craft, collect, sell for 5 Xu, buy the Bình ch
     data: { email: `wk-${suffix}@example.com`, displayName: `wk_${suffix}`, password: 'password123' },
   });
   expect(reg.status()).toBe(201);
-  await page.goto('/');
+  await page.goto(gameUrl());
   const coins = page.getByRole('banner').getByLabel('Số Xu');
   await expect(coins).toHaveText('200 Xu');
 
@@ -299,7 +300,7 @@ test('buy the furnace: Lò cao unlocks the 1000 °C breeding option', async ({ p
     data: { email: `lab-${suffix}@example.com`, displayName: `lab_${suffix}`, password: 'password123' },
   });
   expect(reg.status()).toBe(201);
-  await page.goto('/');
+  await page.goto(gameUrl());
   const coins = page.getByRole('banner').getByLabel('Số Xu');
   await expect(coins).toHaveText('200 Xu');
 

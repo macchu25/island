@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { GATE_ISLAND, gameUrl } from './helpers/game';
 
 /** Mirror of IslandProbe in apps/web/src/island/E2EProbe.tsx (the e2e project cannot import web sources). */
 export interface Probe {
@@ -7,6 +8,7 @@ export interface Probe {
   loading(): boolean;
   hasNode(name: string): boolean;
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
+  worldOf(name: string): { x: number; y: number; z: number } | null;
   camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
   frames(): number;
   limits: { island: { cx: number; cz: number; rx: number; rz: number }; targetFraction: number; maxDistance: number; monsterScale: number };
@@ -26,11 +28,12 @@ export async function islandProbe<R, A = undefined>(page: Page, fn: (probe: Prob
 
 /**
  * Opens (or reloads) the island with the probe enabled and waits until it is really ready: `count` monsters stand
- * on the island, every one renders its .glb, and no model file is still loading.
+ * on the island, every one renders its .glb, and no model file is still loading. The page is the gate's island
+ * (GATE_ISLAND) unless `query` names an `island` or `island` is passed (null: the product default, island C).
  */
-export async function openIsland(page: Page, count: number, reload = false) {
+export async function openIsland(page: Page, count: number, reload = false, query = '', island: Parameters<typeof gameUrl>[1] = GATE_ISLAND) {
   if (reload) await page.reload();
-  else await page.goto('/?e2e=1');
+  else await page.goto(gameUrl(`e2e=1${query}`, island));
   await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
   await expect
     .poll(

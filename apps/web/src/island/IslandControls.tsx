@@ -1,6 +1,6 @@
 import { MapControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import type { PerspectiveCamera } from 'three';
 import { CAMERA_LIMITS, clampTargetInto, resizePlan, type NdcRect } from './camera';
 
@@ -27,7 +27,14 @@ export function IslandControls({ onStartDistance, avoid }: { onStartDistance?: (
     c.update();
   }, [camera, size, onStartDistance, avoid]);
 
-  const clamp = () => {
+  // Stable callbacks: drei's MapControls disposes the controls and connects them again whenever its onStart / onChange
+  // props change identity. A dispose during a drag removes the drag's document pointerup listener, so the controls
+  // keep a stuck pointer and ignore every later drag and wheel. Any re-render of the scene (a quality level change, a
+  // query refetch on window focus) would do that if these were new functions on every render.
+  const onStart = useCallback(() => {
+    userMoved.current = true;
+  }, []);
+  const clamp = useCallback(() => {
     const c = ref.current;
     if (!c) return;
     const t = c.target;
@@ -41,7 +48,7 @@ export function IslandControls({ onStartDistance, avoid }: { onStartDistance?: (
       camera.position.y -= t.y;
       t.set(k.x, 0, k.z);
     }
-  };
+  }, [camera, scratch]);
 
   return (
     <MapControls
@@ -54,9 +61,7 @@ export function IslandControls({ onStartDistance, avoid }: { onStartDistance?: (
       zoomToCursor
       enableDamping
       dampingFactor={0.12}
-      onStart={() => {
-        userMoved.current = true;
-      }}
+      onStart={onStart}
       onChange={clamp}
     />
   );

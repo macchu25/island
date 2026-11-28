@@ -128,6 +128,8 @@ The cue is the minimum. You may improve it, but keep it true to the chemistry an
     stands monsters on that floor. <= 60000 triangles, <= 3 MB.
   - `breeding.glb`, `extractor.glb`, `codex.glb`: one building each, origin at the centre of its base on the
     ground, facing +Z in three.js (-Y in Blender), fits inside its radius `r`. <= 8000 triangles, <= 1 MB each.
+- These island budgets apply to the classic island only. Island C's budgets are in
+  `docs/specs/2026-11-27-island-c-design.md` section 6.2.
 - The centre of each habitat plot stays clear of tall scenery: monsters stand there. Scenery goes on the rim.
 
 ## 6. Habitat mapping (client)
