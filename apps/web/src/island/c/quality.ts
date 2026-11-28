@@ -215,13 +215,15 @@ export class QualityController {
 
   /**
    * The island draws again. Like a tab shown again (the next frame is skipped), and the frames after the pause are
-   * not judged: the window restarts, and a measuring controller settles first (HITCH_FRAMES may stall, then SETTLE_S
-   * of frames is not sampled). A change that waited (or waits for textures) carries on as it was.
+   * not judged: the window restarts, a measuring controller settles first (SETTLE_S of frames is not sampled), and in
+   * every phase the next HITCH_FRAMES may stall without a drop. A change that waited (or waits for textures) carries
+   * on as it was.
    */
   resume(): void {
     if (!this.paused) return;
     this.paused = false;
     this.skipNext = true;
+    this.hitchFrames = 0;
     this.resetWindow();
     if (this.s.phase === 'measuring') this.toSettling();
   }

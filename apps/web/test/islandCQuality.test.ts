@@ -223,6 +223,25 @@ describe('quality controller', () => {
     expect(n.c.snapshot().phase).toBe('measuring');
   });
 
+  it('a room opened during a level change: the resume hitch is not judged in that phase either', () => {
+    for (const texturesDone of [false, true]) {
+      const h = harness();
+      h.c.ready();
+      expect(h.run(125, 16)).toBe(1); // -> 2, waiting for its textures
+      h.run(2, 16);
+      if (texturesDone) h.applied(); // settling
+      h.run(3, 16); // past the change's own two hitch frames
+      h.c.pause();
+      h.c.resume();
+      expect(h.run(1, 30_000), 'skipped').toBe(0);
+      expect(h.run(2, 1800), `two resume hitch frames (textures done: ${texturesDone})`).toBe(0);
+      expect(h.c.level).toBe(2);
+      expect(h.c.snapshot().ceiling).toBe(4);
+      h.run(1, 1800); // a third is real
+      expect(h.c.level).toBe(1);
+    }
+  });
+
   it('the first two frames after a change or a texture apply may stall; a later stall drops even before the settle ends', () => {
     const h = harness();
     h.c.ready();
