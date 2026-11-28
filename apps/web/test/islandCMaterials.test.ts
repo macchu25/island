@@ -319,6 +319,57 @@ describe('island C material library', () => {
     expect(calls, '10 colour and 10 normal maps: the shared maps are on the GPU already').toBe(20);
     expect(switched).toBe(21);
   });
+  it('a texture a newer set asked for is never retired while that set still loads', async () => {
+    let hold = false;
+    const held: (() => void)[] = [];
+    const load = vi.fn((_url: string) =>
+      hold ? new Promise<Texture>((res) => held.push(() => res(new Texture()))) : Promise.resolve(new Texture()),
+    );
+    const lib = new MaterialLibrary(load);
+    lib.apply(new Group().add(meshNamed('slot:grass', 0x336622, true)));
+    lib.attach({ initTexture: () => {} });
+    await lib.setTier('low');
+    for (let i = 0; i < 25; i++) lib.step(); // the low set on the GPU
+    const disposed = new Set<Texture>();
+    const watch = () => {
+      for (const s of SLOTS) {
+        const m = lib.material(s);
+        for (const t of [m.map!, m.roughnessMap!]) if (!t.hasEventListener('dispose', onDispose)) t.addEventListener('dispose', onDispose);
+      }
+    };
+    function onDispose(this: unknown, e: { target: Texture }) {
+      disposed.add(e.target);
+    }
+    watch();
+    void lib.setTier('high');
+    await new Promise((res) => setTimeout(res, 0));
+    let n = 0;
+    while (lib.material('grass').map === lib.material('grass').map && n < 40 && !SLOTS.every((s) => lib.material(s).normalMap !== FLAT_NORMAL)) {
+      lib.step();
+      n++;
+    }
+    for (let i = 0; i < RETIRE_DELAY_STEPS + 3; i++) lib.step(); // the first low colour maps are disposed
+    expect(disposed.size).toBeGreaterThan(0);
+    expect(disposed.size).toBeLessThan(10);
+    // Back to low while the disposed ones load again (held): the others come from the cache.
+    hold = true;
+    let done = false;
+    void lib.setTier('low').then(() => (done = true));
+    await new Promise((res) => setTimeout(res, 0));
+    for (let i = 0; i < 12; i++) lib.step();
+    hold = false;
+    for (const r of held) r();
+    await new Promise((res) => setTimeout(res, 0));
+    for (let i = 0; i < 40 && !done; i++) {
+      lib.step();
+      await Promise.resolve();
+    }
+    expect(done).toBe(true);
+    for (const s of SLOTS) {
+      const m = lib.material(s);
+      for (const t of [m.map!, m.roughnessMap!]) expect(disposed.has(t), `${s}: an assigned texture was disposed`).toBe(false);
+    }
+  });
   it('covers every slot', () => {
     expect(SLOTS).toHaveLength(10);
   });

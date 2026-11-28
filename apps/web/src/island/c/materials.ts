@@ -154,6 +154,8 @@ export class MaterialLibrary {
   private warm: Texture[] = [];
   private retire: string[] = [];
   private retireWait = 0;
+  /** URLs of the newest set asked for: never retired while that set loads, waits or is in use. */
+  private wanted = new Set<string>();
   /** Textures of the active tier that failed or timed out (their slot keeps what it showed). Set by `setTier`. */
   failedTextures = 0;
 
@@ -299,9 +301,12 @@ export class MaterialLibrary {
   async setTier(tier: Tier, options: { normalMaps?: boolean } = {}): Promise<void> {
     const token = ++this.tierToken;
     const normalMaps = tier === 'high' && (options.normalMaps ?? true);
+    const urls = SLOTS.map((slot) => textureUrls(slot, tier, normalMaps));
+    // A retired texture this set asks for (already in the cache) must not be disposed while the set still loads.
+    this.wanted = new Set(urls.flatMap((u) => [u.map, u.mr, ...(u.normalMap ? [u.normalMap] : [])]));
     const results = await Promise.all(
-      SLOTS.map(async (slot) => {
-        const u = textureUrls(slot, tier, normalMaps);
+      SLOTS.map(async (slot, i) => {
+        const u = urls[i]!;
         const [map, normalMap, mr] = await Promise.all([
           this.fetch(u.map, true),
           u.normalMap ? this.fetch(u.normalMap, false) : Promise.resolve(null),
@@ -371,8 +376,8 @@ export class MaterialLibrary {
     }
     const url = this.retire.shift()!;
     const t = this.loaded.get(url);
-    // A waiting set may need it again.
-    if (t && !this.inUse(t)) this.drop(url, t);
+    // A waiting or loading set may need it again.
+    if (t && !this.inUse(t) && !this.wanted.has(url)) this.drop(url, t);
   }
 
   private inUse(t: Texture): boolean {
@@ -404,7 +409,7 @@ export class MaterialLibrary {
   private disposeRetired(): void {
     for (const url of this.retire.splice(0)) {
       const t = this.loaded.get(url);
-      if (t && !this.inUse(t)) this.drop(url, t);
+      if (t && !this.inUse(t) && !this.wanted.has(url)) this.drop(url, t);
     }
   }
 
