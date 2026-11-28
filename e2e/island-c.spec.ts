@@ -262,7 +262,7 @@ test('island C: scene re-renders in the middle of a drag leave the camera contro
   await openDefault(page, 6);
 
   // The drag with re-renders: the controls must not lose their pointer listeners.
-  const start = await camera(page);
+  const start = await stillCamera(page);
   await drag(page, -150, 40, async () => {
     for (let i = 0; i < 4; i++) {
       await islandProbe(page, (pr: Probe) => pr.rerender());
@@ -283,7 +283,7 @@ test('island C: scene re-renders in the middle of a drag leave the camera contro
   expect(errors, 'uncaught page errors').toEqual([]);
 });
 
-test('island C at automatic quality: five drags over the first 15 s, while the level changes, all keep moving the camera; the wheel still zooms', async ({ page }) => {
+test('island C: drags keep working at automatic quality (five drags over the first 15 s, then the wheel)', async ({ page }) => {
   test.setTimeout(150_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -303,20 +303,17 @@ test('island C at automatic quality: five drags over the first 15 s, while the l
     .toEqual({ n: 6, drawn: true });
 
   const t0 = Date.now();
+  const levels: Array<number | null> = [await islandProbe(page, (pr: Probe) => pr.level())];
   const dirs = [[-140, 30], [120, -50], [-100, -60], [130, 40], [-120, 20]] as const;
   for (const [i, [dx, dy]] of dirs.entries()) {
-    // Start drag i at about i * 3.5 s (the last one near 14 s), never earlier; a slow drag only delays the next.
+    // Spacing: drag i starts no earlier than i * 3.5 s after the first (a lower bound, a slow drag only delays the next).
     const wait = i * 3_500 - (Date.now() - t0);
-    if (wait > 0) await expect.poll(() => Date.now() - t0, { timeout: wait + 1_000, intervals: [200] }).toBeGreaterThanOrEqual(i * 3_500);
-    const before = await camera(page);
-    await drag(page, dx, dy);
-    await expect
-      .poll(async () => {
-        const now = await camera(page);
-        return Math.hypot(now.target.x - before.target.x, now.target.z - before.target.z);
-      }, { timeout: 30_000, message: `drag ${i + 1} at automatic quality moves the camera` })
-      .toBeGreaterThan(0.3);
+    if (wait > 0) await page.waitForTimeout(wait);
+    await expectDragMoves(page, dx, dy, `drag ${i + 1} at automatic quality`, 0.3);
+    levels.push(await islandProbe(page, (pr: Probe) => pr.level()));
   }
+  console.log(`quality levels seen (start, then after each drag): ${levels.join(' ')}`);
+  expect(levels.every((l) => typeof l === 'number'), 'the level was readable every time').toBe(true);
   await expectWheelZooms(page, 'wheel at automatic quality');
   expect(errors, 'uncaught page errors').toEqual([]);
 });

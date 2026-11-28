@@ -381,7 +381,7 @@ export function IslandCScene({
       <IslandMonsters />
       {stats && <IslandStatsProbe quality={quality} files={files} paused={paused} changing={stages.isChanging} />}
       <IslandControls avoid={hudRects} />
-      {e2eProbeEnabled() && <E2EProbe onRerender={rerender} />}
+      {e2eProbeEnabled() && <E2EProbe onRerender={rerender} level={level} />}
     </>
   );
 }
