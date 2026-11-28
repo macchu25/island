@@ -521,9 +521,11 @@ describe('level store', () => {
     const s = localLevelStore(() => storage);
     expect(s.read()).toBeNull();
     s.write(3);
-    expect(data.get(STORAGE_KEY)).toBe('{"v":1,"level":3}');
+    expect(data.get(STORAGE_KEY)).toBe('{"v":2,"level":3}');
     expect(s.read()).toBe(3);
-    data.set(STORAGE_KEY, '{"v":2,"level":3}');
+    data.set(STORAGE_KEY, '{"v":1,"level":3}');
+    expect(s.read(), 'the version before (v1 of earlier builds)').toBeNull();
+    data.set(STORAGE_KEY, '{"v":3,"level":3}');
     expect(s.read(), 'another version').toBeNull();
     data.set(STORAGE_KEY, 'not json');
     expect(s.read()).toBeNull();
