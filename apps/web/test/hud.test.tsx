@@ -2,16 +2,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PerspectiveCamera, Vector3 } from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 vi.mock('../src/api/client', async (orig) => ({ ...(await orig<typeof import('../src/api/client')>()), apiFetch: vi.fn(() => new Promise(() => {})) }));
 import { Hud } from '../src/hud/Hud';
 import { QUESTS_CLOSED_BELOW, QuestPanel } from '../src/quests/QuestPanel';
-import { TopBar } from '../src/hud/TopBar';
-import { startView, type NdcRect } from '../src/island/camera';
-import { LAYOUT } from '../src/island/layout';
-
-const LABELS = ['Lai tạo', 'Chợ', 'Khai thác', 'Xưởng', 'Thí nghiệm', 'Codex', 'Bảng tuần hoàn', 'Đăng xuất'];
+import { initialsOf, PlayerPlate } from '../src/hud/PlayerPlate';
 
 function client() {
   const qc = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
@@ -22,27 +17,51 @@ function client() {
   return qc;
 }
 
-it('the top bar keeps the 8 buttons, in order, named by their labels (the icons are hidden), one set for every size', () => {
-  render(<QueryClientProvider client={client()}><TopBar /></QueryClientProvider>);
-  const bar = screen.getByRole('banner');
-  expect(within(bar).getAllByRole('button').map((b) => b.textContent)).toEqual(LABELS);
-  for (const name of LABELS) expect(within(bar).getByRole('button', { name })).toBeInTheDocument();
-  // The phone dock is the same navigation moved by CSS, inside the banner.
-  expect(within(bar).getAllByRole('navigation')).toHaveLength(1);
-  expect(bar.querySelectorAll('svg[aria-hidden="true"]').length).toBeGreaterThanOrEqual(9);
-  expect(within(bar).getByLabelText('Số Xu')).toHaveTextContent('200 Xu');
-  expect(within(bar).getByText('Người chơi')).toBeInTheDocument();
+it('the player plate: the banner, with the initials, the name and "N Xu"; no game name, no buttons', () => {
+  render(<QueryClientProvider client={client()}><PlayerPlate /></QueryClientProvider>);
+  const plate = screen.getByRole('banner');
+  expect(plate).toHaveAttribute('data-hud');
+  expect(within(plate).getByText('NC')).toBeInTheDocument();
+  expect(within(plate).getByText('Người chơi')).toBeInTheDocument();
+  expect(within(plate).getByLabelText('Số Xu')).toHaveTextContent(/^200 Xu$/);
+  expect(within(plate).queryByText('CHEMIMON')).toBeNull();
+  expect(within(plate).queryAllByRole('button')).toHaveLength(0);
+  // The emblem is decoration: the name is read once.
+  expect(within(plate).getByText('NC').closest('[aria-hidden="true"]')).not.toBeNull();
 });
 
-it('every HUD container carries data-hud: the bar, the dock, the extractor, the quest panel and the running lists', () => {
+it.each([
+  ['MinhKhoa', 'MK'],
+  ['alice', 'A'],
+  ['hud_nav_x1', 'HN'],
+  ['Người chơi', 'NC'],
+  ['bob99', 'B'],
+  ['x', 'X'],
+  ['', ''],
+])('initials of %j: %j', (name, want) => {
+  expect(initialsOf(name)).toBe(want);
+});
+
+it('the HUD has no game name and no top bar', () => {
+  render(<QueryClientProvider client={client()}><Hud room="none" onCollected={() => {}} /></QueryClientProvider>);
+  expect(screen.queryByText('CHEMIMON')).toBeNull();
+  expect(screen.queryByRole('navigation')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Đăng xuất' })).toBeNull();
+  expect(screen.getAllByRole('banner')).toHaveLength(1);
+});
+
+it('every HUD container carries data-hud: the player plate, the extractor, the quest panel, the running lists, the command button', () => {
   const { container } = render(<QueryClientProvider client={client()}><Hud room="none" onCollected={() => {}} /></QueryClientProvider>);
   const hud = [...container.querySelectorAll('[data-hud]')];
-  expect(hud.map((el) => el.tagName.toLowerCase() + (el.className.match(/hud-slot-\w+/)?.[0] ?? ''))).toEqual(
-    ['header', 'nav', 'divhud-slot-ext', 'divhud-slot-quests', 'divhud-slot-runs'],
+  expect(hud.map((el) => el.tagName.toLowerCase() + (el.className.match(/hud-(slot|cmd)-\w+/)?.[0] ?? ''))).toEqual(
+    ['header', 'divhud-slot-ext', 'divhud-slot-quests', 'divhud-slot-runs', 'divhud-cmd-slot'],
   );
-  expect(hud[2]).toContainElement(screen.getByTestId('extractor'));
-  expect(hud[3]).toContainElement(screen.getByRole('region', { name: 'Nhiệm vụ' }));
-  expect(hud[4]).toContainElement(screen.getByRole('region', { name: 'Máy đang chạy' }));
+  expect(hud[1]).toContainElement(screen.getByTestId('extractor'));
+  expect(hud[2]).toContainElement(screen.getByRole('region', { name: 'Nhiệm vụ' }));
+  expect(hud[3]).toContainElement(screen.getByRole('region', { name: 'Máy đang chạy' }));
+  expect(hud[4]).toContainElement(screen.getByRole('button', { name: 'Mở menu' }));
+  // The open fan is not a start-view rectangle (the view is computed with the fan closed).
+  expect(container.querySelector('.hud-fan')!.closest('[data-hud]')).toBeNull();
   // The layer itself takes no pointer events; only the plates do.
   expect(container.firstElementChild!.className).toContain('pointer-events-none');
 });
@@ -134,9 +153,9 @@ const SEA = hex('#4fb3d9');
 /** Each HUD text colour, by the token the HUD uses for it. */
 const TEXT: Record<string, string> = {
   'fg (labels, names)': '--fg',
-  'fg-soft (player name, hints, logout)': '--fg-soft',
+  'fg-soft (hints, quiet labels)': '--fg-soft',
   'accent (icons, count)': '--hud',
-  'title (brand, Nhiệm vụ)': '--title',
+  'title (initials, Nhiệm vụ)': '--title',
   'xu (balance)': '--xu',
   'ok (Xong, all done)': '--ok',
 };
@@ -151,32 +170,4 @@ it.each(Object.entries(TEXT))('%s holds 4.5:1 on the HUD plate over white and ov
   for (const stop of PANEL_STOPS) {
     for (const bg of [WHITE, SEA]) expect(ratio(fg, over(stop.rgb, stop.alpha, bg))).toBeGreaterThanOrEqual(4.5);
   }
-});
-
-/* ---------- The phone layout leaves the start view a place for the island ---------- */
-
-type Px = [number, number, number, number];
-/** Start view for HUD rectangles given in px (left, top, right, bottom) on a w x h screen: which buildings (at sign
- *  height) end up under a plate. (When no distance fits, startView ignores the HUD and buildings land under plates.) */
-function frame(w: number, h: number, rects: Px[]) {
-  const ndc = rects.map(([l, t, r, b]): NdcRect => ({ x0: (l / w) * 2 - 1, x1: (r / w) * 2 - 1, y0: 1 - (b / h) * 2, y1: 1 - (t / h) * 2 }));
-  const view = startView(w / h, 45, ndc);
-  const cam = new PerspectiveCamera(45, w / h, 0.1, 500);
-  cam.position.set(...view.position);
-  cam.lookAt(new Vector3(...view.target));
-  cam.updateMatrixWorld();
-  const covered = Object.entries(LAYOUT.buildings).filter(([, p]) => {
-    const n = new Vector3(p.x, 1.5, p.z).project(cam);
-    return ndc.some((q) => n.x > q.x0 && n.x < q.x1 && n.y > q.y0 && n.y < q.y1);
-  }).map(([id]) => id);
-  return covered;
-}
-
-it('390x844: the quest panel on top and the extractor above the dock leave the island a band; both on top do not', () => {
-  // The bar, the quest panel (closed: its header; open: 3 quests), the extractor tile, the dock, as the e2e shots measure them.
-  const bar: Px = [8, 8, 382, 66];
-  const dock: Px = [8, 696, 382, 836];
-  expect(frame(390, 844, [bar, [62, 76, 382, 136], [8, 616, 382, 688], dock])).toEqual([]);
-  expect(frame(390, 844, [bar, [62, 76, 382, 360], [8, 616, 382, 688], dock])).toEqual([]);
-  expect(frame(390, 844, [bar, [62, 76, 382, 148], [62, 156, 382, 440], dock]).length).toBeGreaterThan(0);
 });
