@@ -4,6 +4,7 @@ import {
   motionSettled, newPlayer, openRoom, reopenRoom, roomDialog, shoot, shootEl, shootTall, shotTimeouts,
   type LabsMock, type Size,
 } from './helpers/rooms';
+import { menuButton } from './helpers/game';
 
 /**
  * Phòng thí nghiệm room. Two data states:
@@ -44,7 +45,8 @@ async function refuse(page: Page, labs: LabsMock) {
 test('Phòng thí nghiệm: opens from the header button, closes with Escape and "Đóng", focus ring on "Mua" and "Đóng"', async ({ page }) => {
   await mockLabs(page);
   await newPlayer(page, DESKTOP, 'laba');
-  const opener = page.getByRole('banner').getByRole('button', { name: 'Thí nghiệm', exact: true });
+  // Chosen from the fan, the room gives focus back to the command button.
+  const opener = menuButton(page);
   const room = await openRoom(page, 'labs');
   await expect(room).toHaveAttribute('aria-modal', 'true');
   // Full screen: the room covers the whole viewport.

@@ -3,6 +3,7 @@ import {
   DESKTOP, PHONE, SHORT, SHOTS, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets, keyboardFocus, mockCodex,
   motionSettled, newPlayer, openRoom, reopenRoom, roomDialog, shoot, shotTimeouts, type CodexMock, type Size,
 } from './helpers/rooms';
+import { menuButton } from './helpers/game';
 import { islandProbe, openIsland, type Probe } from './probe';
 
 /**
@@ -45,7 +46,7 @@ async function expectFocusTrapped(page: Page, layer: Locator, behind: Locator, l
 test('Codex and Bảng tuần hoàn: each opens from its header button, full screen, in the silver archive; Escape and "Đóng" close it', async ({ page }) => {
   await newPlayer(page, DESKTOP, 'cdxa');
   for (const room of ['codex', 'table'] as const) {
-    const opener = page.getByRole('banner').getByRole('button', { name: room === 'codex' ? 'Codex' : 'Bảng tuần hoàn', exact: true });
+    // Chosen from the fan, the room gives focus back to the command button.
     const dialog = await openRoom(page, room);
     await expect(dialog).toHaveAttribute('aria-modal', 'true');
     const box = (await dialog.boundingBox())!;
@@ -54,7 +55,7 @@ test('Codex and Bảng tuần hoàn: each opens from its header button, full scr
     expect(await dialog.evaluate((d) => getComputedStyle(d).backgroundImage)).toContain('/assets/rooms/codex/backdrop.webp');
     await page.keyboard.press('Escape');
     await expect(roomDialog(page, room)).toHaveCount(0);
-    await expect(opener).toBeFocused();
+    await expect(menuButton(page)).toBeFocused();
     await openRoom(page, room);
     const close = dialog.getByRole('button', { name: 'Đóng' });
     await keyboardFocus(page, close);
@@ -216,10 +217,11 @@ test('the detail over the island from a monster click, and over the Codex: its o
   // No room: the island keeps drawing behind the card, and the card's own canvas draws.
   expect(await framesOver(page, 10), 'island frames behind the card').toBeGreaterThan(0);
   await expectCanvasDraws(page, detail, 'detail canvas over the island');
-  await expectFocusTrapped(page, detail, page.getByRole('banner').getByRole('button', { name: 'Codex', exact: true }), 'detail over the island');
+  await expectFocusTrapped(page, detail, menuButton(page), 'detail over the island');
   await detail.getByRole('button', { name: 'Đóng' }).click();
   await expect(detail).toHaveCount(0);
-  expect(await page.evaluate(() => document.querySelectorAll('[inert]').length), 'nothing stays inert').toBe(0);
+  // The closed fan of the command button is inert by design (out of reach until it opens); nothing else stays inert.
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll('[inert]')).filter((el) => !el.matches('.hud-fan')).length), 'nothing stays inert').toBe(0);
 
   // Over the Codex: the room pauses the island; the card's canvas still draws.
   const room = await openRoom(page, 'codex');

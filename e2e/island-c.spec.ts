@@ -141,7 +141,7 @@ test('island C is the default map: buildings open their dialogs, monsters stand 
   expect(errors, 'uncaught page errors').toEqual([]);
 });
 
-test('island C pauses behind a room (from the header and from a building); three drags in a row each move the camera', async ({ page }) => {
+test('island C pauses behind a room (from the menu and from a building); three drags in a row each move the camera', async ({ page }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -157,7 +157,7 @@ test('island C pauses behind a room (from the header and from a building); three
       await roomDialog(page, 'market').getByRole('button', { name: 'Đóng' }).click();
       await expect(roomDialog(page, 'market')).toHaveCount(0);
     },
-    'header',
+    'menu',
   );
 
   const breeding = await pointAt(page, 'building-breeding', 1.5);
