@@ -293,12 +293,13 @@ describe('stand-ins and the readout on the page', () => {
     view.unmount();
   });
 
-  it('the stats overlay needs stats=1 (alias rehearsal=1); it sits at the left edge below the top bar', async () => {
+  it('the stats overlay needs stats=1 (alias rehearsal=1); it sits at the left edge below the player plate', async () => {
     const cases = [['', false], ['?island=c', false], ['?stats=1', true], ['?rehearsal=1', true], ['?island=c&stats=1', true], ['?island=classic&stats=1', false], ['?stats=0', false]] as const;
     for (const [search, present] of cases) {
       setUrl(search);
       const view = render(client()(<LabScreen />));
-      expect(screen.getByText('CHEMIMON')).toBeInTheDocument();
+      // The HUD is on the page (its player plate is the banner).
+      expect(screen.getByRole('banner')).toBeInTheDocument();
       if (present) {
         const plate = screen.getByTestId('island-stats');
         expect(plate.style.position).toBe('fixed');

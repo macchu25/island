@@ -89,6 +89,13 @@
   }
 }
 
+/* A glowing panel title ("Nhiệm vụ"): the title colour with the accent glow. */
+.hud-brand {
+  color: var(--title);
+  letter-spacing: 0.14em;
+  text-shadow: 0 0 6px rgb(var(--hud-rgb) / 0.75), 0 0 16px rgb(var(--hud-rgb) / 0.35);
+}
+
 /* ---------- Player plate: emblem, name, Xu ---------- */
 
 .hud-player {
