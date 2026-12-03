@@ -25,16 +25,20 @@ function TitleScreen() {
       labChunk = null;
     });
     // After the first paint: two animation frames, then idle time when the browser offers it.
+    let raf2: number | undefined;
     let idle: number | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const raf = requestAnimationFrame(() => {
-      idle = requestAnimationFrame(() => {
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 2000 });
-        else setTimeout(start, 0);
+      raf2 = requestAnimationFrame(() => {
+        if (typeof requestIdleCallback === 'function') idle = requestIdleCallback(start, { timeout: 2000 });
+        else timer = setTimeout(start, 0);
       });
     });
     return () => {
       cancelAnimationFrame(raf);
-      if (idle !== undefined) cancelAnimationFrame(idle);
+      if (raf2 !== undefined) cancelAnimationFrame(raf2);
+      if (idle !== undefined) cancelIdleCallback(idle);
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, []);
   return <AuthScreen />;

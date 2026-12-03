@@ -3,7 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../src/App';
 import { AuthScreen, LINEUP, LOGIN_BACKDROP } from '../src/auth/AuthScreen';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -118,4 +119,50 @@ it('the title screen and App import nothing 3D: the game screen is a dynamic imp
     expect(src(f), f).not.toMatch(/from '\.\/lab\/LabScreen'/);
   }
   expect(src('App.tsx')).toContain("import('./lab/LabScreen')");
+});
+
+describe('the background prefetch of the game chunk', () => {
+  /**
+   * App with no session: the title screen. Animation frames are held, then run by `frames()` (the second one is
+   * asked for inside the first); the idle callback or the timeout is never reached before the unmount.
+   */
+  async function titleScreen() {
+    vi.stubGlobal('fetch', vi.fn(async () => json(401, { error: { code: 'UNAUTHORIZED', message: 'x' } })));
+    const held: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => held.push(cb));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const r = render(<QueryClientProvider client={qc}><App /></QueryClientProvider>);
+    await screen.findByRole('tab', { name: 'Đăng nhập' });
+    const frames = () => {
+      while (held.length) held.shift()!(0);
+    };
+    return { r, frames };
+  }
+
+  it('leaving the title screen before idle time cancels the idle callback', async () => {
+    const cancel = vi.fn();
+    vi.stubGlobal('requestIdleCallback', vi.fn(() => 77));
+    vi.stubGlobal('cancelIdleCallback', cancel);
+    const { r, frames } = await titleScreen();
+    frames();
+    expect(requestIdleCallback).toHaveBeenCalledTimes(1);
+    r.unmount();
+    expect(cancel).toHaveBeenCalledWith(77);
+  });
+
+  it('without requestIdleCallback: the timeout is cleared', async () => {
+    vi.stubGlobal('requestIdleCallback', undefined);
+    const { r, frames } = await titleScreen();
+    const set = vi.spyOn(globalThis, 'setTimeout');
+    const clear = vi.spyOn(globalThis, 'clearTimeout');
+    frames();
+    const call = set.mock.calls.findIndex(([, ms]) => ms === 0);
+    expect(call).toBeGreaterThanOrEqual(0);
+    const id = set.mock.results[call]!.value;
+    r.unmount();
+    expect(clear).toHaveBeenCalledWith(id);
+    set.mockRestore();
+    clear.mockRestore();
+  });
 });
