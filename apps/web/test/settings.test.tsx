@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/api/client', async (orig) => ({ ...(await orig<typeof import('../src/api/client')>()), apiFetch: vi.fn(async () => undefined) }));
 import { apiFetch } from '../src/api/client';
-import { PREF_KEY, publishLevelInUse, resetQualityPrefForTests } from '../src/island/c/qualityPref';
+import { PREF_KEY, publishLevelInUse, resetQualityPrefForTests, subscribeQualityPref } from '../src/island/c/qualityPref';
 import { QUALITY_OPTIONS, SettingsPanel } from '../src/settings/SettingsPanel';
 import { parseSound, readSound, SOUND_DEFAULTS, SOUND_KEY, useSoundSettings } from '../src/sound/useSoundSettings';
 
@@ -181,6 +181,47 @@ describe('graphics quality', () => {
     expect(within(dialog).getByText(/Đang dùng/)).toHaveTextContent('Đang dùng: Thấp');
     act(() => publishLevelInUse(4));
     expect(within(dialog).getByText(/Đang dùng/)).toHaveTextContent('Đang dùng: Rất cao');
+  });
+
+  it('choosing the chosen level again (after a safety drop the scene is lower) sends it again; the selection stays', async () => {
+    localStorage.setItem(PREF_KEY, '4');
+    act(() => resetQualityPrefForTests(null));
+    show();
+    const { u, dialog } = await openPanel();
+    act(() => publishLevelInUse(2));
+    expect(within(dialog).getByText(/Đang dùng/)).toHaveTextContent('Đang dùng: Vừa');
+    const heard = vi.fn();
+    const off = subscribeQualityPref(heard);
+    const top = within(dialog).getByRole('radio', { name: 'Rất cao' });
+    expect(top).toBeChecked();
+    await u.click(top);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(top).toBeChecked();
+    // Another option: one call too (not two).
+    await u.click(within(dialog).getByRole('radio', { name: 'Cao' }));
+    expect(heard).toHaveBeenCalledTimes(2);
+    off();
+  });
+
+  it.each(['?quality=0', '?quality=auto', '?tier=high'])('a URL quality override (%s): the control is off, shows the stored choice, and "Đang dùng" stays', async (search) => {
+    window.history.replaceState({}, '', `/${search}`);
+    localStorage.setItem(PREF_KEY, '3');
+    act(() => resetQualityPrefForTests(null));
+    show();
+    const { dialog } = await openPanel();
+    const group = within(dialog).getByRole('group', { name: 'Chất lượng hình ảnh' });
+    expect(group).toBeDisabled();
+    for (const r of within(group).getAllByRole('radio')) expect(r).toBeDisabled();
+    expect(within(group).getByRole('radio', { name: 'Cao' })).toBeChecked();
+    act(() => publishLevelInUse(0));
+    expect(within(dialog).getByText(/Đang dùng/)).toHaveTextContent('Đang dùng: Tối thiểu');
+  });
+
+  it('no override in the URL (quality=9 is not one): the control is on', async () => {
+    window.history.replaceState({}, '', '/?quality=9&island=c');
+    show();
+    const { dialog } = await openPanel();
+    expect(within(dialog).getByRole('group', { name: 'Chất lượng hình ảnh' })).toBeEnabled();
   });
 
   it('classic island (island=classic): the control is off, shows "Tự động", and "Đang dùng" is hidden', async () => {

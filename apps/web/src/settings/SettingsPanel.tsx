@@ -2,7 +2,7 @@ import { useId, useRef, useState, type CSSProperties } from 'react';
 import { useLogout } from '../api/queries';
 import { CloseIcon, ExitIcon, SpeakerIcon } from '../hud/icons';
 import { useIslandCManifest } from '../island/c/manifest';
-import type { Level } from '../island/c/quality';
+import { sweepEnabled, urlOverridesQuality, type Level } from '../island/c/quality';
 import { setQualityPref, useLevelInUse, useQualityPref, type QualityPref } from '../island/c/qualityPref';
 import { islandVariant } from '../island/c/variant';
 import { useSoundSettings } from '../sound/useSoundSettings';
@@ -37,8 +37,9 @@ function VolumeRow({ label, value, onChange }: { label: string; value: number; o
 /**
  * "Cài đặt": a centred modal card over a dim layer, on the modal layer stack (everything behind is inert, Tab stays
  * inside, Escape or "Đóng" closes it, focus goes back to the command button). Volume (stored only: the game has no sound
- * yet), the graphics quality (the player's preference; "Đang dùng" is the level the island is really drawn at, and on
- * the classic island the control is off), then "Đăng xuất".
+ * yet), the graphics quality (the player's preference; "Đang dùng" is the level the island is really drawn at, which a
+ * safety drop may put below the choice; choosing the chosen option again puts it back. On the classic island the control
+ * is off; with a quality override in the URL it is off too and shows the stored choice), then "Đăng xuất".
  */
 export function SettingsPanel({ onClose }: { onClose(): void }) {
   const layer = useRef<HTMLDivElement>(null);
@@ -51,9 +52,12 @@ export function SettingsPanel({ onClose }: { onClose(): void }) {
   const pref = useQualityPref();
   const inUse = useLevelInUse();
   // The ladder exists only on island C: not with `island=classic`, nor when island C fell back to the classic island.
-  const [classicUrl] = useState(() => islandVariant(typeof window === 'undefined' ? '' : window.location.search) === 'classic');
+  const [search] = useState(() => (typeof window === 'undefined' ? '' : window.location.search));
+  const classicUrl = islandVariant(search) === 'classic';
   const manifestFailed = useIslandCManifest(!classicUrl).failed;
   const classic = classicUrl || manifestFailed;
+  // The URL sets the quality (quality=, tier=, the development sweep): the choice is kept but changes nothing now.
+  const urlLocked = urlOverridesQuality(search) || sweepEnabled(search, import.meta.env.DEV);
   const chosen: QualityPref = classic ? 'auto' : pref;
 
   return (
@@ -76,13 +80,16 @@ export function SettingsPanel({ onClose }: { onClose(): void }) {
           <VolumeRow label="Hiệu ứng" value={sound.sfx} onChange={sound.setEffects} />
         </div>
 
-        <fieldset className="set-quality" disabled={classic}>
+        <fieldset className="set-quality" disabled={classic || urlLocked}>
           <legend className="set-h">Chất lượng hình ảnh</legend>
           <div className="set-seg">
             {QUALITY_OPTIONS.map((o) => (
               <label key={String(o.pref)} className="set-seg-opt">
                 <input type="radio" name={qualityName} value={String(o.pref)} checked={chosen === o.pref}
-                  onChange={() => setQualityPref(o.pref)} className="set-seg-input" />
+                  onChange={() => setQualityPref(o.pref)}
+                  // A checked radio fires no change: a click on it sends the choice again (after a safety drop).
+                  onClick={() => { if (chosen === o.pref) setQualityPref(o.pref); }}
+                  className="set-seg-input" />
                 <span>{o.label}</span>
               </label>
             ))}

@@ -102,6 +102,12 @@ export function parseQuality(search: string): { forced: Level | null; auto: bool
   return { forced: null, auto: false };
 }
 
+/** The URL sets the level or the mode (`quality=0..4`, `quality=auto`, `tier=high|low`): the player's preference waits. */
+export function urlOverridesQuality(search: string): boolean {
+  const q = parseQuality(search);
+  return q.forced !== null || q.auto;
+}
+
 /** `qsweep=1` (development builds only): the level steps through SWEEP_LEVELS, one step every SWEEP_STEP_MS. */
 export const SWEEP_LEVELS: readonly Level[] = [0, 1, 2, 3, 4, 3, 2, 1, 0];
 export const SWEEP_STEP_MS = 3000;
@@ -247,7 +253,7 @@ export class QualityController {
     pref: QualityPref = 'auto',
   ) {
     const q = parseQuality(search);
-    this.urlOverride = q.forced !== null || q.auto;
+    this.urlOverride = urlOverridesQuality(search);
     if (q.forced !== null) {
       this.storedLevel = null;
       this.s = { level: q.forced, ceiling: q.forced, source: 'forced', phase: 'fixed', contextLost: 0, contextRestored: 0 };
