@@ -56,8 +56,10 @@ export function LabScreen() {
       };
     });
   }, []);
+  // overflow-clip: the game screen is not a scroll container. A HUD piece that sticks out (an animation frame, a
+  // rounding pixel) is clipped instead of giving the page scrollbars, and no focus move can scroll the HUD away.
   return (
-    <div ref={root} className="relative h-screen w-screen">
+    <div ref={root} className="relative h-screen w-screen overflow-clip">
       <Canvas
         data-testid="island"
         shadows

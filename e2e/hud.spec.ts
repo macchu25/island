@@ -206,6 +206,35 @@ for (const size of [DESKTOP, WIDE]) {
   });
 }
 
+test('the game screen never scrolls: a HUD piece that sticks out past the right or bottom edge is clipped, with the fan closed and open', async ({ page }) => {
+  await newPlayer(page, DESKTOP, 'hudclip');
+  // What a stray animation frame, a rounding pixel or a long label would do: 3 px past the right edge, 3 px below the foot.
+  const pageSize = () => page.evaluate(() => {
+    const d = document.documentElement;
+    return { w: d.scrollWidth - window.innerWidth, h: d.scrollHeight - window.innerHeight, x: window.scrollX, y: window.scrollY };
+  });
+  for (const host of ['.hud-area', '.hud-cmd-wrap']) {
+    await page.evaluate((sel) => {
+      const el = document.createElement('div');
+      el.dataset.stray = '';
+      el.style.cssText = 'position:absolute;right:-300px;bottom:-300px;width:10px;height:10px';
+      document.querySelector(sel)!.appendChild(el);
+    }, host);
+  }
+  expect(await pageSize(), 'fan closed').toEqual({ w: 0, h: 0, x: 0, y: 0 });
+  await menuButton(page).click();
+  await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'true');
+  expect(await pageSize(), 'fan open').toEqual({ w: 0, h: 0, x: 0, y: 0 });
+  // Nothing can scroll the screen from script either (a focus moving to a clipped piece would).
+  await page.evaluate(() => (document.querySelector('[data-stray]') as HTMLElement).scrollIntoView());
+  expect(await pageSize(), 'after scrollIntoView').toEqual({ w: 0, h: 0, x: 0, y: 0 });
+  const root = await page.evaluate(() => {
+    const r = document.querySelector('[data-testid="island"]')!.parentElement!;
+    return { top: r.scrollTop, left: r.scrollLeft };
+  });
+  expect(root, 'the game root did not scroll').toEqual({ top: 0, left: 0 });
+});
+
 test('each of the 7 rooms opens from the fan and gives focus back to the command button; Cài đặt opens the settings; Đăng xuất there logs out', async ({ page }) => {
   await newPlayer(page, DESKTOP, 'hudnav');
   for (const [button, dialog] of OPENS) {
