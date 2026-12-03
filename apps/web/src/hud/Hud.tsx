@@ -28,9 +28,11 @@ export function Hud({ room, onCollected, onSettings = noop }: { room: Panel; onC
     <div className="pointer-events-none absolute inset-0">
       <div className="hud-area">
         <div className="hud-slot-player"><PlayerPlate /></div>
-        <div data-hud inert={fanOpen} data-dim={fanOpen || undefined} className="hud-slot-ext pointer-events-auto"><ExtractorButton /></div>
-        <div data-hud inert={fanOpen} data-dim={fanOpen || undefined} data-pending={questsPending || undefined}
-          className="hud-slot-quests pointer-events-auto"><QuestPanel /></div>
+        <div className="hud-right">
+          <div data-hud inert={fanOpen} data-dim={fanOpen || undefined} className="hud-slot-ext pointer-events-auto"><ExtractorButton /></div>
+          <div data-hud inert={fanOpen} data-dim={fanOpen || undefined} data-pending={questsPending || undefined}
+            className="hud-slot-quests pointer-events-auto"><QuestPanel /></div>
+        </div>
         <div data-hud className="hud-slot-runs flex flex-col gap-2">
           {room !== 'breeding' && <SessionList onCollected={onCollected} />}
           {room !== 'expedition' && <TripList label="Chuyến khai thác đang chạy" />}

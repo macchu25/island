@@ -17,6 +17,16 @@
   background-repeat: no-repeat;
 }
 
+/* The loading state (the session check, the game chunk): the wordmark alone, centred on the deep-sea colour. */
+.auth-loading {
+  --u: min(calc(100vw / 1920), calc(100vh / 1080));
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  background: var(--abyss);
+}
+
 /* Vignette and the slate gradient: dark behind the card (right), the wordmark (top) and the monster row (bottom). */
 .auth-shade {
   position: absolute;

@@ -10,8 +10,12 @@ let labChunk: Promise<typeof import('./lab/LabScreen')> | null = null;
 export const loadLabScreen = () => (labChunk ??= import('./lab/LabScreen'));
 const LabScreen = lazy(() => loadLabScreen().then((m) => ({ default: m.LabScreen })));
 
-/** The loading state (also while the game chunk loads). */
-const Loading = () => <h1>CHEMIMON</h1>;
+/** The loading state (also while the game chunk loads): the wordmark alone on the deep-sea colour. */
+const Loading = () => (
+  <main className="auth-loading">
+    <h1 className="auth-title font-display">CHEMIMON</h1>
+  </main>
+);
 
 /** The title screen; once it has painted, the game chunk starts loading in the background. */
 function TitleScreen() {
