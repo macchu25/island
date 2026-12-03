@@ -142,8 +142,8 @@ function staticGraph(file: string): Map<string, string[]> {
     if (!/\.tsx?$/.test(f)) continue;
     const src = readFileSync(f, 'utf8');
     const specs = [
-      ...[...src.matchAll(/^\s*(?:import|export)\s+(?!type\b)[^;]*?\sfrom\s*'([^']+)'/gms)].map((m) => m[1]!),
-      ...[...src.matchAll(/^\s*import\s*'([^']+)'/gm)].map((m) => m[1]!),
+      ...[...src.matchAll(/^\s*(?:import|export)\s+(?!type\b)[^;]*?\sfrom\s*['"]([^'"]+)['"]/gms)].map((m) => m[1]!),
+      ...[...src.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm)].map((m) => m[1]!),
     ];
     for (const spec of specs) {
       const next = resolve(f, spec);
