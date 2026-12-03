@@ -16,12 +16,13 @@ import { useQuality, type QualityEnv, type QualityState } from '../src/island/c/
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** A level store that records writes. */
+/** A level store that records reads and writes. */
 function memStore(initial: Level | null = null) {
   let v = initial;
   const writes: Level[] = [];
-  const store: LevelStore = { read: () => v, write: (l) => { writes.push(l); v = l; }, clear: () => { v = null; } };
-  return { store, writes, get: () => v };
+  const n = { reads: 0 };
+  const store: LevelStore = { read: () => { n.reads += 1; return v; }, write: (l) => { writes.push(l); v = l; }, clear: () => { v = null; } };
+  return { store, writes, get: () => v, reads: () => n.reads };
 }
 /** Fake clock for the controller. */
 function clock() {
@@ -65,11 +66,12 @@ describe('the stored preference (chemimon.quality.pref)', () => {
 });
 
 describe('QualityController with a player preference', () => {
-  it('a level preference fixes the controller at that level; the stored automatic level is neither read nor written', () => {
+  it('a level preference fixes the controller at that level; the stored automatic level is read once at start (the ceiling of a later "auto") and never written', () => {
     const m = memStore(3);
     const k = clock();
     const c = new QualityController('', m.store, k.now, 2);
     expect(c.snapshot()).toMatchObject({ level: 2, ceiling: 2, source: 'pref', phase: 'fixed' });
+    expect(m.reads()).toBe(1);
     c.ready();
     frames(c, k, 600, 16);
     // Slow frames do not drop it either.
@@ -77,6 +79,10 @@ describe('QualityController with a player preference', () => {
     expect(c.level).toBe(2);
     expect(m.writes).toEqual([]);
     expect(m.get()).toBe(3);
+    expect(m.reads()).toBe(1);
+    // What the read is for: back to auto, the ceiling is the one the stored level gave (stored + 1).
+    c.setPreference('auto');
+    expect(c.snapshot()).toMatchObject({ level: 2, ceiling: 4, source: null });
   });
 
   it('the URL wins: quality=N forces N over a preference, quality=auto runs the automatic controller', () => {

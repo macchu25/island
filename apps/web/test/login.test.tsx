@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 import { AuthScreen, LINEUP, LOGIN_BACKDROP } from '../src/auth/AuthScreen';
@@ -112,13 +112,61 @@ it('any other register failure: the old form-level sentence', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Đăng ký thất bại, thử lại');
 });
 
-it('the title screen and App import nothing 3D: the game screen is a dynamic import', () => {
-  const src = (f: string) => readFileSync(join(__dirname, '../src', f), 'utf8');
-  for (const f of ['App.tsx', 'auth/AuthScreen.tsx', 'auth/LoginForm.tsx', 'auth/RegisterForm.tsx', 'auth/fields.tsx']) {
-    expect(src(f), f).not.toMatch(/from '(three|@react-three\/[\w-]+)'/);
-    expect(src(f), f).not.toMatch(/from '\.\/lab\/LabScreen'/);
+/**
+ * The static import graph from `file`: relative imports and the workspace packages, followed recursively. Dynamic
+ * `import()` and `import type` / `export type` are not followed (they put nothing in the chunk). Returns every file
+ * reached and the bare module names each one imports.
+ */
+function staticGraph(file: string): Map<string, string[]> {
+  const root = join(__dirname, '../../..');
+  const resolve = (from: string, raw: string): string | null => {
+    const spec = raw.replace(/\?.*$/, ''); // Vite's ?raw, ?url
+    let base: string;
+    if (spec.startsWith('.')) base = join(dirname(from), spec);
+    else if (spec.startsWith('@chemimon/')) {
+      const [, pkg, ...rest] = spec.split('/');
+      base = join(root, 'packages', pkg!, 'src', rest.length ? rest.join('/') : 'index');
+    } else return null;
+    for (const c of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')]) {
+      if (existsSync(c) && statSync(c).isFile()) return c;
+    }
+    throw new Error(`unresolved import '${spec}' in ${from}`);
+  };
+  const graph = new Map<string, string[]>();
+  const queue = [file];
+  while (queue.length) {
+    const f = queue.pop()!;
+    if (graph.has(f)) continue;
+    const bare: string[] = [];
+    graph.set(f, bare);
+    if (!/\.tsx?$/.test(f)) continue;
+    const src = readFileSync(f, 'utf8');
+    const specs = [
+      ...[...src.matchAll(/^\s*(?:import|export)\s+(?!type\b)[^;]*?\sfrom\s*'([^']+)'/gms)].map((m) => m[1]!),
+      ...[...src.matchAll(/^\s*import\s*'([^']+)'/gm)].map((m) => m[1]!),
+    ];
+    for (const spec of specs) {
+      const next = resolve(f, spec);
+      if (next) queue.push(next);
+      else bare.push(spec);
+    }
   }
-  expect(src('App.tsx')).toContain("import('./lab/LabScreen')");
+  return graph;
+}
+
+const THREE_D = /^(three|@react-three\/[\w-]+)(\/|$)/;
+const threeImporters = (g: Map<string, string[]>) => [...g].filter(([, bare]) => bare.some((b) => THREE_D.test(b))).map(([f]) => f);
+
+it('the static import graph from the entry reaches the title screen and nothing 3D; the game screen is a dynamic import', () => {
+  const src = join(__dirname, '../src');
+  const g = staticGraph(join(src, 'main.tsx'));
+  expect(g.has(join(src, 'auth/AuthScreen.tsx'))).toBe(true);
+  expect(g.has(join(src, 'App.tsx'))).toBe(true);
+  expect(g.has(join(src, 'lab/LabScreen.tsx'))).toBe(false);
+  expect(threeImporters(g)).toEqual([]);
+  expect(readFileSync(join(src, 'App.tsx'), 'utf8')).toContain("import('./lab/LabScreen')");
+  // The control: the same walk from the game screen does find three.
+  expect(threeImporters(staticGraph(join(src, 'lab/LabScreen.tsx'))).length).toBeGreaterThan(0);
 });
 
 describe('the background prefetch of the game chunk', () => {
