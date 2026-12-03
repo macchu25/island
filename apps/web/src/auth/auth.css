@@ -1,0 +1,258 @@
+/* The title screen (log in / register) in style 4. Authored for 1920 x 1080: the decoration (wordmark, monster row)
+   scales with --u (1 px at 1920 x 1080, less on a smaller screen); the card and its fields keep readable fixed sizes
+   and 48 px targets at every size. No transform and no filter on anything that holds text; the monsters' float is a
+   transform on the picture alone. */
+
+.auth-screen {
+  --u: min(calc(100vw / 1920), calc(100vh / 1080));
+  --card-w: clamp(440px, 31.25vw, 600px);
+  --card-right: clamp(48px, 6.67vw, 128px);
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  background-color: var(--abyss);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+/* Vignette and the slate gradient: dark behind the card (right), the wordmark (top) and the monster row (bottom). */
+.auth-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 70% at 45% 50%, transparent 55%, rgb(6 10 16 / 0.7) 100%),
+    linear-gradient(270deg, rgb(var(--abyss-rgb) / 0.92) 0, rgb(var(--abyss-rgb) / 0.78) 30%, rgb(27 35 48 / 0.2) 56%, transparent 70%),
+    linear-gradient(180deg, rgb(var(--abyss-rgb) / 0.8) 0, rgb(27 35 48 / 0.35) 22%, transparent 38%),
+    linear-gradient(0deg, rgb(var(--abyss-rgb) / 0.55) 0, transparent 30%);
+}
+
+/* ---------- Wordmark ---------- */
+
+.auth-mark {
+  position: absolute;
+  left: calc(104 * var(--u));
+  top: calc(84 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(26 * var(--u));
+}
+.auth-emblem {
+  width: max(56px, calc(92 * var(--u)));
+  height: auto;
+  flex-shrink: 0;
+}
+.auth-title {
+  margin: 0;
+  font-size: max(3.5rem, calc(96 * var(--u)));
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  color: var(--title);
+  text-shadow: 0 0 8px rgb(var(--hud-rgb) / 0.8), 0 0 28px rgb(var(--hud-rgb) / 0.45), 0 4px 0 rgb(3 32 42 / 0.9);
+}
+
+/* ---------- Monsters on lit pedestals (decoration) ----------
+   The row runs from the left edge to just before the card and shrinks its pods to fit; each pod keeps the mockup's
+   210 x 300 proportions and never grows past them. */
+
+.auth-lineup {
+  position: absolute;
+  left: calc(96 * var(--u));
+  right: calc(var(--card-right) + var(--card-w) + 32px);
+  bottom: calc(56 * var(--u));
+  display: flex;
+  align-items: flex-end;
+  gap: calc(22 * var(--u));
+  pointer-events: none;
+}
+.auth-pod {
+  position: relative;
+  flex: 0 1 auto;
+  width: calc(210 * var(--u));
+  min-width: 0;
+  max-width: 210px;
+  aspect-ratio: 210 / 300;
+}
+.auth-beam {
+  position: absolute;
+  left: 13.3%;
+  right: 13.3%;
+  bottom: 10%;
+  height: 83%;
+  background: linear-gradient(0deg, rgb(var(--hud-rgb) / 0.32), rgb(var(--hud-rgb) / 0));
+  clip-path: polygon(8% 100%, 92% 100%, 100% 0, 0 0);
+}
+.auth-base {
+  position: absolute;
+  left: 3.8%;
+  right: 3.8%;
+  bottom: 0;
+  height: 21.3%;
+  width: 92.4%;
+}
+.auth-mon {
+  position: absolute;
+  left: 7.1%;
+  bottom: 13.3%;
+  width: 85.7%;
+  height: auto;
+  aspect-ratio: 1;
+  animation: auth-bob 3.2s ease-in-out infinite;
+}
+@keyframes auth-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+
+/* ---------- The card ---------- */
+
+.auth-card {
+  --cut: 20px;
+  position: absolute;
+  right: var(--card-right);
+  top: 50%;
+  width: var(--card-w);
+  translate: 0 -50%;
+  padding: 32px 40px 40px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 28px;
+}
+/* A segment: a dark well with a thin accent edge; the selected one is filled with the accent, dark ink on it. */
+.auth-tab {
+  --tab-cut: 8px;
+  position: relative;
+  isolation: isolate;
+  min-height: 56px;
+  padding: 12px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--fg);
+  outline: none;
+}
+.auth-tab::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(var(--tab-cut) 0, 100% 0, 100% calc(100% - var(--tab-cut)), calc(100% - var(--tab-cut)) 100%, 0 100%, 0 var(--tab-cut));
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.4);
+  transition: background-color 120ms;
+}
+@media (hover: hover) {
+  .auth-tab[aria-selected='false']:hover::before {
+    background: rgb(var(--hud-rgb) / 0.16);
+  }
+}
+.auth-tab[aria-selected='true'] {
+  color: var(--hud-ink);
+}
+.auth-tab[aria-selected='true']::before {
+  background: var(--hud);
+  box-shadow: none;
+}
+.auth-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* ---------- Fields ---------- */
+
+.auth-field {
+  margin-bottom: 20px;
+}
+.auth-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--fg-soft);
+}
+/* The well: a dark cut-corner plate with a thin accent edge (magenta when the field has an error). */
+.auth-well {
+  --well-cut: 10px;
+  position: relative;
+  isolation: isolate;
+  display: block;
+}
+.auth-well::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: polygon(var(--well-cut) 0, 100% 0, 100% calc(100% - var(--well-cut)), calc(100% - var(--well-cut)) 100%, 0 100%, 0 var(--well-cut));
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.4);
+}
+.auth-well--err::before {
+  box-shadow: inset 0 0 0 1px rgb(var(--alert-rgb) / 0.7);
+}
+.auth-input {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-body);
+  font-size: 1.15rem;
+  color: var(--fg);
+  outline: none;
+}
+.auth-input:focus-visible {
+  outline: 2px solid var(--hud);
+  outline-offset: 3px;
+}
+
+.auth-err {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  font-weight: 600;
+  color: var(--alert-text);
+}
+
+.auth-submit {
+  margin-top: 28px;
+}
+.auth-submit .hud-btn {
+  min-height: 56px;
+  font-size: 1.15rem;
+  letter-spacing: 0.12em;
+}
+
+/* A short window: the card keeps its fixed sizes, so give it the height and let the decoration step back. */
+@media (max-height: 640px) {
+  .auth-card {
+    padding: 24px 32px 28px;
+  }
+  .auth-tabs {
+    margin-bottom: 18px;
+  }
+  .auth-field {
+    margin-bottom: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-mon {
+    animation: none;
+  }
+  .auth-tab::before {
+    transition: none;
+  }
+}

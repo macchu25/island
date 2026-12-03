@@ -1,26 +1,44 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useMe } from './api/queries';
-import { LoginForm } from './auth/LoginForm';
-import { RegisterForm } from './auth/RegisterForm';
-import { LabScreen } from './lab/LabScreen';
+import { AuthScreen } from './auth/AuthScreen';
 
-function AuthScreen() {
-  const [tab, setTab] = useState<'login' | 'register'>('login');
-  return (
-    <main className="screen-safe mx-auto max-w-sm">
-      <h1 className="mb-4 text-2xl font-bold">CHEMIMON</h1>
-      <div role="tablist" className="mb-4 flex gap-2">
-        <button role="tab" aria-selected={tab === 'login'} onClick={() => setTab('login')}>Đăng nhập</button>
-        <button role="tab" aria-selected={tab === 'register'} onClick={() => setTab('register')}>Đăng ký</button>
-      </div>
-      {tab === 'login' ? <LoginForm /> : <RegisterForm />}
-    </main>
-  );
+/**
+ * The game screen and everything 3D under it (three, react-three-fiber, drei) is its own chunk: the title screen never
+ * waits for it. One shared promise, so the background prefetch and the render after login load it once.
+ */
+let labChunk: Promise<typeof import('./lab/LabScreen')> | null = null;
+export const loadLabScreen = () => (labChunk ??= import('./lab/LabScreen'));
+const LabScreen = lazy(() => loadLabScreen().then((m) => ({ default: m.LabScreen })));
+
+/** The loading state (also while the game chunk loads). */
+const Loading = () => <h1>CHEMIMON</h1>;
+
+/** The title screen; once it has painted, the game chunk starts loading in the background. */
+function TitleScreen() {
+  useEffect(() => {
+    const start = () => void loadLabScreen().catch(() => {
+      // A failed prefetch is forgotten: the render after login asks for the chunk again.
+      labChunk = null;
+    });
+    // After the first paint: two animation frames, then idle time when the browser offers it.
+    let idle: number | undefined;
+    const raf = requestAnimationFrame(() => {
+      idle = requestAnimationFrame(() => {
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 2000 });
+        else setTimeout(start, 0);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (idle !== undefined) cancelAnimationFrame(idle);
+    };
+  }, []);
+  return <AuthScreen />;
 }
 
 export function App() {
   const me = useMe();
-  if (me.isPending) return <h1>CHEMIMON</h1>;
+  if (me.isPending) return <Loading />;
   // useMe maps 401 to null; any other failure (server down, 5xx) is not "logged out".
   // Only without data: a failed background refetch keeps the lab (and its result overlay) on screen.
   if (me.isError && me.data === undefined) {
@@ -34,6 +52,10 @@ export function App() {
       </main>
     );
   }
-  if (me.data === null || me.data === undefined) return <AuthScreen />;
-  return <LabScreen />;
+  if (me.data === null || me.data === undefined) return <TitleScreen />;
+  return (
+    <Suspense fallback={<Loading />}>
+      <LabScreen />
+    </Suspense>
+  );
 }

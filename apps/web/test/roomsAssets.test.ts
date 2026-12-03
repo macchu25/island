@@ -10,6 +10,8 @@ const SRC = join(__dirname, '../src');
 
 const BACKDROP_MAX = 250_000;
 const BAND_MAX = 60_000;
+/** The title screen's island picture (public/assets/login). */
+const LOGIN_BACKDROP_MAX = 300 * 1024;
 const ROOMS_TOTAL_MAX = 3_000_000;
 // Sway sprite sheets (monsters and products): the controller accepted 3.22 MB as a documented exception. The ceiling stops silent growth.
 const SWAY_TOTAL_MAX = 3_500_000;
@@ -168,5 +170,12 @@ describe('room assets', () => {
     }
     const missing = [...refs].filter((r) => !existsSync(join(PUBLIC, r)));
     expect(missing.map((r) => relative(PUBLIC, join(PUBLIC, r)))).toEqual([]);
+  });
+
+  it('the title screen backdrop is a 1920 x 1080 WebP of at most 300 KB, and the title screen points at it', () => {
+    const file = join(PUBLIC, 'assets/login/backdrop.webp');
+    expect(webpSize(file)).toEqual([1920, 1080]);
+    expect(statSync(file).size).toBeLessThanOrEqual(LOGIN_BACKDROP_MAX);
+    expect(readFileSync(join(SRC, 'auth/AuthScreen.tsx'), 'utf8')).toContain("'/assets/login/backdrop.webp'");
   });
 });
