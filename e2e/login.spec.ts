@@ -61,6 +61,31 @@ test('title screen: a wrong password shows the old sentence in the error style; 
   await expect(page.getByLabel('Tên hiển thị')).toHaveAttribute('aria-invalid', 'true');
 });
 
+test('title screen on a short window (1280 x 480): the card scrolls in its layer; its tabs and the register button are both reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.goto(gameUrl());
+  await page.getByRole('tab', { name: 'Đăng ký' }).click();
+  const layer = page.locator('.auth-scroll');
+  const dims = await layer.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight }));
+  expect(dims.scroll, 'the register card is taller than a 480 px window').toBeGreaterThan(dims.client);
+  // The card is centred without a transform (its kit buttons carry a filter glow).
+  expect(await page.locator('.auth-card').evaluate((el) => {
+    const c = getComputedStyle(el);
+    return [c.transform, c.translate, c.scale, c.rotate];
+  })).toEqual(['none', 'none', 'none', 'none']);
+  // Top of the layer: the tabs are on screen, below the window's top edge.
+  await layer.evaluate((el) => el.scrollTo(0, 0));
+  const tab = (await page.getByRole('tab', { name: 'Đăng nhập' }).boundingBox())!;
+  expect(tab.y).toBeGreaterThanOrEqual(0);
+  // Bottom of the layer: the register button is on screen, above the window's bottom edge.
+  await layer.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const submit = (await page.getByRole('button', { name: 'Đăng ký', exact: true }).boundingBox())!;
+  expect(submit.y + submit.height).toBeLessThanOrEqual(480);
+  expect(submit.y).toBeGreaterThanOrEqual(0);
+  // The page itself does not scroll: only the card's layer does.
+  expect(await page.evaluate(() => document.scrollingElement!.scrollHeight <= window.innerHeight)).toBe(true);
+});
+
 /* ---------- Screenshots (@shots, `pnpm e2e:shots`) ---------- */
 
 async function shootTitle(page: Page, size: Size) {

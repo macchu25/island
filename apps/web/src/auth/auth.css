@@ -8,8 +8,8 @@
   --card-w: clamp(440px, 31.25vw, 600px);
   --card-right: clamp(48px, 6.67vw, 128px);
   position: relative;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background-color: var(--abyss);
   background-position: center;
@@ -119,13 +119,26 @@
 
 /* ---------- The card ---------- */
 
+/* The card's layer covers the screen and scrolls on its own; the backdrop, the wordmark and the monsters stay put.
+   The card is centred by auto margins in a flex column, which shrink to 0 (never below) when the card is taller than
+   the window, so its top is always reachable. No transform: the card holds kit buttons whose glow is a filter. */
+.auth-scroll {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 24px var(--card-right);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 .auth-card {
   --cut: 20px;
-  position: absolute;
-  right: var(--card-right);
-  top: 50%;
+  position: relative;
+  flex: none;
   width: var(--card-w);
-  translate: 0 -50%;
+  margin-block: auto;
   padding: 32px 40px 40px;
 }
 

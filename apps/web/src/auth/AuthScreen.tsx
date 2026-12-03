@@ -54,13 +54,16 @@ export function AuthScreen() {
           </div>
         ))}
       </div>
-      <section className="auth-card hud-panel">
-        <div role="tablist" className="auth-tabs">
-          <button type="button" role="tab" aria-selected={tab === 'login'} onClick={() => setTab('login')} className="auth-tab">Đăng nhập</button>
-          <button type="button" role="tab" aria-selected={tab === 'register'} onClick={() => setTab('register')} className="auth-tab">Đăng ký</button>
-        </div>
-        {tab === 'login' ? <LoginForm /> : <RegisterForm />}
-      </section>
+      {/* The card's own layer: centred on the right; a window shorter than the card scrolls it here. */}
+      <div className="auth-scroll">
+        <section className="auth-card hud-panel">
+          <div role="tablist" className="auth-tabs">
+            <button type="button" role="tab" aria-selected={tab === 'login'} onClick={() => setTab('login')} className="auth-tab">Đăng nhập</button>
+            <button type="button" role="tab" aria-selected={tab === 'register'} onClick={() => setTab('register')} className="auth-tab">Đăng ký</button>
+          </div>
+          {tab === 'login' ? <LoginForm /> : <RegisterForm />}
+        </section>
+      </div>
     </main>
   );
 }
