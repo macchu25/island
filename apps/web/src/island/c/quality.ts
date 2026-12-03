@@ -203,7 +203,10 @@ interface Pending {
  * Ratchet: the ceiling is locked below a failed level by a slow window, a lost context, or a second stall (frame over
  * HARD_STALL_MS, or the watchdog) within RATCHET_S of the previous one; a single stall drops without a lock.
  * Player preference (`pref`, and `setPreference` at run time): a level fixes the controller there (phase 'fixed',
- * source 'pref'; nothing is measured, nothing is stored under STORAGE_KEY); 'auto' runs the controller above. A URL
+ * source 'pref'; nothing is measured, nothing climbs, nothing is stored under STORAGE_KEY); 'auto' runs the controller
+ * above. Two safety drops stay on under a preference: a lost context (one level, a second loss to 0) and the watchdog
+ * (WATCHDOG_DROP levels). They lower the level in use and lock the session's ceiling as in automatic mode; the
+ * preference itself is not rewritten, and choosing a level again (the same one too) applies it again. A URL
  * override (`quality=`, `tier=`) wins over the preference, which then changes nothing. A change asked for behind a room
  * waits for `resume`; otherwise it is applied at once, pointer or not (the player chose it), and lands through the
  * usual stages. Back to 'auto', the controller resumes from the level the scene is at: it settles first (or waits for
@@ -291,7 +294,8 @@ export class QualityController {
     this.resetWindow();
     this.skipNext = true;
     this.lastFrameAt = this.now();
-    if (!this.readySeen) this.s.phase = 'waiting';
+    if (this.contextIsLost) this.s.phase = 'lost';
+    else if (!this.readySeen) this.s.phase = 'waiting';
     else if (this.assetsLevel === this.s.level) this.toSettling();
     else this.toChanging();
     return true;
@@ -327,6 +331,8 @@ export class QualityController {
 
   ready(): void {
     if (this.s.phase === 'fixed') {
+      // Under a preference the watchdog's gap counts from the moment the scene is ready.
+      if (!this.readySeen && this.s.source === 'pref') this.lastFrameAt = this.now();
       this.readySeen = true;
       return;
     }
@@ -376,8 +382,9 @@ export class QualityController {
 
   contextLost(quiet: boolean): boolean {
     this.s.contextLost += 1;
-    if (this.s.phase === 'fixed') return false;
-    this.s.phase = 'lost';
+    if (this.s.source === 'forced') return false;
+    // Under a preference the phase stays 'fixed' (nothing is measured either way).
+    if (this.s.source !== 'pref') this.s.phase = 'lost';
     // A second loss in one session goes straight to the floor.
     const to = this.s.contextLost >= 2 ? 0 : minLevel(this.s.level - 1, this.s.level);
     this.lock(to);
@@ -387,6 +394,10 @@ export class QualityController {
 
   contextRestored(quiet: boolean): boolean {
     this.s.contextRestored += 1;
+    if (this.s.source === 'pref') {
+      this.lastFrameAt = this.now();
+      return this.flush(quiet);
+    }
     if (this.s.phase !== 'lost') return false;
     this.hitchFrames = 0;
     this.lastFrameAt = this.now();
@@ -409,7 +420,10 @@ export class QualityController {
    */
   watchdog(visible: boolean): boolean {
     const phase = this.s.phase;
-    if (!visible || this.paused || phase === 'fixed' || phase === 'waiting' || phase === 'lost') return false;
+    if (!visible || this.paused) return false;
+    if (this.s.source === 'pref') {
+      if (!this.readySeen || this.contextIsLost) return false;
+    } else if (phase === 'fixed' || phase === 'waiting' || phase === 'lost') return false;
     if (this.watchdogFired || this.lastFrameAt === null || this.now() - this.lastFrameAt < WATCHDOG_MS) return false;
     this.watchdogFired = true;
     this.stall(WATCHDOG_DROP, 'watchdog');
@@ -419,7 +433,15 @@ export class QualityController {
 
   frame(ms: number, quiet: boolean): boolean {
     const phase = this.s.phase;
-    if (phase === 'fixed' || this.paused) return false;
+    if (this.paused) return false;
+    if (phase === 'fixed') {
+      if (this.s.source !== 'pref') return false;
+      // A preference: frames are only stamped for the watchdog and carry a waiting safety drop; nothing is judged.
+      this.lastFrameAt = this.now();
+      this.watchdogFired = false;
+      this.skipNext = false;
+      return this.flush(quiet);
+    }
     this.lastFrameAt = this.now();
     if (this.watchdogFired) {
       // The frame that ends the gap the watchdog already judged: not a second stall.
@@ -495,9 +517,14 @@ export class QualityController {
     this.request(minLevel(this.s.level - levels, this.s.level), reason, true, true);
   }
 
-  /** The session never climbs above the level below the one that failed. */
+  /** The session never climbs above the level below the one that failed (under a preference: after it, too). */
   private lock(ceiling: number) {
     this.s.ceiling = minLevel(this.s.ceiling, ceiling);
+    if (this.s.source === 'pref') this.autoCeiling = minLevel(this.autoCeiling, ceiling);
+  }
+
+  private get contextIsLost(): boolean {
+    return this.s.contextLost > this.s.contextRestored;
   }
 
   private request(to: Level, reason: LevelChange['reason'], drop: boolean, hard = false) {
@@ -531,6 +558,11 @@ export class QualityController {
     this.stableMs = 0;
     this.goodMs = 0;
     this.resetWindow();
+    // A safety drop under a preference: the level is fixed at the lower one (no settling, no measuring, no climb).
+    if (this.s.source === 'pref') {
+      this.s.ceiling = p.to;
+      return true;
+    }
     // While the context is lost the level changes, but nothing is sampled until it is restored.
     if (this.s.phase !== 'lost') this.toChanging();
     return true;

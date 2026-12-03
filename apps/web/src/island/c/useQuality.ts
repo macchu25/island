@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { e2eProbeEnabled } from '../E2EProbe';
 import { guardStaleDeletes } from './contextGuard';
-import { getQualityPref, readQualityPref, subscribeQualityPref } from './qualityPref';
+import { getQualityPref, subscribeQualityPref } from './qualityPref';
 import type { PointerGate } from './pointer';
 import {
   localLevelStore,
@@ -54,12 +54,12 @@ declare global {
 export interface QualityEnv {
   search: string;
   store: LevelStore;
-  /** The player's preference at mount (default 'auto'); later changes come from the live store (qualityPref.ts). */
+  /** The player's preference at mount (default 'auto'); later choices come from the live store (qualityPref.ts). */
   pref?: QualityPref;
 }
 
 export function readQualityEnv(): QualityEnv {
-  return { search: typeof window === 'undefined' ? '' : window.location.search, store: localLevelStore(), pref: readQualityPref() };
+  return { search: typeof window === 'undefined' ? '' : window.location.search, store: localLevelStore(), pref: getQualityPref() };
 }
 
 const DEV = import.meta.env.DEV;
@@ -79,8 +79,9 @@ export interface QualityState extends QualitySnapshot {
  * a hidden tab, so nothing is sampled, nothing changes, and the frames right after it are not judged. The resume is
  * signalled from the first frame after the pause (a frame can run before an effect would).
  * A WATCHDOG_TICK_MS timer runs the controller's watchdog (no frame for WATCHDOG_MS: two levels down on the next frame).
- * The player's preference starts from `env.pref`; a change in the live store ("Cài đặt") goes to the controller at
- * once (behind a room it is applied on resume, by the first frame after it).
+ * The player's preference starts from `env.pref` (by default the live, in-memory one, so a failed storage write does
+ * not matter); every choice in the live store ("Cài đặt"), the same level again included, goes to the controller at
+ * once, which ignores what changes nothing (behind a room it is applied on resume, by the first frame after it).
  */
 export function useQuality(
   ready: boolean,
@@ -107,16 +108,14 @@ export function useQuality(
     if (e2eProbeEnabled()) window.__islandLevelLog = ctl.changes;
   }, [ctl]);
 
-  // The live preference: only a change after mount is sent (the controller started from env.pref).
-  useEffect(() => {
-    let last = getQualityPref();
-    return subscribeQualityPref(() => {
-      const next = getQualityPref();
-      if (next === last) return;
-      last = next;
-      if (ctl.setPreference(next)) publish();
-    });
-  }, [ctl, publish]);
+  // The live preference: every choice goes to the controller (choosing the level in use after a safety drop puts it
+  // back); the controller itself ignores a choice that changes nothing.
+  useEffect(
+    () => subscribeQualityPref(() => {
+      if (ctl.setPreference(getQualityPref())) publish();
+    }),
+    [ctl, publish],
+  );
 
   // A hidden tab runs no frames, so the first frame after it is visible again spans the hidden time: skip it.
   useEffect(() => {
