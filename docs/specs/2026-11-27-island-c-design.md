@@ -22,7 +22,9 @@ Non-goals
 - Day/night cycle, weather, animated water simulation, animated trees.
 - New buildings, new habitats, layout changes, new gameplay.
 - The mining dock redesign (ship trip to mining islands). The dock building stays the entry point; that feature gets its own design.
-- Restyling monsters. They stay flat-colour models with no textures.
+- Restyling monsters. They stay flat-colour models with no textures. (Changed later, outside this design: since
+  2026-12-03 the soft parts are one fused skin with vertex colours and the monsters carry effects; see
+  `2026-11-20-island-and-models.md`, section 3.)
 - Rooms (they stay sci-fi style 4).
 
 Anti-goals (a failure even if it "works")

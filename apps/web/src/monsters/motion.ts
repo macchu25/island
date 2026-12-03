@@ -15,6 +15,10 @@ export interface Pose {
   sy: number;
 }
 
+/** Idle breathing of a standing monster: height change as a share of its size, and its speed in radians per second. */
+export const BREATH = 0.018;
+export const BREATH_RATE = 1.9;
+
 export const newPose = (): Pose => ({ y: 0, ry: 0, rz: 0, sx: 1, sy: 1 });
 
 /** Procedural motion shared by every monster body. Writes into `out` (no per-frame allocation). */
@@ -25,7 +29,15 @@ export function monsterPose(animation: MonsterAnimation, t: number, style: Motio
   let s = 1;
   let sy = 1;
   switch (animation) {
-    case 'idle': y += Math.sin(t * 2) * 0.03; break;
+    case 'idle':
+      y += Math.sin(t * 2) * 0.03;
+      // A monster that stands (no float bob) breathes: a little taller and thinner, then back.
+      if (style.bob === 0) {
+        const breath = Math.sin(t * BREATH_RATE) * BREATH;
+        sy = 1 + breath;
+        s = 1 - breath * 0.6;
+      }
+      break;
     case 'happy': y += Math.abs(Math.sin(t * 6)) * 0.3; break;
     case 'sad': s = 0.9; sy = 0.8; rz = 0.08; break;
     case 'interact': rz = Math.sin(t * 14) * 0.15; break;

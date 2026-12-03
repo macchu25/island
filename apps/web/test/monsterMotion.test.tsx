@@ -20,7 +20,7 @@ vi.mock('@react-three/drei', async (orig) => ({
 }));
 
 import { MonsterModel } from '../src/monsters/MonsterModel';
-import { monsterPose, newPose } from '../src/monsters/motion';
+import { BREATH, BREATH_RATE, monsterPose, newPose } from '../src/monsters/motion';
 import { PLACEHOLDER_FLOAT } from '../src/monsters/PlaceholderMonster';
 
 const cloud: MonsterDef = { id: 'm1', chemicalId: 'h2', displayName: 'Hydrollo', rarity: 'common', silhouette: 'cloud', color: '#aabbcc', assetKey: 'h2', blurb: '' };
@@ -52,6 +52,17 @@ describe('monsterPose (shared by placeholder and .glb)', () => {
     expect(monsterPose('happy', Math.PI / 12, { lift: 0, bob: 0 }, p).y).toBeCloseTo(0.3);
     expect(monsterPose('discover', 1, { lift: 0, bob: 0 }, p).ry).toBeCloseTo(6);
     expect(monsterPose('interact', 0, { lift: 0, bob: 0 }, p).rz).toBeCloseTo(0);
+  });
+  it('idle: a standing monster breathes (taller and thinner, then back); a floater keeps its size and bobs', () => {
+    const quarter = Math.PI / 2 / BREATH_RATE; // sin = 1: fullest breath
+    const stand = monsterPose('idle', quarter, { lift: 0, bob: 0 }, newPose());
+    expect(stand.sy).toBeCloseTo(1 + BREATH);
+    expect(stand.sx).toBeCloseTo(1 - BREATH * 0.6);
+    expect(monsterPose('idle', 0, { lift: 0, bob: 0 }, newPose())).toMatchObject({ sx: 1, sy: 1 });
+    const float = monsterPose('idle', quarter, { lift: 0, bob: 0.06 }, newPose());
+    expect(float).toMatchObject({ sx: 1, sy: 1 });
+    // other animations are not changed by breathing
+    expect(monsterPose('happy', quarter, { lift: 0, bob: 0 }, newPose())).toMatchObject({ sx: 1, sy: 1 });
   });
   it('a phase offset desynchronises two monsters', () => {
     const a = monsterPose('idle', 1, { lift: 0, bob: 0.06 }, newPose()).y;

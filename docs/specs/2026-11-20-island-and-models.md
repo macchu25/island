@@ -39,6 +39,12 @@ Reference pilots: `art/blender/monsters/h2.py`, `fe.py`, `h2o.py`. Look at their
   slightly with `shade()`). Accessories may use other colours.
 - Budget: <= 5000 triangles, <= 1 MB, plain Principled materials only, `metal` <= 0.6, no textures, at most
   8 materials per monster. Asserted on export; aim for under 3500 triangles.
+- One skin (2026-12-03): `finish()` fuses the soft parts that touch (spheres, capsules, drops: same metal value,
+  no glow, not see-through, at least 0.06 thick) into one smooth mesh, so a monster no longer reads as separate
+  blocks stuck together. Each part's colour is kept as a vertex colour (`COLOR_0`, still no textures), blended at
+  the joins, with a light top and a deeper bottom. Hard parts (boxes, crystals, sticks), the face, glowing and
+  see-through parts stay separate. A recipe may return `'gradient': (top_hex, bottom_hex)` to set the skin colours
+  itself (h2 does). 30 of the 46 monsters have a fused skin; the other 16 are built from hard parts or one part.
 - Do not edit `chemilib.py` or `run.py`. If you need a new helper, define it inside your recipe file.
 - Build + preview: `~/tools/blender-4.5.16-linux-x64/blender -b -P art/blender/run.py -- --render <id> [<id>...]`
   writes `apps/web/public/assets/monsters/<id>.glb`, `art/renders/<id>.png` (beauty) and `<id>_sil.png`
@@ -48,6 +54,11 @@ Reference pilots: `art/blender/monsters/h2.py`, `fe.py`, `h2o.py`. Look at their
 - Picker thumbnails: `blender -b -P art/blender/thumbs.py -- [<id> ...]` renders
   `apps/web/public/assets/monsters/thumbs/<id>.png` (256 px, transparent) from the shipped `.glb`. Re-run it after
   changing a model. The breeding room shows these pictures; a missing one falls back to a coloured disc.
+- Effects on the island (`apps/web/src/monsters/fx.ts`, `MonsterFx.tsx`): every monster gets a soft aura in its own
+  colour and one orbiting dot per atom of its formula; a floating gas also gets rising motes and a smoke trail, a
+  liquid gets falling drops. All of it comes from the catalog (formula, phase, colour), nothing is set per monster.
+  It is one instanced draw call for all monsters, the same at every quality level. No sparkle (rejected by the
+  owner). A monster that stands also breathes in its idle pose (island, codex detail, discovery overlay).
 
 ### chemilib cheat sheet
 
