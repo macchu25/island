@@ -356,6 +356,8 @@ async function mockWait(page: Page) {
  * and an error, the extractor waiting, keyboard focus on the command button.
  */
 async function shootHud(page: Page, size: Size) {
+  // About 13 shots on the island under the software renderer: twice the usual screenshot budget.
+  test.setTimeout(240_000);
   const brd = await mockBreeding(page);
   const ws = await mockJobs(page);
   const trips = await mockTrips(page);
