@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { e2eProbeEnabled } from '../E2EProbe';
 import { guardStaleDeletes } from './contextGuard';
+import { getQualityPref, readQualityPref, subscribeQualityPref } from './qualityPref';
 import type { PointerGate } from './pointer';
 import {
   localLevelStore,
@@ -14,6 +15,7 @@ import {
   type Level,
   type LevelChange,
   type LevelStore,
+  type QualityPref,
   type QualitySnapshot,
 } from './quality';
 import { COMPILE_GIVE_UP_S, GATE_STEP_S, IDLE_GIVE_UP_S, WARMUP_S } from './tier';
@@ -52,10 +54,12 @@ declare global {
 export interface QualityEnv {
   search: string;
   store: LevelStore;
+  /** The player's preference at mount (default 'auto'); later changes come from the live store (qualityPref.ts). */
+  pref?: QualityPref;
 }
 
 export function readQualityEnv(): QualityEnv {
-  return { search: typeof window === 'undefined' ? '' : window.location.search, store: localLevelStore() };
+  return { search: typeof window === 'undefined' ? '' : window.location.search, store: localLevelStore(), pref: readQualityPref() };
 }
 
 const DEV = import.meta.env.DEV;
@@ -75,6 +79,8 @@ export interface QualityState extends QualitySnapshot {
  * a hidden tab, so nothing is sampled, nothing changes, and the frames right after it are not judged. The resume is
  * signalled from the first frame after the pause (a frame can run before an effect would).
  * A WATCHDOG_TICK_MS timer runs the controller's watchdog (no frame for WATCHDOG_MS: two levels down on the next frame).
+ * The player's preference starts from `env.pref`; a change in the live store ("Cài đặt") goes to the controller at
+ * once (behind a room it is applied on resume, by the first frame after it).
  */
 export function useQuality(
   ready: boolean,
@@ -85,7 +91,7 @@ export function useQuality(
   const gl = useThree((s) => s.gl);
   const sweep = sweepEnabled(env.search, DEV);
   // The sweep starts at level 0 as a forced level (never measured, never stored).
-  const [ctl] = useState(() => new QualityController(sweep ? '?quality=0' : env.search, env.store));
+  const [ctl] = useState(() => new QualityController(sweep ? '?quality=0' : env.search, env.store, undefined, env.pref ?? 'auto'));
   const [state, setState] = useState<QualityState>(() => ({ ...ctl.snapshot(), generation: 0 }));
   const gateRef = useRef(gate);
   gateRef.current = gate;
@@ -100,6 +106,17 @@ export function useQuality(
   useEffect(() => {
     if (e2eProbeEnabled()) window.__islandLevelLog = ctl.changes;
   }, [ctl]);
+
+  // The live preference: only a change after mount is sent (the controller started from env.pref).
+  useEffect(() => {
+    let last = getQualityPref();
+    return subscribeQualityPref(() => {
+      const next = getQualityPref();
+      if (next === last) return;
+      last = next;
+      if (ctl.setPreference(next)) publish();
+    });
+  }, [ctl, publish]);
 
   // A hidden tab runs no frames, so the first frame after it is visible again spans the hidden time: skip it.
   useEffect(() => {
@@ -161,7 +178,7 @@ export function useQuality(
     if (ready) ctl.ready();
     // A frame between the room opening and the loop stopping is not a sample either.
     if (pausedRef.current) return;
-    if (ctl.isPaused) ctl.resume();
+    if (ctl.isPaused && ctl.resume()) publish();
     if (typeof document !== 'undefined' && document.hidden) return;
     if (ctl.frame(delta * 1000, quiet())) publish();
   });

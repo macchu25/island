@@ -1,0 +1,282 @@
+/* "Cài đặt": a centred kit panel over a dim layer. The panel is the kit's .hud-panel (cut corners, lit edge, glass);
+   this file adds the ghost buttons, the volume rows with their range inputs, and the six-segment quality control.
+   No transform or filter on anything that holds text. */
+
+.set-layer {
+  background: rgb(6 10 16 / 0.62);
+}
+
+.set-card {
+  --cut: 18px;
+  width: min(780px, 100%);
+  margin: auto;
+  padding: 28px 36px 36px;
+}
+
+.set-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.set-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--title);
+  text-shadow: 0 0 6px rgb(var(--hud-rgb) / 0.75), 0 0 16px rgb(var(--hud-rgb) / 0.35);
+}
+.set-h {
+  margin: 0 0 14px;
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hud);
+}
+
+/* Ghost button in the kit's cut shape ("Đóng", "Đăng xuất"): a steel edge on a dark plate, neutral (not the accent,
+   not lime). Hover lightens the edge and the plate; a press darkens the plate. */
+.set-ghost {
+  --g-cut: 10px;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 20px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--fg);
+  outline: none;
+}
+.set-ghost::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(var(--g-cut) 0, 100% 0, 100% calc(100% - var(--g-cut)), calc(100% - var(--g-cut)) 100%, 0 100%, 0 var(--g-cut));
+  background: rgb(16 24 35);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--steel-rgb) / 0.55);
+  transition: background-color 140ms, box-shadow 140ms;
+}
+.set-ghost > svg {
+  color: var(--fg-soft);
+}
+@media (hover: hover) {
+  .set-ghost:enabled:hover::before {
+    background: rgb(30 42 56);
+    box-shadow: inset 0 0 0 1.5px rgb(230 244 250 / 0.9);
+  }
+}
+.set-ghost:enabled:active::before {
+  background: rgb(10 16 25);
+}
+.set-ghost:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.set-ghost:disabled {
+  cursor: not-allowed;
+  color: var(--fg-soft);
+}
+.set-ghost--wide {
+  display: flex;
+  width: 100%;
+  min-height: 56px;
+  font-size: 1.1rem;
+}
+
+/* ---------- Volume ---------- */
+
+.set-vols {
+  display: grid;
+  grid-template-columns: 26px minmax(6rem, 8rem) 1fr 4rem;
+  align-items: center;
+  gap: 4px 16px;
+  margin-bottom: 24px;
+}
+.set-vol {
+  display: contents;
+}
+.set-vol > svg {
+  color: var(--hud);
+}
+.set-vol-label {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--fg);
+}
+.set-vol-out {
+  text-align: right;
+  font-size: 1.05rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+/* Range input: a dark well with a segmented accent fill up to the value (--p), and a cut-corner thumb. 48 px tall, so
+   the whole row is an easy target. */
+.set-range {
+  --p: 50%;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+  outline: none;
+}
+.set-range::-webkit-slider-runnable-track {
+  height: 12px;
+  background:
+    repeating-linear-gradient(90deg, var(--hud) 0 7px, rgb(var(--hud-rgb) / 0.55) 7px 9px) 2px 2px / calc(var(--p) - 4px) 8px no-repeat,
+    var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.45);
+}
+.set-range::-webkit-slider-thumb {
+  width: 20px;
+  height: 32px;
+  margin-top: -10px;
+  appearance: none;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  background: linear-gradient(var(--hud-ink), var(--hud-ink)) center / 2px 14px no-repeat, var(--hud-bright);
+}
+.set-range::-moz-range-track {
+  height: 12px;
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.45);
+}
+.set-range::-moz-range-progress {
+  height: 8px;
+  background: repeating-linear-gradient(90deg, var(--hud) 0 7px, rgb(var(--hud-rgb) / 0.55) 7px 9px);
+}
+.set-range::-moz-range-thumb {
+  width: 20px;
+  height: 32px;
+  border: 0;
+  border-radius: 0;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  background: var(--hud-bright);
+}
+@media (hover: hover) {
+  .set-range:hover::-webkit-slider-thumb {
+    background: linear-gradient(var(--hud-ink), var(--hud-ink)) center / 2px 14px no-repeat, #ffffff;
+  }
+}
+.set-range:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Quality: six cut-corner segments in one row (a radio group); the chosen one is filled with the accent ---------- */
+
+.set-quality {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.set-seg {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.set-seg-opt {
+  --s-cut: 8px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: 52px;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--fg);
+  cursor: pointer;
+}
+.set-seg-opt::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(var(--s-cut) 0, 100% 0, 100% calc(100% - var(--s-cut)), calc(100% - var(--s-cut)) 100%, 0 100%, 0 var(--s-cut));
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--hud-rgb) / 0.4);
+  transition: background-color 140ms;
+}
+/* The real radio stays in the page for the keyboard and assistive tech, drawn by its label. */
+.set-seg-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  opacity: 0;
+}
+@media (hover: hover) {
+  .set-seg-opt:not(:has(:checked, :disabled)):hover::before {
+    background: rgb(var(--hud-rgb) / 0.16);
+  }
+}
+.set-seg-opt:has(:checked) {
+  color: var(--hud-ink);
+}
+.set-seg-opt:has(:checked)::before {
+  background: var(--hud);
+  box-shadow: none;
+}
+.set-seg-opt:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+/* Classic island: the ladder does not exist; the control is off (hatched, soft labels). */
+.set-seg-opt:has(:disabled) {
+  cursor: not-allowed;
+  color: var(--fg-soft);
+}
+.set-seg-opt:has(:disabled)::before {
+  background: repeating-linear-gradient(-45deg, rgb(var(--steel-rgb) / 0.2) 0 4px, rgb(var(--steel-rgb) / 0.08) 4px 8px), var(--abyss);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.28);
+}
+.set-seg-opt:has(:checked:disabled) {
+  color: var(--fg);
+}
+.set-seg-opt:has(:checked:disabled)::before {
+  background: rgb(var(--steel-rgb) / 0.35);
+}
+.set-note {
+  margin: 12px 0 0;
+  font-size: 1rem;
+  color: var(--fg-soft);
+}
+.set-note > b {
+  font-weight: 600;
+  color: var(--fg);
+}
+.set-rule {
+  height: 1px;
+  margin: 28px 0 24px;
+  background: rgb(var(--steel-rgb) / 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .set-ghost::before,
+  .set-seg-opt::before {
+    transition: none;
+  }
+}

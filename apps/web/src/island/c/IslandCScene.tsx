@@ -27,6 +27,7 @@ import { ModuleLoader, ModulePlace, Modules, plotOf, type FileCounts, type Modul
 import { StandinCopies } from './Standins';
 import { PointerGate } from './pointer';
 import { LEVELS, pixelRatio, type Level } from './quality';
+import { publishLevelInUse } from './qualityPref';
 import { useLevelStages } from './stages';
 import { IslandStatsProbe } from './StatsOverlay';
 import { useIslandReady, useQuality } from './useQuality';
@@ -347,7 +348,13 @@ export function IslandCScene({
   const paused = useRoomOpen();
   const { state: quality, assetsReady } = useQuality(useIslandReady(filesSettled), gate, paused);
   const level = quality.level;
-  const stages = useLevelStages(level, assetsReady);
+  // Every stage of a change has landed: the controller hears it, and "Cài đặt" shows it as the level in use.
+  const landed = useCallback((l: Level) => {
+    assetsReady(l);
+    publishLevelInUse(l);
+  }, [assetsReady]);
+  useEffect(() => () => publishLevelInUse(null), []);
+  const stages = useLevelStages(level, landed);
   const ratioLevel = stages.ratio;
   useLayoutEffect(() => {
     if (!onPixelRatio || typeof window === 'undefined') return;

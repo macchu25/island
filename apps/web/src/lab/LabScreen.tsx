@@ -19,6 +19,7 @@ import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
 import { WorkshopPanel } from '../workshop/WorkshopPanel';
 import { MarketPanel } from '../market/MarketPanel';
 import { LabsPanel } from '../labs/LabsPanel';
+import { SettingsPanel } from '../settings/SettingsPanel';
 
 // One object for the Canvas lifetime; island C sets its own tone mapping while mounted and restores this one.
 const GL = { toneMapping: NeutralToneMapping };
@@ -30,6 +31,10 @@ export function LabScreen() {
   // The monster detail is a card over the panel it was opened from, which stays open (and mounted) under it.
   const room = panel === 'monster' ? behind : panel;
   const [result, setResult] = useState<CollectResponse | null>(null);
+  // "Cài đặt": local to the game screen, so it never survives a log-out.
+  const [settings, setSettings] = useState(false);
+  const openSettings = useCallback(() => setSettings(true), []);
+  const closeSettings = useCallback(() => setSettings(false), []);
   const running = (me?.sessions ?? []).some((s) => s.status === 'running');
   const root = useRef<HTMLDivElement>(null);
   // Read once: the island variant is fixed for the page (island C, or `?island=classic`).
@@ -70,7 +75,7 @@ export function LabScreen() {
         {/* Once per canvas, beside the scene: the island stops drawing under a room, whichever scene is shown. */}
         <PauseBehindRooms />
       </Canvas>
-      <Hud room={room} onCollected={setResult} />
+      <Hud room={room} onCollected={setResult} onSettings={openSettings} />
       {room === 'codex' && <CodexPanel />}
       {room === 'table' && <PeriodicTable />}
       {room === 'breeding' && <BreedingPanel onCollected={setResult} />}
@@ -80,6 +85,7 @@ export function LabScreen() {
       {room === 'labs' && <LabsPanel />}
       {panel === 'monster' && <MonsterDetail />}
       {result && <DiscoveryOverlay result={result} onClose={() => setResult(null)} />}
+      {settings && <SettingsPanel onClose={closeSettings} />}
       {/* Development readout over island C, `?stats=1` (alias `?rehearsal=1`) only. */}
       {statsEnabled(search) && <StatsOverlay />}
     </div>

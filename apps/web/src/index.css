@@ -10,6 +10,7 @@
 @import './codex/codex.css';
 @import './hud/hud.css';
 @import './auth/auth.css';
+@import './settings/settings.css';
 
 /* viewport-fit=cover lets the page run under a phone's notch and home bar. The screens outside the rooms and the HUD
    keep their content inside the safe areas; with no inset these are the old spacings (p-6; top-12, bottom-4,

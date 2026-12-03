@@ -73,12 +73,14 @@ async function fetchIslandCManifest(): Promise<IslandCManifest | null> {
 }
 
 /** Fetches the island C manifest only when called (the classic island never calls it). Any failure is `failed`. */
-export function useIslandCManifest(): { data?: IslandCManifest; failed: boolean } {
+export function useIslandCManifest(enabled = true): { data?: IslandCManifest; failed: boolean } {
   const q = useQuery<IslandCManifest | null>({
     queryKey: ['island-c-manifest'],
     queryFn: fetchIslandCManifest,
     staleTime: Infinity,
     retry: false,
+    // false: only read what the island already fetched (the classic island never asks for the manifest).
+    enabled,
   });
   if (q.isError || q.data === null) return { failed: true };
   return { data: q.data, failed: false };
