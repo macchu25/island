@@ -192,6 +192,40 @@ it('in the HUD: while the fan is open the right column is dimmed and inert; it c
   for (const el of right) expect(el).not.toHaveAttribute('inert');
 });
 
+it('focus leaving the fan by keyboard closes it and stays where it went; a window blur or a move inside keeps it open', async () => {
+  render(
+    <QueryClientProvider client={client()}><div><button type="button">row</button><CommandFan onSettings={onSettings} /></div></QueryClientProvider>,
+  );
+  const u = userEvent.setup();
+  await u.click(screen.getByRole('button', { name: 'Mở menu' }));
+  // Between the items: still open.
+  await u.keyboard('{ArrowDown}');
+  expect(screen.getByRole('button', { name: 'Đóng menu' })).toHaveAttribute('aria-expanded', 'true');
+  // The window loses focus (no element gets it): still open.
+  fireEvent.focusOut(document.activeElement!, { relatedTarget: null });
+  expect(screen.getByRole('button', { name: 'Đóng menu' })).toBeInTheDocument();
+  // Focus goes to a control outside: closed, and focus is not pulled back.
+  const row = screen.getByRole('button', { name: 'row' });
+  act(() => row.focus());
+  expect(screen.getByRole('button', { name: 'Mở menu' })).toHaveAttribute('aria-expanded', 'false');
+  expect(row).toHaveFocus();
+});
+
+it('in the HUD: Shift+Tab from the open fan to a running row closes the fan and gives the right column back', async () => {
+  render(<QueryClientProvider client={client()}><Hud room="none" onCollected={() => {}} onSettings={onSettings} /></QueryClientProvider>);
+  const u = userEvent.setup();
+  await u.click(screen.getByRole('button', { name: 'Mở menu' }));
+  expect(document.querySelector('.hud-slot-ext')).toHaveAttribute('inert');
+  await u.tab({ shift: true });
+  const at = document.activeElement!;
+  expect(document.querySelector('.hud-cmd-wrap')!.contains(at)).toBe(false);
+  expect(document.querySelector('.hud-slot-runs')!.contains(at)).toBe(true);
+  expect(screen.getByRole('button', { name: 'Mở menu' })).toHaveAttribute('aria-expanded', 'false');
+  expect(document.querySelector('.hud-slot-ext')).not.toHaveAttribute('inert');
+  expect(document.querySelector('.hud-slot-quests')).not.toHaveAttribute('inert');
+  expect(at).toHaveFocus();
+});
+
 it('the arc fits the screen: scale 1 at 1080 px, smaller on a short screen, never below the minimum; 8 items top to bottom', () => {
   expect(arcScale(968)).toBe(1);
   expect(arcScale(623)).toBeCloseTo((623 - 56) / 715, 5);

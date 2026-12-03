@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import { useUi, type Panel } from '../state/ui';
 import { BookIcon, BreedIcon, CloseIcon, FlaskIcon, GearIcon, MarketIcon, ShipIcon, SlidersIcon, TableIcon } from './icons';
 import { useReadyCounts, type ReadyCounts } from './useReadyCounts';
@@ -105,6 +105,13 @@ export function CommandFan({ onSettings, onOpenChange }: { onSettings(): void; o
     };
   }, [open, close]);
 
+  // Focus moved by keyboard to a control outside the fan and its button (Shift+Tab to a running row): close, and leave
+  // focus where it went. A window blur (no element gets focus) keeps the fan open.
+  const onFocusOut = (e: FocusEvent<HTMLDivElement>) => {
+    const to = e.relatedTarget;
+    if (open && to instanceof Node && !wrap.current?.contains(to)) close(false);
+  };
+
   const choose = (action: () => void) => {
     close(true);
     action();
@@ -126,7 +133,7 @@ export function CommandFan({ onSettings, onOpenChange }: { onSettings(): void; o
   ];
 
   return (
-    <div ref={wrap} className="hud-cmd-wrap" data-open={open || undefined}>
+    <div ref={wrap} className="hud-cmd-wrap" data-open={open || undefined} onBlur={onFocusOut}>
       <ul id={fanId} className="hud-fan" inert={!open} onKeyDown={onFanKey}>
         {entries.map((it, i) => {
           const pid = `${fanId}-pip-${i}`;
