@@ -61,6 +61,27 @@ test('title screen: a wrong password shows the old sentence in the error style; 
   await expect(page.getByLabel('Tên hiển thị')).toHaveAttribute('aria-invalid', 'true');
 });
 
+test('the game chunk fails to load after log in: the connection-error block; "Thử lại" loads the game', async ({ page }) => {
+  const user = await makePlayer('chunk');
+  const chunk = { fail: true };
+  await page.route(/\/assets\/LabScreen-[\w-]+\.js$/, (route) => (chunk.fail ? route.abort('failed') : route.fallback()));
+  await page.goto(gameUrl());
+  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Mật khẩu').fill(user.password);
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Không kết nối được máy chủ.');
+  chunk.fail = false;
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  // A new import; if the browser kept the failed module, the second "Thử lại" reloads the page.
+  const banner = page.getByRole('banner').getByText(user.displayName);
+  await expect(banner.or(page.getByRole('alert'))).toBeVisible();
+  const reloaded = await page.getByRole('alert').isVisible();
+  if (reloaded) await page.getByRole('button', { name: 'Thử lại' }).click();
+  console.log(`game chunk retry: ${reloaded ? 'the new import failed again; the page reloaded' : 'the new import loaded the game'}`);
+  await expect(banner).toBeVisible();
+  await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
+});
+
 test('title screen on a short window (1280 x 480): the card scrolls in its layer; its tabs and the register button are both reachable', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 480 });
   await page.goto(gameUrl());
