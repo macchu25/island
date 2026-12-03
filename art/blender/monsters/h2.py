@@ -18,4 +18,5 @@ def build():
     sphere((-0.47, -0.1, 0.45), 0.08, light)
     sphere((0.47, -0.1, 0.45), 0.08, light)
     face(0.56, dx=0.17, eye_r=0.09, mouth='smile', on=[head])
-    return {'height': 1.0, 'hover': 0.16}
+    # one hand-picked ramp for the whole skin (approved look): pale sky blue down to a deeper blue
+    return {'height': 1.0, 'hover': 0.16, 'gradient': ('#B9E3FF', '#4A9BEE')}
