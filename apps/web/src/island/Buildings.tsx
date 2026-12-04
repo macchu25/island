@@ -1,6 +1,8 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CylinderGeometry, MeshBasicMaterial, type Mesh } from 'three';
+import { useExpeditions } from '../api/queries';
+import { dockLabel, readyCount } from '../mining/state';
 import { miningEnabled } from '../mining/variant';
 import { useUi } from '../state/ui';
 import { BreedingMachine } from './BreedingMachine';
@@ -147,6 +149,21 @@ const FALLBACK_TOP: Record<BuildingId, number> = { breeding: 3.3, extractor: 2.1
 /** Replaces a building's classic model: receives `onTop` so the hit volume follows the model height. */
 export type BuildingModel = (id: BuildingId, onTop: (top: number) => void) => ReactNode;
 
+/** The dock's sign with the mining switch on: a dot after the name while a trip waits to be collected on the mining island. */
+function DockSign({ label, position }: { label: string; position: [number, number, number] }) {
+  const trips = useExpeditions().data?.trips;
+  const waiting = (trips ?? []).some((t) => t.status === 'running');
+  const [now, setNow] = useState(() => Date.now());
+  // A tick only while a trip is out: it flips the dot on when the trip is back.
+  useEffect(() => {
+    if (!waiting) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [waiting]);
+  return <Sign name="sign-dock" text={dockLabel(label, readyCount(trips ?? [], now))} hang="below" position={position} />;
+}
+
 function Building({ id, running, model }: { id: BuildingId; running: boolean; model?: BuildingModel }) {
   const plot = LAYOUT.buildings[id];
   const open = useUi((s) => s.open);
@@ -176,7 +193,11 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
       {model ? model(id, onTop) : <IslandAsset assetKey={id} fallback={fallback} onTop={onTop} />}
       {id === 'breeding' && running && <RunningGlow r={plot.r} />}
       {/* Hangs below the front edge of the plot, like the habitat boards: never collides with a tall roof. */}
-      <Sign name={`sign-${id}`} text={plot.label} hang="below" position={[plot.sign?.x ?? 0, 0.1, plot.sign?.z ?? plot.r]} />
+      {id === 'dock' && miningEnabled(window.location.search) ? (
+        <DockSign label={plot.label} position={[plot.sign?.x ?? 0, 0.1, plot.sign?.z ?? plot.r]} />
+      ) : (
+        <Sign name={`sign-${id}`} text={plot.label} hang="below" position={[plot.sign?.x ?? 0, 0.1, plot.sign?.z ?? plot.r]} />
+      )}
       <mesh
         name={`hit-${id}`}
         geometry={HIT_GEO}

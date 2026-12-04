@@ -31,3 +31,45 @@
   color: var(--title);
   text-shadow: 0 0 12px rgb(var(--hud-rgb) / 0.45);
 }
+
+/* "Về đảo": bottom centre of the screen, over the mining island. */
+.mining-home {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* The trip between the islands: a dark sea-blue sheet fades in (out phase), then out again (in phase). */
+.sail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  background: rgb(9 22 32);
+  color: rgb(214 232 240);
+  cursor: pointer;
+  animation: sail-dark 600ms ease-in forwards;
+}
+.sail-overlay[data-phase='in'] {
+  animation: sail-clear 600ms ease-out forwards;
+}
+.sail-ship {
+  position: absolute;
+  left: 0;
+  animation: sail-cross 1200ms linear forwards;
+}
+@keyframes sail-dark {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes sail-clear {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes sail-cross {
+  from { transform: translateX(-140px); }
+  to { transform: translateX(100vw); }
+}

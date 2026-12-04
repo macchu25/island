@@ -5,6 +5,7 @@ import { TripList } from '../expeditions/TripList';
 import { ExtractorButton } from '../extractor/ExtractorButton';
 import { QuestPanel } from '../quests/QuestPanel';
 import type { Panel } from '../state/ui';
+import { HomeButton } from '../mining/HomeButton';
 import { JobList } from '../workshop/JobList';
 import { TopBar } from './TopBar';
 
@@ -30,6 +31,8 @@ export function Hud({ room, onCollected }: { room: Panel; onCollected(r: Collect
             {room !== 'workshop' && <JobList label="Việc đang làm ở xưởng" />}
           </div>
         </div>
+        {/* Only on the mining island. */}
+        <HomeButton />
       </div>
     </div>
   );

@@ -18,6 +18,7 @@ import { statsEnabled } from '../island/c/variant';
 import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
 import { MineCard } from '../mining/MineCard';
 import { MiningScene } from '../mining/MiningScene';
+import { SailOverlay } from '../mining/SailOverlay';
 import { miningEnabled } from '../mining/variant';
 import { WorkshopPanel } from '../workshop/WorkshopPanel';
 import { MarketPanel } from '../market/MarketPanel';
@@ -89,6 +90,8 @@ export function LabScreen() {
       {room === 'labs' && <LabsPanel />}
       {panel === 'monster' && <MonsterDetail />}
       {panel === 'mine' && <MineCard />}
+      {/* The trip between the islands; nothing while no trip is under way. */}
+      <SailOverlay />
       {result && <DiscoveryOverlay result={result} onClose={() => setResult(null)} />}
       {/* Development readout over island C, `?stats=1` (alias `?rehearsal=1`) only. */}
       {statsEnabled(search) && <StatsOverlay />}

@@ -1,0 +1,181 @@
+import { expect, test, type Page } from '@playwright/test';
+import { gameUrl } from './helpers/game';
+import { DESKTOP, shotTimeouts } from './helpers/rooms';
+import { islandProbe, openIsland, type Probe } from './probe';
+
+/**
+ * The mining island behind the `mining=1` switch (docs/specs/2026-12-04-mining-island-design.md, section 6, step 1):
+ * the dock sails to a separate 3D island of stand-in mines, where the whole trip loop runs. Each test has a fresh
+ * player (6 starter species x 4, 200 Xu). EXPEDITION_TIME_SCALE is 0.002, so an 1800 s trip is back after 3.6 s.
+ * Site positions come from apps/web/src/mining/layout.json (the e2e project cannot import web sources).
+ */
+shotTimeouts();
+
+const STARTERS = 6;
+const COPPER = { x: -6, z: -10, r: 4.5 };
+const STAND_GAP = 2.1;
+/** First standing spot of the copper mine's `deep` yard (the second option: +0.48 r, 0.5 r from the centre). */
+const DEEP_SPOT = { x: COPPER.x + 0.48 * COPPER.r - STAND_GAP / 2, z: COPPER.z + 0.5 * COPPER.r };
+
+const coinsOf = (page: Page) => page.getByRole('banner').getByLabel('Số Xu');
+const has = (page: Page, node: string) => islandProbe(page, (pr: Probe, n: string) => pr.hasNode(n), node);
+const sent = (page: Page) => page.waitForResponse((r) => r.url().endsWith('/api/expeditions') && r.request().method() === 'POST');
+const collected = (page: Page) => page.waitForResponse((r) => /\/api\/expeditions\/[^/]+\/collect$/.test(r.url()) && r.request().method() === 'POST');
+
+async function register(page: Page, prefix: string) {
+  const suffix = `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  const reg = await page.request.post('/api/auth/register', {
+    data: { email: `${prefix}-${suffix}@example.com`, displayName: `${prefix}_${suffix}`.slice(0, 20), password: 'password123' },
+  });
+  expect(reg.status()).toBe(201);
+  await page.setViewportSize({ width: DESKTOP.width, height: DESKTOP.height });
+}
+
+/** A click on a scene node, at its position raised by `lift`. */
+async function clickNode(page: Page, node: string, lift = 0.6) {
+  const box = (await page.getByTestId('island').locator('canvas').boundingBox())!;
+  const p = await islandProbe(page, (pr: Probe, a: { node: string; lift: number }) => pr.screenOf(a.node, a.lift), { node, lift });
+  expect(p, node).not.toBeNull();
+  await page.mouse.click(box.x + p!.x, box.y + p!.y);
+}
+
+/** From the home island: click the dock, wait until the mining island is the scene and the transition is over. */
+async function sail(page: Page) {
+  await clickNode(page, 'hit-dock');
+  await expect.poll(() => has(page, 'mining-island'), { timeout: 15_000 }).toBe(true);
+  await expect(page.getByTestId('sail-overlay')).toHaveCount(0);
+  // The camera's first view of the mining island is in place one frame after the scene mounts.
+  await expect.poll(() => has(page, 'hit-site-copper')).toBe(true);
+  await page.waitForTimeout(500);
+}
+
+test('the whole loop: sail out, send a monster to the deep copper tunnel, see it work, collect, sail home', async ({ page }) => {
+  await register(page, 'mloop');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await sail(page);
+  expect(await has(page, 'building-dock')).toBe(false);
+  expect(await islandProbe(page, (pr: Probe) => pr.monsters())).toEqual([]);
+
+  await clickNode(page, 'hit-site-copper');
+  const card = page.getByTestId('mine-card');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Mỏ đồng' })).toBeVisible();
+  await expect(card.getByTestId('rule-copper')).toContainText('Chọn hầm nông hoặc hầm sâu.');
+  await card.getByTestId('option-deep').click();
+  await expect(card.getByTestId('trip-summary')).toContainText('10×CuO · 30 phút · phí 25 Xu');
+  const post = sent(page);
+  await card.getByTestId('pick-c').click();
+  expect((await post).status()).toBe(201);
+  await expect(coinsOf(page)).toHaveText('175 Xu');
+
+  // The card stays open; the monster stands in the deep tunnel's yard.
+  await expect(card.getByTestId('mine-trip')).toContainText('Hầm sâu · C');
+  await expect.poll(() => islandProbe(page, (pr: Probe) => pr.monsters())).toEqual(['c']);
+  const at = (await islandProbe(page, (pr: Probe) => pr.worldOf('island-monster-c')))!;
+  expect(Math.abs(at.x - DEEP_SPOT.x)).toBeLessThan(0.01);
+  expect(Math.abs(at.z - DEEP_SPOT.z)).toBeLessThan(0.01);
+
+  // Back after 3.6 s: crates at the mine, "Nhận" in the card.
+  await expect.poll(() => has(page, 'crates-copper'), { timeout: 15_000 }).toBe(true);
+  const got = collected(page);
+  await card.getByTestId('mine-trip').getByRole('button', { name: 'Nhận' }).click();
+  const body = (await (await got).json()) as { products: { chemicalId: string; count: number }[] };
+  expect(body.products).toEqual([{ chemicalId: 'cuo', count: 10 }]);
+  await expect(card.getByTestId('trip-result')).toContainText('+10 CuO');
+  await expect.poll(() => has(page, 'crates-copper')).toBe(false);
+  expect(await islandProbe(page, (pr: Probe) => pr.monsters())).toEqual([]);
+
+  await card.getByRole('button', { name: 'Đóng' }).click();
+  await page.getByRole('button', { name: 'Về đảo' }).click();
+  await expect.poll(() => has(page, 'building-dock'), { timeout: 15_000 }).toBe(true);
+  expect(await has(page, 'mining-island')).toBe(false);
+  // The home island's monsters are back: the 6 starters and the new CuO.
+  await expect.poll(async () => (await islandProbe(page, (pr: Probe) => pr.monsters())).length, { timeout: 30_000 }).toBe(STARTERS + 1);
+});
+
+test('a locked mine is under fog until its permit is bought', async ({ page }) => {
+  await register(page, 'mfog');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await sail(page);
+  expect(await has(page, 'fog-volcano')).toBe(true);
+  expect(await has(page, 'fog-sand')).toBe(false);
+  await clickNode(page, 'hit-site-volcano', 1.5);
+  const card = page.getByTestId('mine-card');
+  await expect(card.getByRole('heading', { name: 'Miệng núi lửa' })).toBeVisible();
+  await card.getByRole('button', { name: 'Mua giấy phép · 100 Xu' }).click();
+  await expect(coinsOf(page)).toHaveText('100 Xu');
+  await expect.poll(() => has(page, 'fog-volcano')).toBe(false);
+  // The gate shows in the tray: gas monsters are refused with the mine's own rule text.
+  await expect(card.getByTestId('pick-h2')).toBeDisabled();
+  await expect(card.getByTestId('pick-h2')).toContainText('Chỉ quái thể rắn được vào.');
+  await expect(card.getByTestId('pick-c')).toBeEnabled();
+});
+
+test('a reload on the mining island stays there; opened without the switch, the home island shows', async ({ page }) => {
+  await register(page, 'mload');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await sail(page);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __island?: Probe }).__island?.hasNode('mining-island') ?? false), { timeout: 30_000 }).toBe(true);
+  await expect(page.getByRole('button', { name: 'Về đảo' })).toBeVisible();
+  // Same tab, same stored scene, no switch in the URL: the home island.
+  await openIsland(page, STARTERS);
+  expect(await has(page, 'mining-island')).toBe(false);
+  await expect(page.getByRole('button', { name: 'Về đảo' })).toHaveCount(0);
+});
+
+test('with reduced motion the trip only fades: no ship is drawn', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await register(page, 'mcalm');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await clickNode(page, 'hit-dock');
+  const overlay = page.getByTestId('sail-overlay');
+  await expect(overlay).toHaveAttribute('data-motion', 'reduced');
+  await expect(overlay.locator('.sail-ship')).toHaveCount(0);
+  await expect.poll(() => has(page, 'mining-island'), { timeout: 15_000 }).toBe(true);
+  await expect(overlay).toHaveCount(0);
+});
+
+test('with motion allowed a ship crosses the screen, and a click skips the trip', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await register(page, 'mship');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await clickNode(page, 'hit-dock');
+  const overlay = page.getByTestId('sail-overlay');
+  await expect(overlay.locator('.sail-ship')).toHaveCount(1);
+  await overlay.click();
+  await expect(overlay).toHaveCount(0);
+  expect(await has(page, 'mining-island')).toBe(true);
+});
+
+test('a trip row in the HUD moves the camera to its mine', async ({ page }) => {
+  await register(page, 'mfocus');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await sail(page);
+  await clickNode(page, 'hit-site-copper');
+  const card = page.getByTestId('mine-card');
+  const post = sent(page);
+  await card.getByTestId('pick-c').click();
+  expect((await post).status()).toBe(201);
+  await card.getByRole('button', { name: 'Đóng' }).click();
+  await page.getByRole('button', { name: /Mỏ đồng · Hầm nông · C: tới mỏ/ }).click();
+  await expect
+    .poll(async () => {
+      const t = (await islandProbe(page, (pr: Probe) => pr.camera())).target;
+      return Math.hypot(t.x - COPPER.x, t.z - COPPER.z);
+    })
+    .toBeLessThan(0.5);
+});
+
+test('the home island never asks for a mining file, with or without the switch', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/assets/mining/')) asked.push(r.url());
+  });
+  await register(page, 'mload2');
+  await openIsland(page, STARTERS);
+  await page.goto(gameUrl('e2e=1&mining=1'));
+  await expect(coinsOf(page)).toHaveText('200 Xu');
+  await page.waitForLoadState('networkidle');
+  expect(asked).toEqual([]);
+});

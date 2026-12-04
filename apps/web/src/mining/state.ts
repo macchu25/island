@@ -31,6 +31,14 @@ export function signText(place: { name: string; permitPrice: number }, status: S
   return place.name;
 }
 
+/** How many trips are back and waiting to be collected. */
+export function readyCount(trips: readonly ExpeditionView[], now: number): number {
+  return trips.filter((t) => t.status === 'running' && new Date(t.readyAt).getTime() <= now).length;
+}
+
+/** The dock's sign on the home island: a dot after the name while a trip waits to be collected. */
+export const dockLabel = (label: string, ready: number): string => (ready > 0 ? `${label} •` : label);
+
 export interface Worker {
   tripId: string;
   placeId: string;

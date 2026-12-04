@@ -4,6 +4,7 @@ import { useCatalog, useCollectExpedition, useExpeditions } from '../api/queries
 import { formatRemaining } from '../breeding/SessionList';
 import { ErrorNote, ResultNote } from '../hud/RunNotes';
 import { formatFormula } from '../monsters/formatFormula';
+import { useUi } from '../state/ui';
 import { Button, StatusLight, TimeIcon } from '../ui';
 import { expeditionError } from './errors';
 
@@ -17,6 +18,9 @@ export function TripList({ label = 'Chuyến khai thác' }: { label?: string }) 
   const places = data?.places ?? [];
   const catalog = useCatalog().data;
   const collect = useCollectExpedition();
+  // On the mining island a row's title is a button that sends the camera to its mine.
+  const onMining = useUi((s) => s.scene === 'mining');
+  const focusMine = useUi((s) => s.focusMine);
   const busy = useRef(false);
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +65,15 @@ export function TripList({ label = 'Chuyến khai thác' }: { label?: string }) 
               className={`hud-panel hud-run pointer-events-auto ${ready ? 'hud-incub--done' : ''}`}>
               <StatusLight tone={ready ? 'ok' : 'standby'} />
               <div className="min-w-0 flex-1 text-sm max-sm:flex max-sm:items-center max-sm:gap-2">
-                <p className="break-words font-semibold max-sm:min-w-0 max-sm:flex-1 max-sm:truncate">{tripTitle(t)} · {fmt(t.chemicalId)}</p>
+                <p className="break-words font-semibold max-sm:min-w-0 max-sm:flex-1 max-sm:truncate">
+                  {onMining ? (
+                    <button type="button" className="text-left underline-offset-2 hover:underline" aria-label={`${tripTitle(t)} · ${fmt(t.chemicalId)}: tới mỏ`} onClick={() => focusMine(t.placeId)}>
+                      {tripTitle(t)} · {fmt(t.chemicalId)}
+                    </button>
+                  ) : (
+                    <>{tripTitle(t)} · {fmt(t.chemicalId)}</>
+                  )}
+                </p>
                 {!ready && (
                   <p className="mt-0.5 flex shrink-0 items-center gap-1.5 tabular-nums text-fg-soft max-sm:mt-0"><TimeIcon size={18} /><span>{formatRemaining(left)}</span></p>
                 )}
