@@ -11,12 +11,14 @@ export interface CameraFocus {
   x: number;
   z: number;
   key: number;
+  /** Pan only: the camera keeps its distance instead of coming within FOCUS_DISTANCE. */
+  keepDistance?: boolean;
 }
 
 /**
  * Drag pans over the ground, wheel / pinch zooms towards the cursor, tilt is limited, the target stays on the island.
  * `frame` is the island the camera serves (default: home). `focus` moves the target to a ground point, keeping the
- * view angle and coming no farther than FOCUS_DISTANCE; it counts as the player's own move (a resize keeps it).
+ * view angle and coming no farther than FOCUS_DISTANCE (unless it keeps its distance); it counts as the player's own move (a resize keeps it).
  */
 export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, focus = null }: {
   onStartDistance?: (d: number) => void;
@@ -50,7 +52,7 @@ export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, foc
     const c = ref.current;
     if (!c || !focus) return;
     const offset = camera.position.clone().sub(c.target);
-    offset.setLength(Math.min(offset.length(), FOCUS_DISTANCE));
+    if (!focus.keepDistance) offset.setLength(Math.min(offset.length(), FOCUS_DISTANCE));
     c.target.set(focus.x, 0, focus.z);
     camera.position.copy(c.target).add(offset);
     userMoved.current = true;

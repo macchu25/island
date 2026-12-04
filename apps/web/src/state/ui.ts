@@ -23,7 +23,8 @@ interface UiState {
   /** While the ship transition runs: where it goes. The scene itself changes at `arrive`. */
   sailing: SceneId | null;
   /** A mine the camera should fly to; a new key on every request. */
-  focus: { placeId: string; key: number } | null;
+  /** A camera move asked of the mining island: `zoom` comes close to the mine, without it the camera only pans. */
+  focus: { placeId: string; key: number; zoom: boolean } | null;
   open(panel: Panel, id?: string): void;
   /** Close the top surface: the monster detail goes back to the panel behind it; any other panel to the island. */
   close(): void;
@@ -79,9 +80,9 @@ export const useUi = create<UiState>((set) => ({
     return { scene: s.sailing, focus: null };
   }),
   landed: () => set({ sailing: null }),
-  // The camera turns to the mine too, so the card (right side of the screen) does not cover the mine it is about.
-  openMine: (placeId) => set({ panel: 'mine', behind: 'none', selectedChemicalId: null, mineId: placeId, focus: { placeId, key: ++focusKey } }),
-  focusMine: (placeId) => set({ focus: { placeId, key: ++focusKey } }),
+  // The camera pans to the mine too (the player keeps their zoom), so the card on the right does not cover the mine it is about.
+  openMine: (placeId) => set({ panel: 'mine', behind: 'none', selectedChemicalId: null, mineId: placeId, focus: { placeId, key: ++focusKey, zoom: false } }),
+  focusMine: (placeId) => set({ focus: { placeId, key: ++focusKey, zoom: true } }),
 }));
 
 /** Tailwind classes for a pulsing HUD widget (hud.css also lights its whole edge). Still under reduced motion. */

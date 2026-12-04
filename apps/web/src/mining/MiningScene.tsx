@@ -77,7 +77,7 @@ export function MiningScene({ hudRects, onDpr }: { hudRects?: () => NdcRect[]; o
   const request = useUi((s) => s.focus);
   const focus = useMemo<CameraFocus | null>(() => {
     const site = request ? MINING_LAYOUT.sites[request.placeId] : undefined;
-    return request && site ? { x: site.x, z: site.z, key: request.key } : null;
+    return request && site ? { x: site.x, z: site.z, key: request.key, keepDistance: !request.zoom } : null;
   }, [request]);
   return (
     <>

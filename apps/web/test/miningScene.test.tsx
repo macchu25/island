@@ -14,7 +14,15 @@ vi.mock('../src/monsters/MonsterModel', () => ({
   },
 }));
 
+// Sign text is drawn into a canvas texture; the test records which texts were asked for.
+const drawn: string[] = [];
+vi.mock('../src/monsters/labelTextures', async (orig) => {
+  const real = await orig<typeof import('../src/monsters/labelTextures')>();
+  return { ...real, signTexture: (text: string) => (drawn.push(text), real.signTexture(text)) };
+});
+
 import { Buildings } from '../src/island/Buildings';
+import { LAYOUT } from '../src/island/layout';
 import { FLOOR_Y, MONSTER_ISLAND_SCALE } from '../src/island/placement';
 import { MINING_LAYOUT, standPoint } from '../src/mining/layout';
 import { MiningWorld } from '../src/mining/MiningScene';
@@ -128,6 +136,22 @@ describe('the dock on the home island', () => {
     useUi.setState({ scene: 'home' });
     await dock();
     expect(useUi.getState()).toMatchObject({ panel: 'expedition', sailing: null });
+  });
+  const DOCK = LAYOUT.buildings.dock!.label;
+  const dockSign = async (trips: ExpeditionView[]) => {
+    drawn.length = 0;
+    await ReactThreeTestRenderer.create(client(trips)(<Buildings />));
+    return drawn.filter((t) => t.startsWith(DOCK));
+  };
+  it('with mining=1 its sign gets a dot while a trip waits to be collected, and none while the trip is still out', async () => {
+    window.history.replaceState({}, '', '/?mining=1');
+    expect(await dockSign([trip('sand', -5)])).toEqual([`${DOCK} •`]);
+    expect(await dockSign([trip('sand', 600)])).toEqual([DOCK]);
+    expect(await dockSign([])).toEqual([DOCK]);
+  });
+  it('without the switch its sign never changes', async () => {
+    window.history.replaceState({}, '', '/');
+    expect(await dockSign([trip('sand', -5)])).toEqual([DOCK]);
   });
   it('sails to the mining island with mining=1', async () => {
     useUi.setState({ scene: 'home' });

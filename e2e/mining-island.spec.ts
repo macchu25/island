@@ -14,6 +14,8 @@ shotTimeouts();
 const STARTERS = 6;
 const COPPER = { x: -6, z: -10, r: 4.5 };
 const STAND_GAP = 2.1;
+/** apps/web/src/island/IslandControls.tsx: a zooming focus comes no farther than this. */
+const FOCUS_DISTANCE = 24;
 /** First standing spot of the copper mine's `deep` yard (the second option: +0.48 r, 0.5 r from the centre). */
 const DEEP_SPOT = { x: COPPER.x + 0.48 * COPPER.r - STAND_GAP / 2, z: COPPER.z + 0.5 * COPPER.r };
 
@@ -162,13 +164,36 @@ test('a trip row in the HUD moves the camera to its mine', async ({ page }) => {
     const t = (await islandProbe(page, (pr: Probe) => pr.camera())).target;
     return Math.hypot(t.x - COPPER.x, t.z - COPPER.z);
   };
-  // Opening a mine turns the camera to it: look at Bãi cát first, about 29 units from the copper mine.
-  await clickNode(page, 'hit-site-sand');
-  await expect(card.getByRole('heading', { name: 'Bãi cát' })).toBeVisible();
+  const distance = async () => (await islandProbe(page, (pr: Probe) => pr.camera())).distance;
+  // Opening a mine only pans the camera to it: the zoom the player had stays.
+  expect(await fromCopper()).toBeLessThan(0.5);
+  expect(await distance()).toBeGreaterThan(FOCUS_DISTANCE + 1);
+  // Look at another mine (Sông đãi vàng, about 18 units away), then use the row: the camera goes back and comes close.
+  await clickNode(page, 'hit-site-gold');
+  await expect(card.getByRole('heading', { name: 'Sông đãi vàng' })).toBeVisible();
   await card.getByRole('button', { name: 'Đóng' }).click();
-  await expect.poll(fromCopper).toBeGreaterThan(25);
+  await expect.poll(fromCopper).toBeGreaterThan(15);
   await page.getByRole('button', { name: /Mỏ đồng · Hầm nông · C: tới mỏ/ }).click();
   await expect.poll(fromCopper).toBeLessThan(0.5);
+  expect(await distance()).toBeLessThanOrEqual(FOCUS_DISTANCE + 0.01);
+});
+
+test('in a low window (1280x480) the whole mine card stays on screen and its last monster can be reached', async ({ page }) => {
+  await register(page, 'mlow');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await sail(page);
+  await clickNode(page, 'hit-site-iron');
+  const card = page.getByTestId('mine-card');
+  await expect(card).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 480 });
+  const box = (await card.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(480);
+  // The last tile of the tray scrolls fully into view inside the card.
+  const last = card.locator('[data-testid^="pick-"]').last();
+  await last.scrollIntoViewIfNeeded();
+  const tile = (await last.boundingBox())!;
+  expect(tile.y + tile.height).toBeLessThanOrEqual(480);
 });
 
 test('the home island never asks for a mining file, with or without the switch', async ({ page }) => {

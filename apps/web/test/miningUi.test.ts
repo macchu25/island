@@ -70,7 +70,10 @@ describe('scene state', () => {
 
   it('openMine opens the mine card and turns the camera to that mine; close puts the card away', () => {
     ui().openMine('iron');
-    expect(ui()).toMatchObject({ panel: 'mine', mineId: 'iron', focus: { placeId: 'iron' } });
+    // A pan only: the player keeps their zoom, so the other mines stay in view after the card closes.
+    expect(ui()).toMatchObject({ panel: 'mine', mineId: 'iron', focus: { placeId: 'iron', zoom: false } });
+    ui().focusMine('iron');
+    expect(ui().focus).toMatchObject({ placeId: 'iron', zoom: true });
     ui().close();
     expect(ui()).toMatchObject({ panel: 'none', mineId: null });
   });
