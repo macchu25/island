@@ -4,8 +4,13 @@ import './mining.css';
 
 /** The screen darkens for this long, then the island is switched. */
 export const SAIL_OUT_MS = 600;
-/** Then it clears for this long. The whole trip is 1200 ms (design 6.1: at most 2 s). */
+/** Then it clears for this long. The two fades are 1200 ms (design 6.1: at most 2 s). */
 export const SAIL_IN_MS = 600;
+/**
+ * Between the two fades the screen stays dark for this many animation frames. Mounting the new island blocks the page
+ * for a while (longer on a slow GPU); a fade started before that would be over by the time anything is drawn.
+ */
+export const SAIL_FRAMES = 2;
 
 const prefersReducedMotion = () =>
   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -30,15 +35,26 @@ function Trip() {
       arrive();
       landed();
     };
+    let frame = 0;
+    let end: ReturnType<typeof setTimeout> | undefined;
+    // Wait `left` frames with the new island mounted, then clear the screen.
+    const hold = (left: number) => {
+      if (left > 0) {
+        frame = requestAnimationFrame(() => hold(left - 1));
+        return;
+      }
+      setPhase('in');
+      end = setTimeout(landed, SAIL_IN_MS);
+    };
     const mid = setTimeout(() => {
       arrive();
-      setPhase('in');
+      hold(SAIL_FRAMES);
     }, SAIL_OUT_MS);
-    const end = setTimeout(landed, SAIL_OUT_MS + SAIL_IN_MS);
     window.addEventListener('keydown', skip);
     return () => {
       clearTimeout(mid);
       clearTimeout(end);
+      cancelAnimationFrame(frame);
       window.removeEventListener('keydown', skip);
     };
   }, [arrive, landed]);

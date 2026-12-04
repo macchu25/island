@@ -68,9 +68,9 @@ describe('scene state', () => {
     expect(ui().scene).toBe('home');
   });
 
-  it('openMine opens the mine card; close puts it away', () => {
+  it('openMine opens the mine card and turns the camera to that mine; close puts the card away', () => {
     ui().openMine('iron');
-    expect(ui()).toMatchObject({ panel: 'mine', mineId: 'iron' });
+    expect(ui()).toMatchObject({ panel: 'mine', mineId: 'iron', focus: { placeId: 'iron' } });
     ui().close();
     expect(ui()).toMatchObject({ panel: 'none', mineId: null });
   });

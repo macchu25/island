@@ -79,7 +79,8 @@ export const useUi = create<UiState>((set) => ({
     return { scene: s.sailing, focus: null };
   }),
   landed: () => set({ sailing: null }),
-  openMine: (placeId) => set({ panel: 'mine', behind: 'none', selectedChemicalId: null, mineId: placeId }),
+  // The camera turns to the mine too, so the card (right side of the screen) does not cover the mine it is about.
+  openMine: (placeId) => set({ panel: 'mine', behind: 'none', selectedChemicalId: null, mineId: placeId, focus: { placeId, key: ++focusKey } }),
   focusMine: (placeId) => set({ focus: { placeId, key: ++focusKey } }),
 }));
 

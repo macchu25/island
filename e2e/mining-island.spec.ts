@@ -158,13 +158,17 @@ test('a trip row in the HUD moves the camera to its mine', async ({ page }) => {
   await card.getByTestId('pick-c').click();
   expect((await post).status()).toBe(201);
   await card.getByRole('button', { name: 'Đóng' }).click();
+  const fromCopper = async () => {
+    const t = (await islandProbe(page, (pr: Probe) => pr.camera())).target;
+    return Math.hypot(t.x - COPPER.x, t.z - COPPER.z);
+  };
+  // Opening a mine turns the camera to it: look at Bãi cát first, about 29 units from the copper mine.
+  await clickNode(page, 'hit-site-sand');
+  await expect(card.getByRole('heading', { name: 'Bãi cát' })).toBeVisible();
+  await card.getByRole('button', { name: 'Đóng' }).click();
+  await expect.poll(fromCopper).toBeGreaterThan(25);
   await page.getByRole('button', { name: /Mỏ đồng · Hầm nông · C: tới mỏ/ }).click();
-  await expect
-    .poll(async () => {
-      const t = (await islandProbe(page, (pr: Probe) => pr.camera())).target;
-      return Math.hypot(t.x - COPPER.x, t.z - COPPER.z);
-    })
-    .toBeLessThan(0.5);
+  await expect.poll(fromCopper).toBeLessThan(0.5);
 });
 
 test('the home island never asks for a mining file, with or without the switch', async ({ page }) => {

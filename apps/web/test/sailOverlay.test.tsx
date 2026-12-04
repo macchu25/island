@@ -7,11 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/api/client', async (orig) => ({ ...(await orig<typeof import('../src/api/client')>()), apiFetch: vi.fn(() => new Promise(() => {})) }));
 import { TripList } from '../src/expeditions/TripList';
 import { HomeButton } from '../src/mining/HomeButton';
-import { SAIL_IN_MS, SAIL_OUT_MS, SailOverlay } from '../src/mining/SailOverlay';
+import { SAIL_FRAMES, SAIL_IN_MS, SAIL_OUT_MS, SailOverlay } from '../src/mining/SailOverlay';
 import { dockLabel, readyCount } from '../src/mining/state';
 import { useUi } from '../src/state/ui';
 
 const ui = () => useUi.getState();
+const FRAME_MS = 16;
+/** The new island gets this long to draw before the screen clears. */
+const HOLD_MS = SAIL_FRAMES * FRAME_MS;
 const reduced = (on: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: on && q.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
 
 beforeEach(() => {
@@ -19,6 +22,9 @@ beforeEach(() => {
   sessionStorage.clear();
   useUi.setState({ panel: 'none', behind: 'none', selectedChemicalId: null, pulse: null, scene: 'home', mineId: null, sailing: null, focus: null });
   reduced(false);
+  // One frame = 16 ms of the fake clock.
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(0), FRAME_MS) as unknown as number);
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -26,14 +32,17 @@ afterEach(() => {
 });
 
 describe('the ship transition', () => {
-  it('lasts 1200 ms, under the 2 s limit', () => expect(SAIL_OUT_MS + SAIL_IN_MS).toBe(1200));
+  it('lasts 1200 ms plus two frames, under the 2 s limit', () => {
+    expect(SAIL_OUT_MS + SAIL_IN_MS).toBe(1200);
+    expect(SAIL_OUT_MS + HOLD_MS + SAIL_IN_MS).toBeLessThan(2000);
+  });
 
   it('shows nothing while no trip is under way', () => {
     render(<SailOverlay />);
     expect(screen.queryByTestId('sail-overlay')).toBeNull();
   });
 
-  it('darkens, switches the island at 600 ms, clears, and is gone at 1200 ms', () => {
+  it('darkens, switches the island at 600 ms, stays dark until the new island has drawn, then clears and goes', () => {
     render(<SailOverlay />);
     act(() => ui().sail('mining'));
     expect(screen.getByTestId('sail-overlay')).toHaveAttribute('data-phase', 'out');
@@ -42,8 +51,13 @@ describe('the ship transition', () => {
     expect(ui().scene).toBe('home');
     act(() => { vi.advanceTimersByTime(1); });
     expect(ui()).toMatchObject({ scene: 'mining', sailing: 'mining' });
+    // Still dark: the fade back starts only after the new island's first frames, however long its mount took.
+    expect(screen.getByTestId('sail-overlay')).toHaveAttribute('data-phase', 'out');
+    act(() => { vi.advanceTimersByTime(HOLD_MS); });
     expect(screen.getByTestId('sail-overlay')).toHaveAttribute('data-phase', 'in');
-    act(() => { vi.advanceTimersByTime(SAIL_IN_MS); });
+    act(() => { vi.advanceTimersByTime(SAIL_IN_MS - 1); });
+    expect(ui().sailing).toBe('mining');
+    act(() => { vi.advanceTimersByTime(1); });
     expect(ui().sailing).toBeNull();
     expect(screen.queryByTestId('sail-overlay')).toBeNull();
   });
@@ -72,7 +86,7 @@ describe('the ship transition', () => {
     act(() => ui().sail('mining'));
     expect(screen.getByTestId('sail-overlay')).toHaveAttribute('data-motion', 'reduced');
     expect(document.querySelector('.sail-ship')).toBeNull();
-    act(() => { vi.advanceTimersByTime(SAIL_OUT_MS + SAIL_IN_MS); });
+    act(() => { vi.advanceTimersByTime(SAIL_OUT_MS + HOLD_MS + SAIL_IN_MS); });
     expect(ui()).toMatchObject({ scene: 'mining', sailing: null });
   });
 });
