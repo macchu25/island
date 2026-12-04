@@ -16,6 +16,7 @@ import { PauseBehindRooms } from '../island/PauseBehindRooms';
 import { StatsOverlay } from '../island/c/StatsOverlay';
 import { statsEnabled } from '../island/c/variant';
 import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
+import { MineCard } from '../mining/MineCard';
 import { MiningScene } from '../mining/MiningScene';
 import { miningEnabled } from '../mining/variant';
 import { WorkshopPanel } from '../workshop/WorkshopPanel';
@@ -87,6 +88,7 @@ export function LabScreen() {
       {room === 'workshop' && <WorkshopPanel />}
       {room === 'labs' && <LabsPanel />}
       {panel === 'monster' && <MonsterDetail />}
+      {panel === 'mine' && <MineCard />}
       {result && <DiscoveryOverlay result={result} onClose={() => setResult(null)} />}
       {/* Development readout over island C, `?stats=1` (alias `?rehearsal=1`) only. */}
       {statsEnabled(search) && <StatsOverlay />}
