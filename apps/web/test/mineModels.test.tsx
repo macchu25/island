@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ReactNode } from 'react';
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Object3D } from 'three';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
 
@@ -88,7 +88,10 @@ beforeEach(() => {
   reduced(false);
   useUi.setState({ panel: 'none', behind: 'none', selectedChemicalId: null, pulse: null, scene: 'mining', mineId: null, sailing: null, focus: null });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('mine models on the mining island', () => {
   it('without a manifest every mine is its stand-in and no model file is asked for', async () => {
@@ -115,6 +118,11 @@ describe('mine models on the mining island', () => {
 
   it('a file that fails to load leaves the stand-in in place', async () => {
     load.fail = true;
+    // React reports the error its boundary caught to the console and the window; both are expected here.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const swallow = (e: ErrorEvent) => e.preventDefault();
+    window.addEventListener('error', swallow);
+    onTestFinished(() => window.removeEventListener('error', swallow));
     const r = await world({ version: 1, files: { iron: IRON } });
     expect(has(r.scene, 'model-iron')).toBe(false);
     expect(has(r.scene, 'shape-iron')).toBe(true);
