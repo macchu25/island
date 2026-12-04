@@ -1,6 +1,7 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CylinderGeometry, MeshBasicMaterial, type Mesh } from 'three';
+import { miningEnabled } from '../mining/variant';
 import { useUi } from '../state/ui';
 import { BreedingMachine } from './BreedingMachine';
 import { IslandAsset, useShadowRefresh } from './IslandAsset';
@@ -150,6 +151,7 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
   const plot = LAYOUT.buildings[id];
   const open = useUi((s) => s.open);
   const pulseHud = useUi((s) => s.pulseHud);
+  const sail = useUi((s) => s.sail);
   const [top, setTop] = useState(FALLBACK_TOP[id]);
   const onTop = useCallback((t: number) => setTop(t), []);
   useShadowRefresh(id);
@@ -160,7 +162,8 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
     if (id === 'codex') open('codex');
     else if (id === 'breeding') open('breeding');
     else if (id === 'market') open('market');
-    else if (id === 'dock') open('expedition');
+    // With the mining switch on, the dock is where the ship leaves; without it, it opens the list panel as before.
+    else if (id === 'dock') (miningEnabled(window.location.search) ? sail('mining') : open('expedition'));
     else if (id === 'workshop') open('workshop');
     else pulseHud('extractor');
   };

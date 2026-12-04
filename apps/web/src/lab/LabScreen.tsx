@@ -16,6 +16,8 @@ import { PauseBehindRooms } from '../island/PauseBehindRooms';
 import { StatsOverlay } from '../island/c/StatsOverlay';
 import { statsEnabled } from '../island/c/variant';
 import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
+import { MiningScene } from '../mining/MiningScene';
+import { miningEnabled } from '../mining/variant';
 import { WorkshopPanel } from '../workshop/WorkshopPanel';
 import { MarketPanel } from '../market/MarketPanel';
 import { LabsPanel } from '../labs/LabsPanel';
@@ -27,6 +29,7 @@ export function LabScreen() {
   const me = useMe().data;
   const panel = useUi((s) => s.panel);
   const behind = useUi((s) => s.behind);
+  const scene = useUi((s) => s.scene);
   // The monster detail is a card over the panel it was opened from, which stays open (and mounted) under it.
   const room = panel === 'monster' ? behind : panel;
   const [result, setResult] = useState<CollectResponse | null>(null);
@@ -66,7 +69,12 @@ export function LabScreen() {
           gl.shadowMap.needsUpdate = true;
         }}
       >
-        <IslandView search={search} running={running} hudRects={hudRects} onDpr={setDpr} />
+        {/* One island at a time: the mining island (only with the `mining=1` switch) replaces the home island. */}
+        {scene === 'mining' && miningEnabled(search) ? (
+          <MiningScene hudRects={hudRects} onDpr={setDpr} />
+        ) : (
+          <IslandView search={search} running={running} hudRects={hudRects} onDpr={setDpr} />
+        )}
         {/* Once per canvas, beside the scene: the island stops drawing under a room, whichever scene is shown. */}
         <PauseBehindRooms />
       </Canvas>

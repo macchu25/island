@@ -30,6 +30,11 @@ const BLOB_GEO = new CircleGeometry(0.55, 24).rotateX(-Math.PI / 2);
 let blobMat: MeshBasicMaterial | undefined;
 const blobMaterial = () =>
   (blobMat ??= new MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+/** The soft round shadow under a standing monster (the island's shadow map is static, so monsters do not cast into it). */
+export function BlobShadow() {
+  return <mesh geometry={BLOB_GEO} material={blobMaterial()} position={[0, 0.01, 0]} renderOrder={1} />;
+}
+
 const HIT_GEO = new CylinderGeometry(0.55, 0.55, 1.3, 10).translate(0, 0.65, 0);
 const HIT_MAT = new MeshBasicMaterial({ visible: false });
 
@@ -49,7 +54,7 @@ function IslandMonster({ p }: { p: Placed }) {
       scale={MONSTER_ISLAND_SCALE}
     >
       <MonsterModel monster={p.monster} label={p.label} badge={`×${p.count}`} phase={p.phase} />
-      <mesh geometry={BLOB_GEO} material={blobMaterial()} position={[0, 0.01, 0]} renderOrder={1} />
+      <BlobShadow />
       <mesh
         name="hit"
         geometry={HIT_GEO}
