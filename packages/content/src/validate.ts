@@ -22,6 +22,11 @@ export type IssueCode =
   | 'FLOOR_FREE_RANGE'
   | 'FLOOR_ABOVE_COST'
   | 'PLACE_DROP_UNKNOWN'
+  | 'PLACE_LAB_UNKNOWN' // a lab rule names a lab that economy.yaml does not sell
+  | 'PLACE_MATCH_UNKNOWN' // a sender or gate match names a chemical that is not in the catalog
+  | 'PLACE_OPTION_MISMATCH' // a choice place's own drops, time or fee differ from its first option
+  | 'PLACE_GATE_OPEN' // a gate on a place that needs no permit (the open places must take every monster)
+  | 'PLACE_GATE_LOCKOUT' // a gate that admits no chemical every player can get
   | 'LAB_UNLOCK_OVERLAP'
   | 'LAB_UNKNOWN_VALUE'
   | 'PLACE_DUPLICATE'

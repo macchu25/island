@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTRACTOR_ELEMENTS, PlaceSchema, type Catalog, type ConditionPrices, type Economy, type Place, type ReactionDef } from '@chemimon/shared';
+import { EXTRACTOR_ELEMENTS, STARTER_ELEMENTS, PlaceSchema, habitatFor, expeditionYield, tripPlan, type Catalog, type ConditionPrices, type Economy, type Place, type ReactionDef } from '@chemimon/shared';
 import { cheapestRuleFee, loadCatalog, loadEconomy, productionCosts, validateEconomy } from '../src/index';
 
 const prices: ConditionPrices = {
@@ -127,5 +127,131 @@ describe('shipped data', () => {
     const e = loadEconomy();
     expect(e.starterCoins).toBe(200);
     expect(validateEconomy(c, e, EXTRACTOR_ELEMENTS)).toEqual([]);
+  });
+});
+
+describe('place rules: checks', () => {
+  const place = (id: string, drops: [string, number][], fee: number, extra: Record<string, unknown> = {}): Place => PlaceSchema.parse({ id, name: id, drops: drops.map(([chemicalId, count]) => ({ chemicalId, count })), durationS: 60, fee, permitPrice: 0, bonusHabitat: 'metal', ...extra });
+  const good: Economy = { starterCoins: 200, conditionPrices: prices, labs: [{ id: 'cold', name: 'Phòng lạnh', unlocks: { temperatureC: [-78] }, price: 60 }], catalystPrices: { Fe: 1, Pt: 1, V2O5: 1, MnO2: 1 }, floorPrices: { a: 1, b: 3, c: 1, d: 1 }, places: [] };
+  const run = (places: Economy['places'], floors = good.floorPrices) => validateEconomy(cat, { ...good, floorPrices: floors, places }, ['a', 'b']).map((i) => i.code);
+  const opt = (id: string, drops: [string, number][], fee: number, durationS = 60) => ({ id, label: id, drops: drops.map(([chemicalId, count]) => ({ chemicalId, count })), durationS, fee });
+
+  it('a lab rule must name a real lab', () => {
+    expect(run([place('p', [['c', 1]], 0, { rule: { kind: 'lab', labId: 'cold', drops: [{ chemicalId: 'c', count: 2 }] } })])).toEqual([]);
+    expect(run([place('p', [['c', 1]], 0, { rule: { kind: 'lab', labId: 'nolab', drops: [{ chemicalId: 'c', count: 2 }] } })])).toEqual(['PLACE_LAB_UNKNOWN']);
+  });
+  it('a match must name chemicals of the catalog', () => {
+    expect(run([place('p', [['c', 1]], 0, { rule: { kind: 'sender', match: { chemicalIds: ['a'] } } })])).toEqual([]);
+    expect(run([place('p', [['c', 1]], 0, { rule: { kind: 'sender', match: { chemicalIds: ['a', 'zz'] } } })])).toEqual(['PLACE_MATCH_UNKNOWN']);
+  });
+  it('the place-level drops, time and fee must equal the first option', () => {
+    expect(run([place('p', [['c', 4]], 0, { rule: { kind: 'choice', options: [opt('s', [['c', 4]], 0), opt('l', [['c', 9]], 0, 600)] } })])).toEqual([]);
+    expect(run([place('p', [['c', 4]], 0, { rule: { kind: 'choice', options: [opt('s', [['c', 5]], 0), opt('l', [['c', 9]], 0)] } })])).toEqual(['PLACE_OPTION_MISMATCH']);
+    expect(run([place('p', [['c', 4]], 0, { rule: { kind: 'choice', options: [opt('s', [['c', 4]], 0, 61), opt('l', [['c', 9]], 0)] } })])).toEqual(['PLACE_OPTION_MISMATCH']);
+    expect(run([place('p', [['c', 4]], 0, { rule: { kind: 'choice', options: [opt('s', [['c', 4]], 1), opt('l', [['c', 9]], 0)] } })])).toEqual(['PLACE_OPTION_MISMATCH']);
+  });
+  it('option and lab drops must be in the catalog', () => {
+    expect(run([place('p', [['c', 4]], 0, { rule: { kind: 'choice', options: [opt('s', [['c', 4]], 0), opt('l', [['zz', 9]], 0)] } })])).toEqual(['PLACE_DROP_UNKNOWN']);
+    expect(run([place('p', [['c', 1]], 0, { rule: { kind: 'lab', labId: 'cold', drops: [{ chemicalId: 'zz', count: 2 }] } })])).toEqual(['PLACE_DROP_UNKNOWN']);
+  });
+  it('a gate needs a permit place and must admit a chemical every player can get', () => {
+    // every fixture chemical is a gas compound; `a` and `b` are the free ones
+    expect(run([place('p', [['c', 1]], 0, { permitPrice: 10, rule: { kind: 'gate', match: { phase: 'gas' } } })])).toEqual([]);
+    expect(run([place('p', [['c', 1]], 0, { rule: { kind: 'gate', match: { phase: 'gas' } } })])).toEqual(['PLACE_GATE_OPEN']);
+    expect(run([place('p', [['c', 1]], 0, { permitPrice: 10, rule: { kind: 'gate', match: { phase: 'solid' } } })])).toEqual(['PLACE_GATE_LOCKOUT']);
+    expect(run([place('p', [['c', 1]], 0, { permitPrice: 10, rule: { kind: 'gate', match: { chemicalIds: ['d'] } } })])).toEqual(['PLACE_GATE_LOCKOUT']);
+  });
+  it('the cost of a drop is the cheapest over every option, with the lab owned', () => {
+    const copper = [place('copper', [['c', 4]], 10, { rule: { kind: 'choice', options: [opt('shallow', [['c', 4]], 10), opt('deep', [['c', 12]], 25)] } })];
+    expect(productionCosts({ ...cat, reactions: [] }, { ...good, places: copper }, ['a', 'b']).get('c')).toBeCloseTo(25 / 18);
+    const well = [place('well', [['c', 3]], 20, { rule: { kind: 'lab', labId: 'cold', drops: [{ chemicalId: 'c', count: 5 }] } })];
+    expect(productionCosts({ ...cat, reactions: [] }, { ...good, places: well }, ['a', 'b']).get('c')).toBeCloseTo(20 / 7);
+  });
+  it('a drop of any fee-0 option is a free chemical', () => {
+    const salt = [place('salt', [['c', 4]], 0, { rule: { kind: 'choice', options: [opt('s', [['c', 4]], 0), opt('l', [['d', 9]], 0)] } })];
+    expect(run(salt, { ...good.floorPrices, d: 5 })).toEqual(['FLOOR_FREE_RANGE']);
+    expect(run(salt, { ...good.floorPrices, d: 3 })).toEqual([]);
+  });
+});
+
+describe('place rules: shipped data', () => {
+  const c = loadCatalog();
+  const e = loadEconomy();
+  const byId = (id: string) => e.places.find((p) => p.id === id)!;
+  const chem = (id: string) => c.chemicals.find((x) => x.id === id)!;
+  const none = new Set<string>();
+  /** The 8 places as they were before the rules (2026-12-03). */
+  const before: Record<string, { drops: [string, number][]; bonusHabitat: string; durationS: number; fee: number }> = {
+    sand: { drops: [['sio2', 4]], bonusHabitat: 'quarry', durationS: 600, fee: 0 },
+    salt: { drops: [['nacl', 4]], bonusHabitat: 'spring', durationS: 600, fee: 0 },
+    iron: { drops: [['fe2o3', 3], ['fe3o4', 2]], bonusHabitat: 'metal', durationS: 900, fee: 10 },
+    copper: { drops: [['cuo', 4]], bonusHabitat: 'metal', durationS: 900, fee: 10 },
+    air: { drops: [['n2', 2], ['o2', 2], ['ar', 1], ['ne', 1]], bonusHabitat: 'gas', durationS: 1200, fee: 20 },
+    well: { drops: [['he', 3]], bonusHabitat: 'noble', durationS: 1200, fee: 20 },
+    gold: { drops: [['au', 2], ['ag', 2]], bonusHabitat: 'metal', durationS: 1800, fee: 30 },
+    volcano: { drops: [['s8', 4]], bonusHabitat: 'crystal', durationS: 1800, fee: 30 },
+  };
+
+  it('each place has the rule kind of the design', () => {
+    expect(e.places.map((p) => `${p.id}:${p.rule.kind}`)).toEqual([
+      'sand:none', 'salt:choice', 'iron:choice', 'copper:choice', 'air:lab', 'well:lab', 'gold:sender', 'volcano:gate',
+    ]);
+    expect(byId('air').rule).toMatchObject({ labId: 'cold' });
+    expect(byId('well').rule).toMatchObject({ labId: 'pressure' });
+    expect(byId('gold').rule).toMatchObject({ match: { chemicalIds: ['h2o'] } });
+    expect(byId('volcano').rule).toMatchObject({ match: { phase: 'solid' } });
+  });
+  it('each place states its rule and its reason', () => {
+    for (const p of e.places) {
+      expect(p.ruleText, p.id).not.toBe('');
+      expect(p.reason, p.id).not.toBe('');
+    }
+  });
+  it('the design numbers', () => {
+    const plan = (place: string, sender: string, option?: string, labs: string[] = []) => tripPlan(byId(place), chem(sender), option, new Set(labs));
+    expect(plan('salt', 'c', 'long')).toMatchObject({ drops: [{ chemicalId: 'nacl', count: 12 }], durationS: 3600, fee: 0 });
+    expect(plan('iron', 'c', 'black')).toMatchObject({ drops: [{ chemicalId: 'fe3o4', count: 5 }], durationS: 900, fee: 10 });
+    expect(plan('iron', 'c')).toMatchObject({ optionId: 'red', drops: [{ chemicalId: 'fe2o3', count: 5 }] });
+    expect(plan('copper', 'c', 'deep')).toMatchObject({ drops: [{ chemicalId: 'cuo', count: 10 }], durationS: 1800, fee: 25 });
+    expect(plan('air', 'c', undefined, ['cold'])).toMatchObject({ drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'o2', count: 2 }, { chemicalId: 'ar', count: 2 }, { chemicalId: 'ne', count: 2 }] });
+    expect(plan('air', 'h2', undefined, ['cold'])).toMatchObject({ drops: [{ chemicalId: 'n2', count: 3 }, { chemicalId: 'o2', count: 3 }, { chemicalId: 'ar', count: 3 }, { chemicalId: 'ne', count: 3 }] });
+    expect(plan('well', 'ne', undefined, ['pressure'])).toMatchObject({ drops: [{ chemicalId: 'he', count: 7 }] });
+    expect(plan('gold', 'h2o')).toMatchObject({ drops: [{ chemicalId: 'au', count: 3 }, { chemicalId: 'ag', count: 3 }] });
+    expect(plan('volcano', 'h2o')).toEqual({ ok: false, error: 'SENDER_NOT_ALLOWED' });
+  });
+  it('no species that may enter a place brings back less than before (first option, no lab)', () => {
+    let refused = 0;
+    for (const p of e.places) {
+      const old = before[p.id]!;
+      expect(p.bonusHabitat, p.id).toBe(old.bonusHabitat);
+      expect(p.durationS, p.id).toBe(old.durationS);
+      expect(p.fee, p.id).toBe(old.fee);
+      for (const sender of c.chemicals) {
+        const was = expeditionYield({ drops: old.drops.map(([chemicalId, count]) => ({ chemicalId, count })), bonusHabitat: old.bonusHabitat as Place['bonusHabitat'] }, habitatFor(sender));
+        const now = tripPlan(p, sender, undefined, none);
+        if (!now.ok) {
+          expect(p.id, `${sender.id} refused at ${p.id}`).toBe('volcano');
+          refused++;
+          continue;
+        }
+        const total = (xs: { count: number }[]) => xs.reduce((s, d) => s + d.count, 0);
+        expect(total(now.drops), `${sender.id} at ${p.id}`).toBeGreaterThanOrEqual(total(was));
+        if (p.id === 'iron') continue; // iron is compared by total: one seam per trip
+        for (const d of was) expect(now.drops.find((x) => x.chemicalId === d.chemicalId)?.count ?? 0, `${sender.id} at ${p.id}: ${d.chemicalId}`).toBeGreaterThanOrEqual(d.count);
+      }
+    }
+    expect(refused).toBe(c.chemicals.filter((x) => x.phaseAt25C !== 'solid').length);
+  });
+  it('a new player is never locked out: the 6 starters enter the 4 open places, and C and Na enter the volcano', () => {
+    for (const id of STARTER_ELEMENTS) for (const place of ['sand', 'salt', 'iron', 'copper']) expect(tripPlan(byId(place), chem(id), undefined, none).ok, `${id} at ${place}`).toBe(true);
+    for (const id of ['c', 'na']) expect(tripPlan(byId('volcano'), chem(id), undefined, none).ok, id).toBe(true);
+  });
+  it('the costs under the rules', () => {
+    const costs = productionCosts(c, e, EXTRACTOR_ELEMENTS);
+    expect(costs.get('he')).toBeCloseTo(20 / 7);
+    expect(costs.get('ar')).toBeCloseTo(20 / 12);
+    expect(costs.get('ne')).toBeCloseTo(20 / 12);
+    expect(costs.get('cuo')).toBeCloseTo(10 / 6);
+    expect(e.floorPrices).toMatchObject({ he: 2, ar: 1, ne: 1 });
   });
 });
