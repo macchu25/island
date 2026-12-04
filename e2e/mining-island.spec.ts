@@ -260,9 +260,14 @@ test('ten trips between the islands keep the GPU memory level', async ({ page })
     await out();
     await home();
   }
-  expect(await memory()).toEqual(home4); // after swap 10
+  // A leak is growth. A reading can be lower by a texture that is not uploaded again yet, so the check is "no more than".
+  const home10 = await memory();
+  expect(home10.geometries).toBeLessThanOrEqual(home4.geometries);
+  expect(home10.textures).toBeLessThanOrEqual(home4.textures);
   await out();
-  expect(await memory()).toEqual(mining3);
+  const mining11 = await memory();
+  expect(mining11.geometries).toBeLessThanOrEqual(mining3.geometries);
+  expect(mining11.textures).toBeLessThanOrEqual(mining3.textures);
 });
 
 test('the home island never asks for a mining file, with or without the switch', async ({ page }) => {
