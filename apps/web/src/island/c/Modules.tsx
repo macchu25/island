@@ -16,7 +16,8 @@ import { e2eProbeEnabled } from '../E2EProbe';
 import { LAYOUT, type BuildingId } from '../layout';
 import { FLAT_SEA, GLOW_MATERIAL, lin, WATER } from './look';
 import { ISLAND_C_DIR, type GlowKind, type IslandCManifest } from './manifest';
-import { defaultTextureLoad, MaterialLibrary } from './materials';
+import type { MaterialLibrary } from './materials';
+import { acquireLibrary, releaseLibrary } from './sharedLibrary';
 import { LEVELS, tierOf, type Level } from './quality';
 import { FallbackIsland } from '../Terrain';
 import { LOAD_TIMEOUT_MS } from './tier';
@@ -235,10 +236,11 @@ export function ModuleLoader({
   // Created in an effect so StrictMode's mount, unmount, mount ends with one live library.
   const [own, setOwn] = useState<{ library: MaterialLibrary; looks: Looks } | null>(null);
   useEffect(() => {
-    const o = { library: new MaterialLibrary(defaultTextureLoad()), looks: new Looks() };
+    // The library is shared with the mining island and outlives the trip between the two (sharedLibrary.ts).
+    const o = { library: acquireLibrary(), looks: new Looks() };
     setOwn(o);
     return () => {
-      o.library.dispose();
+      releaseLibrary();
       o.looks.dispose();
     };
   }, []);

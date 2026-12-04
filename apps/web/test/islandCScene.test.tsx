@@ -65,6 +65,10 @@ import { Glow, type GlowPoint } from '../src/island/c/Glow';
 import { parseIslandCManifest, type IslandCManifest } from '../src/island/c/manifest';
 import { LAYOUT } from '../src/island/layout';
 import type { Level } from '../src/island/c/quality';
+import { dropLibraryNow } from '../src/island/c/sharedLibrary';
+
+// The material library outlives a scene for 10 s (shared with the mining island): each test starts without the last one's.
+afterEach(() => dropLibraryNow());
 
 const MANIFEST_TEXT = readFileSync(join(__dirname, '../public/assets/island-c/manifest.json'), 'utf8');
 const MANIFEST = parseIslandCManifest(JSON.parse(MANIFEST_TEXT))!;

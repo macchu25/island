@@ -4,7 +4,8 @@ import { Component, createContext, Suspense, useContext, useEffect, useMemo, use
 import { Group, Vector3, type Mesh, type Object3D } from 'three';
 import { BlobShadow } from '../island/IslandMonsters';
 import { Glow } from '../island/c/Glow';
-import { defaultTextureLoad, MaterialLibrary } from '../island/c/materials';
+import type { MaterialLibrary } from '../island/c/materials';
+import { acquireLibrary, releaseLibrary } from '../island/c/sharedLibrary';
 import { Looks, prepare } from '../island/c/Modules';
 import { LOAD_TIMEOUT_MS } from '../island/c/tier';
 import { MINING_DIR, type MineFile } from './manifest';
@@ -14,20 +15,22 @@ interface Shared { library: MaterialLibrary; looks: Looks }
 const SharedContext = createContext<Shared | null>(null);
 
 /**
- * Owns what the mine models of the mining island share: the slot material library (the home island's textures)
- * and the code-defined looks. One texture step per frame, at most one upload, as on the home island.
+ * Holds what the mine models of the mining island share: the slot material library (the same object the home
+ * island uses) and this scene's code-defined looks. One texture step per frame, at most one upload, as on the home island.
  */
 export function MineModelsProvider({ children }: { children: ReactNode }) {
   const gl = useThree((s) => s.gl);
   // Created in an effect so StrictMode's mount, unmount, mount ends with one live library.
   const [own, setOwn] = useState<Shared | null>(null);
   useEffect(() => {
-    const o = { library: new MaterialLibrary(defaultTextureLoad()), looks: new Looks() };
+    // The home island's library, kept across the trip. After a reload on the mining island it has no textures yet:
+    // then this scene asks for the full set. Otherwise the home island's set stays (it follows the quality level).
+    const o = { library: acquireLibrary(), looks: new Looks() };
     setOwn(o);
     // A texture that fails leaves its slot on the flat fallback colour; it never blocks the geometry.
-    void o.library.setTier('high', { normalMaps: true }).catch(() => {});
+    if (!o.library.hasSet) void o.library.setTier('high', { normalMaps: true }).catch(() => {});
     return () => {
-      o.library.dispose();
+      releaseLibrary();
       o.looks.dispose();
     };
   }, []);

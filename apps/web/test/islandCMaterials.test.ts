@@ -370,6 +370,29 @@ describe('island C material library', () => {
       for (const t of [m.map!, m.roughnessMap!]) expect(disposed.has(t), `${s}: an assigned texture was disposed`).toBe(false);
     }
   });
+  it('asking again for the set already shown settles without a frame (a scene that comes back to a kept library)', async () => {
+    const lib = new MaterialLibrary(fakeLoad());
+    lib.apply(new Group().add(meshNamed('slot:grass', 0x336622, true)));
+    expect(lib.hasSet).toBe(false);
+    let calls = 0;
+    lib.attach({ initTexture: () => void (calls += 1) });
+    await lib.setTier('low');
+    expect(lib.hasSet).toBe(true);
+    for (let i = 0; i < 5; i++) lib.step(); // only 5 of its 20 textures are on the GPU yet
+    const map = lib.material('grass').map;
+    // The scene goes and another one takes the library over: no step runs between these lines.
+    lib.attach(null);
+    lib.attach({ initTexture: () => void (calls += 1) });
+    let settled = false;
+    void lib.setTier('low').then(() => void (settled = true));
+    await new Promise((res) => setTimeout(res, 0));
+    expect(settled).toBe(true);
+    expect(lib.material('grass').map).toBe(map);
+    // The rest of the set still goes to the GPU one per frame.
+    for (let i = 0; i < 25; i++) lib.step();
+    expect(calls).toBe(20);
+    expect(lib.busy).toBe(false);
+  });
   it('covers every slot', () => {
     expect(SLOTS).toHaveLength(10);
   });

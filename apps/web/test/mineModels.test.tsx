@@ -9,11 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
 
 // The material library is tested on its own (islandCMaterials); here it only records what the mining scene asks of it.
-const lib = vi.hoisted(() => ({ tiers: [] as unknown[][], applied: 0, disposed: 0 }));
+const lib = vi.hoisted(() => ({ tiers: [] as unknown[][], applied: 0, disposed: 0, hasSet: false }));
 vi.mock('../src/island/c/materials', async (orig) => ({
   ...(await orig<typeof import('../src/island/c/materials')>()),
   defaultTextureLoad: () => async () => null,
   MaterialLibrary: class {
+    get hasSet() { return lib.hasSet; }
     attach() {}
     step() {}
     apply() { lib.applied += 1; }
@@ -84,6 +85,7 @@ beforeEach(() => {
   load.urls.length = 0;
   load.fail = false;
   lib.tiers.length = 0;
+  lib.hasSet = false;
   files.clear();
   reduced(false);
   useUi.setState({ panel: 'none', behind: 'none', selectedChemicalId: null, pulse: null, scene: 'mining', mineId: null, sailing: null, focus: null });
@@ -160,8 +162,21 @@ describe('mine models on the mining island', () => {
     expect(run.position.toArray()).toEqual([0, 0, 0]);
   });
 
-  it('the mining scene asks the library for the full texture set', async () => {
+  it('on a library without textures (a reload on the mining island) the scene asks for the full texture set', async () => {
     await world({ version: 1, files: { iron: IRON } });
     expect(lib.tiers).toEqual([['high', { normalMaps: true }]]);
+  });
+
+  it('on a library the home island already filled, the scene leaves that texture set in place', async () => {
+    lib.hasSet = true;
+    await world({ version: 1, files: { iron: IRON } });
+    expect(lib.tiers).toEqual([]);
+  });
+
+  it('leaving the scene does not dispose the library at once: the home island takes it over', async () => {
+    const before = lib.disposed;
+    const r = await world({ version: 1, files: { iron: IRON } });
+    await r.unmount();
+    expect(lib.disposed).toBe(before);
   });
 });

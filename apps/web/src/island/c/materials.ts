@@ -298,6 +298,11 @@ export class MaterialLibrary {
     return p;
   }
 
+  /** True once a texture set has been asked for (setTier). A library without one shows the flat fallback colours. */
+  get hasSet(): boolean {
+    return this.tierToken > 0;
+  }
+
   async setTier(tier: Tier, options: { normalMaps?: boolean } = {}): Promise<void> {
     const token = ++this.tierToken;
     const normalMaps = tier === 'high' && (options.normalMaps ?? true);
@@ -323,6 +328,19 @@ export class MaterialLibrary {
     for (const r of results) {
       const now = this.entry(r.slot).maps;
       next.set(r.slot, { map: r.map ?? now.map, normalMap: r.wantsNormal ? (r.normalMap ?? now.normalMap) : FLAT_NORMAL, mr: r.mr ?? now.mr });
+    }
+    // The set already shown (the library is shared and outlives a scene; the next scene asks again): nothing to
+    // switch, so nothing to wait for. Its textures not on the GPU yet still go there one per frame.
+    const shown = this.switched && [...next].every(([slot, m]) => {
+      const now = this.entry(slot).maps;
+      return now.map === m.map && now.normalMap === m.normalMap && now.mr === m.mr;
+    });
+    if (shown) {
+      const waiting = this.pending;
+      this.pending = null;
+      waiting?.resolve();
+      if (this.uploader) this.warm = this.realTextures(next).filter((t) => !this.uploaded.has(t));
+      return;
     }
     if (!this.uploader || !this.switched) {
       this.switchTo(next);
