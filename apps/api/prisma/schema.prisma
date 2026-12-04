@@ -187,6 +187,8 @@ model Expedition {
   readyAt           DateTime         @map("ready_at") @db.Timestamptz(3)
   result            Json
   collectOutcome    Json?            @map("collect_outcome")
+  /// The option of a choice place this trip took (economy.yaml content, so no foreign key). Null: no options.
+  optionId          String?          @map("option_id")
   player            User             @relation(fields: [playerId], references: [id], onDelete: Cascade)
   monster           Chemical         @relation(fields: [monsterChemicalId], references: [id])
 

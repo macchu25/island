@@ -28,6 +28,25 @@ export const fixtureEconomy: Economy = {
       drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'o2', count: 2 }, { chemicalId: 'ar', count: 1 }, { chemicalId: 'ne', count: 1 }],
       durationS: 1200, fee: 20, permitPrice: 60, bonusHabitat: 'gas',
     }),
+    // One place per rule kind. No fixture chemical lives in metal, noble or quarry, so these never get the habitat bonus.
+    place({
+      id: 'seam', name: 'Mỏ hai vỉa', drops: [{ chemicalId: 'fe2o3', count: 5 }], durationS: 900, fee: 10, permitPrice: 0, bonusHabitat: 'metal',
+      rule: { kind: 'choice', options: [
+        { id: 'red', label: 'Vỉa đỏ', drops: [{ chemicalId: 'fe2o3', count: 5 }], durationS: 900, fee: 10 },
+        { id: 'black', label: 'Vỉa đen', drops: [{ chemicalId: 'fe3o4', count: 5 }], durationS: 600, fee: 12 },
+      ] },
+      ruleText: 'Chọn vỉa đỏ hoặc vỉa đen.', reason: 'Sắt có hai loại quặng.',
+    }),
+    place({
+      id: 'tower', name: 'Tháp lạnh', drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 1 }], durationS: 1200, fee: 20, permitPrice: 0, bonusHabitat: 'noble',
+      rule: { kind: 'lab', labId: 'cold', drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 2 }] },
+      ruleText: 'Có Phòng lạnh: Ar gấp đôi.', reason: 'Không khí được làm lạnh.',
+    }),
+    place({
+      id: 'volcano', name: 'Miệng núi lửa', drops: [{ chemicalId: 's8', count: 4 }], durationS: 1800, fee: 30, permitPrice: 100, bonusHabitat: 'quarry',
+      rule: { kind: 'gate', match: { phase: 'solid' } },
+      ruleText: 'Chỉ quái thể rắn được vào.', reason: 'Miệng núi lửa rất nóng.',
+    }),
   ],
   conditionPrices: {
     temperatureC: { '-78': 20, '25': 0, '200': 5, '450': 15, '1000': 40, '2500': 120 },
