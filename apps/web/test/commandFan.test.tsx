@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../src/api/client', async (orig) => ({ ...(await orig<typeof import('../src/api/client')>()), apiFetch: vi.fn(() => new Promise(() => {})) }));
-import { ARC_MIN_SCALE, arcScale, CommandFan, fanOffsets, NAV } from '../src/hud/CommandFan';
+import { CommandFan, NAV } from '../src/hud/CommandFan';
 import { Hud } from '../src/hud/Hud';
 import { useUi } from '../src/state/ui';
 
@@ -224,18 +224,4 @@ it('in the HUD: Shift+Tab from the open fan to a running row closes the fan and 
   expect(document.querySelector('.hud-slot-ext')).not.toHaveAttribute('inert');
   expect(document.querySelector('.hud-slot-quests')).not.toHaveAttribute('inert');
   expect(at).toHaveFocus();
-});
-
-it('the arc fits the screen: scale 1 at 1080 px, smaller on a short screen, never below the minimum; 8 items top to bottom', () => {
-  expect(arcScale(968)).toBe(1);
-  expect(arcScale(623)).toBeCloseTo((623 - 56) / 715, 5);
-  expect(arcScale(200)).toBe(ARC_MIN_SCALE);
-  const at1 = fanOffsets(8, 1);
-  // The mockup's positions (stage px from the button centre at 1920 x 1080).
-  expect(at1[0]).toEqual({ x: -75, y: -715 });
-  expect(at1[7]).toEqual({ x: -131, y: -74 });
-  for (let i = 1; i < 8; i++) expect(at1[i]!.y).toBeGreaterThan(at1[i - 1]!.y);
-  // Neighbours stay more than one 64 px button apart at the scale of a 720 px screen.
-  const at720 = fanOffsets(8, arcScale(623));
-  for (let i = 1; i < 8; i++) expect(Math.hypot(at720[i]!.x - at720[i - 1]!.x, at720[i]!.y - at720[i - 1]!.y)).toBeGreaterThan(64);
 });

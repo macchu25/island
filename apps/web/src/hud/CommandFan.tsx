@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import { useUi, type Panel } from '../state/ui';
 import { BookIcon, BreedIcon, CloseIcon, FlaskIcon, GearIcon, MarketIcon, ShipIcon, SlidersIcon, TableIcon } from './icons';
 import { useReadyCounts, type ReadyCounts } from './useReadyCounts';
@@ -15,30 +15,8 @@ export const NAV: { panel: Panel; label: string; Icon: ComponentType<{ size?: nu
 ];
 export const SETTINGS_LABEL = 'Cài đặt';
 
-/**
- * The arc the fan's items sit on, in px from the command button's centre, for a 1080 px tall screen: a circle whose
- * centre lies off the right edge, so the items bulge toward the island, the first one at the top.
- */
-export const ARC = { cx: 196, cy: -368, r: 440, from: 128, to: 222 } as const;
-/** Height of the arc from the command button's centre to the top item's centre, at scale 1. */
-export const ARC_SPAN = 715;
-/** The top item's centre stays at least this far below the top of the screen. */
-export const ARC_TOP_GAP = 56;
-/** Smallest scale of the arc (the items keep their size; only the spacing shrinks). */
-export const ARC_MIN_SCALE = 0.6;
-/** Open animation: the item next to the button first, then one every STAGGER_MS up the arc. */
+/** Open animation: the item next to the command button first, then one every STAGGER_MS toward the left. */
 export const STAGGER_MS = 28;
-
-/** Each item's offset from the command button's centre, in px, for `n` items on the arc scaled by `scale`. */
-export function fanOffsets(n: number, scale: number): { x: number; y: number }[] {
-  return Array.from({ length: n }, (_, i) => {
-    const t = ((ARC.from + (i * (ARC.to - ARC.from)) / (n - 1)) * Math.PI) / 180;
-    return { x: Math.round((ARC.cx + ARC.r * Math.cos(t)) * scale), y: Math.round((ARC.cy - ARC.r * Math.sin(t)) * scale) };
-  });
-}
-
-/** Scale of the arc for a command button whose centre is `centreY` px below the top of the screen. */
-export const arcScale = (centreY: number) => Math.max(ARC_MIN_SCALE, Math.min(1, (centreY - ARC_TOP_GAP) / ARC_SPAN));
 
 /** A mint count badge ("ready"); its digits extend the button's accessible description. */
 function Pip({ id, n, className = '' }: { id: string; n: number; className?: string }) {
@@ -46,9 +24,10 @@ function Pip({ id, n, className = '' }: { id: string; n: number; className?: str
 }
 
 /**
- * The command button, bottom right, and the fan of 8 buttons it opens along an arc: the 7 rooms and "Cài đặt".
+ * The command button, bottom right, and the bar of 8 buttons it opens in one horizontal row to its left: the 7 rooms
+ * and "Cài đặt", left to right, each with its label on a plate under it.
  * Closed: a round button with the flask and a pulsing ring (still under reduced motion), and the total of the ready
- * pips. Open: an X; the items fly out one after another (transform and opacity only), each with its label on a plate.
+ * pips. Open: an X; the items slide out one after another (transform and opacity only).
  * Clicking outside, Escape, or choosing an item closes it. Focus goes to the first item on open and back to the command
  * button on close (before a room or the settings panel opens, so they give focus back to it). Arrow keys, Home and End
  * move between the items. `onOpenChange` lets the HUD dim and disable the right column while the fan is open.
@@ -58,7 +37,6 @@ export function CommandFan({ onSettings, onOpenChange }: { onSettings(): void; o
   const counts = useReadyCounts();
   const total = counts.breeding + counts.workshop + counts.expedition;
   const [open, setOpen] = useState(false);
-  const [scale, setScale] = useState(1);
   const wrap = useRef<HTMLDivElement>(null);
   const cmd = useRef<HTMLButtonElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
@@ -73,18 +51,6 @@ export function CommandFan({ onSettings, onOpenChange }: { onSettings(): void; o
   }, []);
 
   useEffect(() => onOpenChangeRef.current?.(open), [open]);
-
-  // The arc fits the screen's height: measured on open and on resize.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const fit = () => {
-      const b = cmd.current?.getBoundingClientRect();
-      if (b) setScale(arcScale(b.top + b.height / 2));
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -126,7 +92,6 @@ export function CommandFan({ onSettings, onOpenChange }: { onSettings(): void; o
     list[(to + list.length) % list.length]?.focus();
   };
 
-  const offsets = fanOffsets(NAV.length + 1, scale);
   const entries = [
     ...NAV.map(({ panel, label, Icon, pip }) => ({ key: panel, label, Icon, count: pip ? counts[pip] : 0, quiet: false, act: () => openPanel(panel) })),
     { key: 'settings', label: SETTINGS_LABEL, Icon: SlidersIcon, count: 0, quiet: true, act: onSettings },
@@ -137,7 +102,7 @@ export function CommandFan({ onSettings, onOpenChange }: { onSettings(): void; o
       <ul id={fanId} className="hud-fan" inert={!open} onKeyDown={onFanKey}>
         {entries.map((it, i) => {
           const pid = `${fanId}-pip-${i}`;
-          const style = { '--x': `${offsets[i]!.x}px`, '--y': `${offsets[i]!.y}px`, '--d': `${(entries.length - 1 - i) * STAGGER_MS}ms` } as CSSProperties;
+          const style = { '--d': `${(entries.length - 1 - i) * STAGGER_MS}ms` } as CSSProperties;
           return (
             <li key={it.key} className="hud-fan-item" style={style}>
               <button

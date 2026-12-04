@@ -304,50 +304,55 @@
   }
 }
 
-/* ---------- The fan: the items sit on an arc (CommandFan.tsx sets --x, --y from the button's centre and --d, the
-   stagger). Closed, they wait folded behind the button, transparent and out of reach (inert, no pointer events). ---- */
+/* ---------- The bar: one horizontal row to the left of the command button, its round buttons level with the command
+   button's centre, each label on a plate under its button. Closed, the items wait folded toward the button,
+   transparent and out of reach (inert, no pointer events). CommandFan.tsx sets --d, the stagger. ---------- */
 
 .hud-fan {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 0;
-  height: 0;
+  right: calc(100% + 16px);
+  top: calc(50% - var(--hud-fan-btn) / 2);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
   pointer-events: none;
 }
 .hud-fan-item {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 0;
-  height: 0;
+  display: flex;
   opacity: 0;
-  transform: translate(0, 0) scale(0.3);
+  transform: translateX(40px) scale(0.6);
   transition: transform 160ms var(--hud-ease), opacity 120ms;
 }
 .hud-cmd-wrap[data-open] .hud-fan-item {
   opacity: 1;
-  transform: translate(var(--x), var(--y));
+  transform: none;
   transition-delay: var(--d);
 }
 .hud-fan-btn {
-  position: absolute;
-  left: calc(var(--hud-fan-btn) / -2);
-  top: calc(var(--hud-fan-btn) / -2);
-  width: var(--hud-fan-btn);
-  height: var(--hud-fan-btn);
-  border-radius: 50%;
+  position: relative;
+  display: flex;
+  min-width: var(--hud-fan-btn);
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
   outline: none;
+  cursor: pointer;
 }
 .hud-cmd-wrap[data-open] .hud-fan-btn {
   pointer-events: auto;
 }
 .hud-fan-glow {
   position: absolute;
-  inset: -4px;
+  left: calc(50% - var(--hud-fan-btn) / 2 - 4px);
+  top: -4px;
+  width: calc(var(--hud-fan-btn) + 8px);
+  height: calc(var(--hud-fan-btn) + 8px);
   border-radius: 50%;
   opacity: 0;
   box-shadow: 0 0 0 3px rgb(var(--hud-bright-rgb) / 0.9), 0 0 26px 10px rgb(var(--hud-rgb) / 0.85);
@@ -355,9 +360,11 @@
   pointer-events: none;
 }
 .hud-fan-face {
-  position: absolute;
-  inset: 0;
+  position: relative;
   display: grid;
+  width: var(--hud-fan-btn);
+  height: var(--hud-fan-btn);
+  flex: none;
   place-items: center;
   border-radius: 50%;
   color: var(--hud);
@@ -366,21 +373,17 @@
   transition: transform 140ms var(--hud-ease);
 }
 .hud-fan-pip {
-  right: -8px;
+  left: calc(50% + var(--hud-fan-btn) / 2 - 20px);
   top: -8px;
   z-index: 1;
 }
-/* The label, on a small plate to the left of its button; always shown while the fan is open. */
+/* The label, on a small plate under its button; always shown while the bar is open. */
 .hud-fan-label {
-  --cut: 9px;
-  position: absolute;
-  right: calc(100% + 12px);
-  top: 50%;
-  translate: 0 -50%;
-  padding: 12px 18px;
+  --cut: 7px;
+  padding: 8px 10px;
   white-space: nowrap;
   font-family: var(--font-display);
-  font-size: 1.15rem;
+  font-size: 0.95rem;
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: 0.03em;

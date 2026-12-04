@@ -122,7 +122,7 @@ async function dragFrom(page: Page, x: number, y: number) {
 }
 
 for (const size of [DESKTOP, WIDE]) {
-  test(`HUD at ${size.name}: no game name, the player plate top left; the command button opens and closes the fan of 8; pips; the island keeps the pointer around it`, async ({ page }) => {
+  test(`HUD at ${size.name}: no game name, the player plate top left; the command button opens and closes the bar of 8; pips; the island keeps the pointer around it`, async ({ page }) => {
     const brd = await mockBreeding(page);
     brd.sessions = sessionsMix;
     await newPlayer(page, size, 'hudfan');
@@ -168,16 +168,18 @@ for (const size of [DESKTOP, WIDE]) {
       }
       rects.push({ name: LABELS[i]!, button: bb, label: lb });
     }
-    const centre = (r: Box) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
+    // One horizontal row, left to right in menu order, left of the command button: the round faces share one centre
+    // line, level with the command button's centre; no button (with its label plate) overlaps another.
+    const faces = await Promise.all(buttons.map((b) => box(b.locator('.hud-fan-face'))));
+    const cy = c.y + c.height / 2;
+    for (const [i, f] of faces.entries()) {
+      expect(Math.abs(f.y + f.height / 2 - cy), `${LABELS[i]} level with the command button`).toBeLessThanOrEqual(2);
+      expect(rects[i]!.label.y, `${LABELS[i]} label under its button`).toBeGreaterThanOrEqual(f.y + f.height);
+    }
+    expect(rects.at(-1)!.button.x + rects.at(-1)!.button.width, 'the row ends left of the command button').toBeLessThanOrEqual(c.x);
     for (const [i, a] of rects.entries()) {
-      for (const b of rects.slice(i + 1)) {
-        // The buttons are round: their centres stay one diameter apart. The label plates are rectangles.
-        const [ca, cb] = [centre(a.button), centre(b.button)];
-        expect(Math.hypot(ca.x - cb.x, ca.y - cb.y), `${a.name} and ${b.name}: buttons overlap`).toBeGreaterThanOrEqual(a.button.width);
-        for (const [p, q] of [[a.label, b.label], [a.button, b.label], [a.label, b.button]] as const) {
-          expect(apart(p, q), `${a.name} and ${b.name}: a label overlaps`).toBe(true);
-        }
-      }
+      if (i > 0) expect(a.button.x, `${a.name} right of ${rects[i - 1]!.name}`).toBeGreaterThan(rects[i - 1]!.button.x);
+      for (const b of rects.slice(i + 1)) expect(apart(a.button, b.button), `${a.name} and ${b.name} overlap`).toBe(true);
     }
     await expectNoSideScroll(page, `fan open ${size.name}`);
     // The right column steps back while the fan is open.
