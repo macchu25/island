@@ -11,6 +11,7 @@ export interface Probe {
   worldOf(name: string): { x: number; y: number; z: number } | null;
   camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
   frames(): number;
+  memory(): { geometries: number; textures: number };
   rerender(): void;
   level(): number | null;
   limits: { island: { cx: number; cz: number; rx: number; rz: number }; targetFraction: number; maxDistance: number; monsterScale: number };

@@ -25,7 +25,8 @@ export interface IslandCManifest {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
-function parseFile(v: unknown): IslandCFile | null {
+/** One file entry of a manifest; null when it names no .glb. Glow points of an unknown kind are dropped. */
+export function parseFile(v: unknown): IslandCFile | null {
   if (!isObj(v) || typeof v.file !== 'string' || !/^[a-z0-9_-]+\.glb$/.test(v.file)) return null;
   const glows = Array.isArray(v.glows)
     ? v.glows.filter(

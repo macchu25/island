@@ -9,6 +9,7 @@ import { useUi } from '../state/ui';
 import { MINING_CENTRE, MINING_SHADOW_BOX, miningFrame } from './frame';
 import { MINING_LAYOUT } from './layout';
 import { Sites } from './Sites';
+import { MineModelsProvider } from './MineModels';
 import { STANDIN_TOPS } from './standins';
 import { Workers } from './Workers';
 
@@ -54,7 +55,9 @@ export function MiningWorld() {
     <>
       <group name="mining-island">
         <Ground />
-        <Sites />
+        <MineModelsProvider>
+          <Sites />
+        </MineModelsProvider>
       </group>
       <Workers />
     </>

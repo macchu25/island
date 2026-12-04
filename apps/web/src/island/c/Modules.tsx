@@ -65,7 +65,7 @@ const urlOf = (manifest: IslandCManifest, key: ModuleKey) =>
  * Code-defined looks for the non-slot materials. One derived material per exported material, so the
  * loader's cached original stays untouched.
  */
-class Looks {
+export class Looks {
   private made = new Map<Material, Material>();
   private waters: MeshStandardMaterial[] = [];
   get(orig: Material): Material {
@@ -145,7 +145,7 @@ export function stripWater(root: Object3D): void {
  * Shadow flags, code-defined looks, then the shared slot materials. Works on a clone of the cached scene.
  * Without `water` the detailed water is taken out first (the flat sea replaces it).
  */
-function prepare(root: Object3D, library: MaterialLibrary, looks: Looks, water: boolean): Object3D {
+export function prepare(root: Object3D, library: MaterialLibrary, looks: Looks, water: boolean): Object3D {
   if (!water) stripWater(root);
   root.traverse((o) => {
     const mesh = o as Mesh;

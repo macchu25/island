@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useUi } from '../state/ui';
+import { prefersReducedMotion } from './motion';
 import './mining.css';
 
 /** The screen darkens for this long, then the island is switched. */
@@ -11,9 +12,6 @@ export const SAIL_IN_MS = 600;
  * for a while (longer on a slow GPU); a fade started before that would be over by the time anything is drawn.
  */
 export const SAIL_FRAMES = 2;
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * The trip between the two islands: the screen darkens while a ship crosses it, the island is switched under the

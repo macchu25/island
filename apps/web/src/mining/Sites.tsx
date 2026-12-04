@@ -7,6 +7,8 @@ import { CLICK_SLOP_PX, useHoverCursor } from '../island/Buildings';
 import { Sign } from '../island/Sign';
 import { useUi } from '../state/ui';
 import { MINING_LAYOUT, type Site } from './layout';
+import { useMiningManifest } from './manifest';
+import { MineModel } from './MineModels';
 import { signText, siteStatus } from './state';
 import { standinOf } from './standins';
 
@@ -37,6 +39,19 @@ function Shape({ id, r }: { id: string; r: number }) {
       {s.shape === 'box' ? <boxGeometry args={[s.w, s.h, s.w * 0.8]} /> : s.shape === 'cone' ? <coneGeometry args={[s.w / 2, s.h, 24]} /> : <cylinderGeometry args={[s.w / 2, s.w / 2, s.h, 20]} />}
       <meshStandardMaterial color={s.color} roughness={0.9} />
     </mesh>
+  );
+}
+
+/** A mine without a model (yet): the pale floor disc and the stand-in shape. A loaded model brings its own yards. */
+function Standin({ id, r }: { id: string; r: number }) {
+  return (
+    <>
+      <mesh name={`floor-${id}`} position={[0, 0.0125, 0]} receiveShadow>
+        <cylinderGeometry args={[r, r * 1.03, 0.025, 40]} />
+        <meshStandardMaterial color="#8f8a7c" roughness={0.95} />
+      </mesh>
+      <Shape id={id} r={r} />
+    </>
   );
 }
 
@@ -84,22 +99,19 @@ function SiteLive({ id, site, place, trips }: { id: string; site: Site; place: P
   );
 }
 
-/** Every site of the layout. A site the server did not list (yet) keeps its shape but has no sign and takes no click. */
+/** Every site of the layout. A site the server did not list (yet) keeps its shape but has no sign and takes no click. Must be inside MineModelsProvider. */
 export function Sites() {
   const data = useExpeditions().data;
   const places = data?.places;
   const trips = data?.trips ?? NO_TRIPS;
+  const models = useMiningManifest();
   return (
     <group name="mining-sites">
       {Object.entries(MINING_LAYOUT.sites).map(([id, site]) => {
         const place = places?.find((p) => p.id === id);
         return (
           <group key={id} name={`site-${id}`} position={[site.x, site.y, site.z]}>
-            <mesh name={`floor-${id}`} position={[0, 0.0125, 0]} receiveShadow>
-              <cylinderGeometry args={[site.r, site.r * 1.03, 0.025, 40]} />
-              <meshStandardMaterial color="#8f8a7c" roughness={0.95} />
-            </mesh>
-            <Shape id={id} r={site.r} />
+            {models[id] ? <MineModel id={id} file={models[id]} fallback={<Standin id={id} r={site.r} />} /> : <Standin id={id} r={site.r} />}
             {place && <SiteLive id={id} site={site} place={place} trips={trips} />}
           </group>
         );

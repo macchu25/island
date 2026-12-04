@@ -22,6 +22,8 @@ export interface IslandProbe {
   camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
   /** How many frames the renderer has drawn since the page opened (three's gl.info.render.frame). */
   frames(): number;
+  /** Geometries and textures the renderer holds on the GPU right now (three's gl.info.memory). */
+  memory(): { geometries: number; textures: number };
   /** Forces a React re-render of the island scene (the parent of the camera controls), at a moment the test chooses. */
   rerender(): void;
   /** The island's current quality level (0..4); null on the classic island. */
@@ -60,6 +62,7 @@ export function E2EProbe({ onRerender, level, island = LAYOUT.island }: { onRere
       gltfMonsters: () => islandMonsters().filter(hasGltf).length,
       loading: () => useProgress.getState().active,
       hasNode: (name) => scene.getObjectByName(name) !== undefined,
+      memory: () => ({ geometries: gl.info.memory.geometries, textures: gl.info.memory.textures }),
       screenOf: (name, lift = 0) => {
         const o = scene.getObjectByName(name);
         if (!o) return null;

@@ -63,21 +63,10 @@ def glow(kind, x, y, z):
     GLOWS.append(dict(kind=kind, **dict(zip('xyz', C.three(x, y, z)))))
 
 
-def recolour(o, keys, pick):
-    """Give object `o` the materials of `keys` and set each face's material by pick(face centre, face normal)."""
-    o.data.materials.clear()
-    for k in keys:
-        o.data.materials.append(C.M[k][0])
-    for p in o.data.polygons:
-        p.material_index = keys.index(pick(p.center, p.normal))
-    o.data.update()
-    return o
-
-
 # ---------------------------------------------------------------- Mỏ sắt (iron): terraced cut, red and black seams
 
-IRON = dict(floor_r=1.75, front=1.15, trench=0.58, trench_end=2.95, step_d=0.92, step_h=0.7, steps=3,
-            rim=4.82, grid=0.13)
+IRON = dict(floor_r=1.75, front=1.15, trench=0.58, trench_end=2.95, step_d=0.92, step_h=0.8, steps=3,
+            rim=4.82, grid=0.1, riser=0.34)
 
 
 def iron_depth(x, y):
@@ -88,15 +77,22 @@ def iron_depth(x, y):
     return min(min(rho - IRON['floor_r'], y + IRON['front']) + wob, trench)
 
 
-def iron_height(x, y):
+def iron_step(x, y):
+    """(level, into): the terrace (0 = flat ground) and how far past that terrace's foot the point is."""
     d = iron_depth(x, y)
     if d <= 0:
-        return 0.0
+        return 0, 0.0
     level = min(IRON['steps'], int(d / IRON['step_d']) + 1)
+    return level, d - (level - 1) * IRON['step_d']
+
+
+def iron_height(x, y):
+    level, into = iron_step(x, y)
+    if level == 0:
+        return 0.0
     # a short ramp at the foot of each riser instead of a vertical wall one cell wide
-    into = d - (level - 1) * IRON['step_d']
-    h = (level - 1) * IRON['step_h'] + IRON['step_h'] * C.smoothstep(0.0, 0.3, into)
-    h += 0.06 * noise.noise(Vector((x * 1.7, y * 1.7, 9.1)))            # uneven treads
+    h = (level - 1) * IRON['step_h'] + IRON['step_h'] * C.smoothstep(0.0, IRON['riser'], into)
+    h += 0.05 * noise.noise(Vector((x * 1.7, y * 1.7, 9.1)))            # uneven treads
     rho = math.hypot(x, y)
     h *= 1.0 - C.smoothstep(IRON['rim'] - 0.75, IRON['rim'], rho)       # the outer slope comes down to the ground
     return max(h, 0.0)
@@ -122,15 +118,33 @@ def build_iron_hill():
             if max(hs) <= 0.0:
                 continue                                                # flat ground: the scene's own
             faces.append((vid(i, j), vid(i + 1, j), vid(i + 1, j + 1), vid(i, j + 1)))
-    o = C.mesh('iron-hill', verts, faces, 'ore_red', 'iron', smooth=True)
+    return C.mesh('iron-hill', verts, faces, 'ore_red', 'iron', smooth=True)
 
-    def pick(c, nrm):
-        side = 'red' if c.x < 0 else 'black'
-        if nrm.z < 0.72:                                                # a riser: the seam shows as darker bands
-            band = noise.noise(Vector((c.x * 0.6, c.y * 0.6, c.z * 5.0)))
-            return 'ore_%s_dark' % side if band > -0.1 else 'ore_%s' % side
-        return 'ore_%s' % side if c.z > 0.2 else 'ore_%s_floor' % side
-    return recolour(o, ['ore_red', 'ore_red_dark', 'ore_red_floor', 'ore_black', 'ore_black_dark', 'ore_black_floor'], pick)
+
+ORE = dict(red=((0.8, 0.31, 0.18), (0.5, 0.15, 0.09)), black=((0.21, 0.22, 0.28), (0.07, 0.07, 0.1)))
+
+
+def iron_tint(x, y):
+    """Tint of the hill at (x, y): the red seam left of the centre line, the black one right of it. Risers and the
+    outer slope are the dark ore, treads the lighter rock, so the three steps read from far away. Written per
+    vertex (not per face), so the edge of a band is a smooth line and not the saw-tooth of the grid."""
+    level, into = iron_step(x, y)
+    dark = 1.0 - C.smoothstep(IRON['riser'] - 0.1, IRON['riser'] + 0.06, into) if level else 0.0
+    dark = max(dark, C.smoothstep(IRON['rim'] - 0.9, IRON['rim'] - 0.6, math.hypot(x, y)))
+    streak = C.smoothstep(0.3, 0.5, noise.noise(Vector((x * 0.35, y * 0.35, level * 7.3))))
+    dark *= 1.0 - 0.8 * streak                                         # lighter streaks break up the risers
+    k = C.smoothstep(-0.05, 0.05, x)                                    # 0 = red seam, 1 = black seam
+    light = [a + (b_ - a) * k for a, b_ in zip(ORE['red'][0], ORE['black'][0])]
+    deep = [a + (b_ - a) * k for a, b_ in zip(ORE['red'][1], ORE['black'][1])]
+    return tuple(a + (b_ - a) * dark for a, b_ in zip(light, deep))
+
+
+def paint(o, tint_at):
+    """Overwrite the tint the remap wrote into `o` with tint_at(x, y) per vertex."""
+    ca = o.data.color_attributes['Col']
+    for lp in o.data.loops:
+        v = o.data.vertices[lp.vertex_index].co
+        ca.data[lp.index].color = (*tint_at(v.x, v.y), 1.0)
 
 
 def heap(x, y, r, mkey, seed, h=0.62):
@@ -160,6 +174,12 @@ def pad(x0, x1, y0, y1, r_max, mkey):
 def build_iron(site):
     rects = yard_rects(site)
     build_iron_hill()
+    # the mine's own ground: two half discs of trodden ore dust under everything, so the pit floor is not the
+    # island's bare ground and the hill's lower edge (cut along the grid) does not show against it
+    for mk, a0 in (('dust_red', math.pi / 2), ('dust_black', -math.pi / 2)):
+        arc = [(IRON['rim'] * math.cos(a0 + math.pi * i / 40), IRON['rim'] * math.sin(a0 + math.pi * i / 40), 0.012)
+               for i in range(41)]
+        C.mesh('apron', arc, [tuple(range(41))], mk, 'iron', smooth=False)
     # the two yards: packed earth pads, the left one stained red, the right one black
     for key, (x0, x1, y0, y1) in rects.items():
         mk = 'pad_red' if (x0 + x1) / 2 < 0 else 'pad_black'
@@ -181,9 +201,9 @@ def build_iron(site):
         C.box((0.0, yy, 0.22), (0.8, 0.14, 0.44), 'timber', 'iron', bevel=0.02)
     # a timber frame over the trench mouth: the mine's own outline from far away
     for sx in (-0.86, 0.86):
-        C.box((sx, 1.82, 1.25), (0.17, 0.17, 2.5), 'timber', 'iron', bevel=0.02)
-        C.box((sx * 0.62, 1.82, 2.18), (0.12, 0.12, 0.9), 'timber_dark', 'iron', rot=(0, math.copysign(0.75, sx), 0))
-    C.box((0.0, 1.82, 2.52), (2.1, 0.2, 0.2), 'timber', 'iron', bevel=0.02)
+        C.box((sx, 1.82, 1.5), (0.17, 0.17, 3.0), 'timber', 'iron', bevel=0.02)
+        C.box((sx * 0.62, 1.82, 2.66), (0.12, 0.12, 0.9), 'timber_dark', 'iron', rot=(0, math.copysign(0.75, sx), 0))
+    C.box((0.0, 1.82, 3.02), (2.1, 0.2, 0.2), 'timber', 'iron', bevel=0.02)
     # a lantern post at each yard's outer back corner
     for key, (x0, x1, y0, y1) in rects.items():
         left = (x0 + x1) / 2 < 0
@@ -223,18 +243,19 @@ def empty(name, x, y, z=0.0):
 
 
 MINES = {'iron': (build_iron, build_cart)}
+PAINT = {'iron-hill': iron_tint}      # object name -> tint function applied after the remap
 
 
 def add_materials():
     C.make_materials()
-    C.tm('ore_red', 'rock', tint=(0.74, 0.3, 0.19), label='t_ore_red')
-    C.tm('ore_red_dark', 'rock', tint=(0.5, 0.17, 0.11), label='t_ore_red_dark')
-    C.tm('ore_red_floor', 'rock', tint=(0.62, 0.36, 0.27), label='t_ore_red_floor')
-    C.tm('ore_black', 'rock', tint=(0.27, 0.27, 0.31), label='t_ore_black')
-    C.tm('ore_black_dark', 'rock', tint=(0.11, 0.11, 0.14), label='t_ore_black_dark')
-    C.tm('ore_black_floor', 'rock', tint=(0.36, 0.35, 0.37), label='t_ore_black_floor')
+    C.tm('ore_red', 'rock', tint=(0.8, 0.31, 0.18), label='t_ore_red')
+    C.tm('ore_red_dark', 'rock', tint=(0.5, 0.15, 0.09), label='t_ore_red_dark')
+    C.tm('ore_black', 'rock', tint=(0.21, 0.22, 0.28), label='t_ore_black')
+    C.tm('ore_black_dark', 'rock', tint=(0.07, 0.07, 0.1), label='t_ore_black_dark')
+    C.tm('dust_red', 'rock', tint=(0.5, 0.29, 0.22), label='t_dust_red')
+    C.tm('dust_black', 'rock', tint=(0.23, 0.23, 0.27), label='t_dust_black')
     C.tm('pad_red', 'rock', tint=(0.66, 0.44, 0.33), label='t_pad_red')
-    C.tm('pad_black', 'rock', tint=(0.4, 0.38, 0.38), label='t_pad_black')
+    C.tm('pad_black', 'rock', tint=(0.3, 0.3, 0.34), label='t_pad_black')
 
 
 def main():
@@ -264,6 +285,8 @@ def main():
         C.outward_check(o.name, o.data)
         if not C.remap_mesh(o.data, {}, None):
             raise RuntimeError('%s lost all its faces in the remap' % o.name)
+        if o.name in PAINT:
+            paint(o, PAINT[o.name])
     static = C.join(C.PARTS[:n_static], mine)
     cart = C.join(C.PARTS[n_static:], 'cart')
     # contract checks on the final meshes (site space)

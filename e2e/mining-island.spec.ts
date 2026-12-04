@@ -13,6 +13,7 @@ shotTimeouts();
 
 const STARTERS = 6;
 const COPPER = { x: -6, z: -10, r: 4.5 };
+const IRON = { x: 14, z: 2 };
 const STAND_GAP = 2.1;
 /** apps/web/src/island/IslandControls.tsx: a zooming focus comes no farther than this. */
 const FOCUS_DISTANCE = 24;
@@ -194,6 +195,74 @@ test('in a low window (1280x480) the whole mine card stays on screen and its las
   await last.scrollIntoViewIfNeeded();
   const tile = (await last.boundingBox())!;
   expect(tile.y + tile.height).toBeLessThanOrEqual(480);
+});
+
+test('Mỏ sắt is its model, not a stand-in; a mine without a model keeps its stand-in', async ({ page }) => {
+  await register(page, 'mmodel');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await sail(page);
+  await expect.poll(() => has(page, 'model-iron'), { timeout: 30_000 }).toBe(true);
+  expect(await has(page, 'shape-iron')).toBe(false);
+  expect(await has(page, 'floor-iron')).toBe(false);
+  expect(await has(page, 'cart-run')).toBe(true);
+  expect(await has(page, 'shape-sand')).toBe(true);
+  // The mine still takes the click and the trip: a monster stands at the black seam's yard.
+  await clickNode(page, 'hit-site-iron', 1.2);
+  const card = page.getByTestId('mine-card');
+  await card.getByTestId('option-black').click();
+  const post = sent(page);
+  await card.getByTestId('pick-c').click();
+  expect((await post).status()).toBe(201);
+  await expect.poll(() => islandProbe(page, (pr: Probe) => pr.monsters())).toEqual(['c']);
+  const at = (await islandProbe(page, (pr: Probe) => pr.worldOf('island-monster-c')))!;
+  expect(at.x).toBeGreaterThan(IRON.x);
+});
+
+test('when the mining manifest cannot be fetched, all eight mines are stand-ins and a card still opens', async ({ page }) => {
+  await page.route('**/assets/mining/manifest.json', (r) => r.abort());
+  await register(page, 'mnomodel');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await sail(page);
+  for (const id of ['sand', 'salt', 'iron', 'copper', 'air', 'well', 'gold', 'volcano']) expect(await has(page, `shape-${id}`), id).toBe(true);
+  expect(await has(page, 'model-iron')).toBe(false);
+  await clickNode(page, 'hit-site-iron');
+  await expect(page.getByTestId('mine-card').getByRole('heading', { name: 'Mỏ sắt' })).toBeVisible();
+});
+
+test('ten trips between the islands keep the GPU memory level', async ({ page }) => {
+  test.setTimeout(240_000);
+  await register(page, 'mswap');
+  // Island C as the home island: the two scenes then share slot textures.
+  await openIsland(page, STARTERS, false, '&mining=1', 'c');
+  const memory = () => islandProbe(page, (pr: Probe) => pr.memory());
+  const out = async () => {
+    await clickNode(page, 'hit-dock');
+    await page.getByTestId('sail-overlay').click();
+    await expect.poll(() => has(page, 'model-iron'), { timeout: 30_000 }).toBe(true);
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(1_500);
+  };
+  const home = async () => {
+    await page.getByRole('button', { name: 'Về đảo' }).click();
+    await page.getByTestId('sail-overlay').click();
+    await expect.poll(async () => (await islandProbe(page, (pr: Probe) => pr.monsters())).length, { timeout: 60_000 }).toBe(STARTERS);
+    await expect.poll(() => islandProbe(page, (pr: Probe) => pr.loading()), { timeout: 60_000 }).toBe(false);
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(1_500);
+  };
+  await out();
+  await home(); // swap 2: the first time every file of both islands has been on the GPU
+  await out();
+  const mining3 = await memory();
+  await home();
+  const home4 = await memory();
+  for (let i = 0; i < 3; i++) {
+    await out();
+    await home();
+  }
+  expect(await memory()).toEqual(home4); // after swap 10
+  await out();
+  expect(await memory()).toEqual(mining3);
 });
 
 test('the home island never asks for a mining file, with or without the switch', async ({ page }) => {
