@@ -1,0 +1,15 @@
+{
+  "_doc": "The mining island. Units are three.js world units, Y up, the start camera looks from +Z towards -Z. x and z are ground coordinates, y is the ground height of the site (all 0 until the terrain has elevation), r is the site radius. A yard is a flat working area, as an offset from the site centre; two monsters stand side by side in it. A choice place has one yard per option id (in option order); any other place has the yard `main`. Site ids are the place ids of packages/content/data/economy.yaml.",
+  "island": {"cx": 0, "cz": 0, "rx": 30, "rz": 24},
+  "pier": {"x": 0, "y": 0, "z": 21, "r": 3},
+  "sites": {
+    "salt": {"x": -11, "y": 0, "z": 14, "r": 4.5, "yards": {"short": {"x": -2.16, "z": 2.25}, "long": {"x": 2.16, "z": 2.25}}},
+    "sand": {"x": 11, "y": 0, "z": 14, "r": 4.5, "yards": {"main": {"x": 0, "z": 2.48}}},
+    "well": {"x": -19, "y": 0, "z": 5, "r": 4, "yards": {"main": {"x": 0, "z": 2.2}}},
+    "gold": {"x": 3, "y": 0, "z": 6, "r": 4, "yards": {"main": {"x": 0, "z": 2.2}}},
+    "iron": {"x": 14, "y": 0, "z": 2, "r": 5, "yards": {"red": {"x": -2.4, "z": 2.5}, "black": {"x": 2.4, "z": 2.5}}},
+    "air": {"x": -17, "y": 0, "z": -6, "r": 4, "yards": {"main": {"x": 0, "z": 2.2}}},
+    "copper": {"x": -6, "y": 0, "z": -10, "r": 4.5, "yards": {"shallow": {"x": -2.16, "z": 2.25}, "deep": {"x": 2.16, "z": 2.25}}},
+    "volcano": {"x": 7, "y": 0, "z": -13, "r": 6, "yards": {"main": {"x": 0, "z": 3.3}}}
+  }
+}
