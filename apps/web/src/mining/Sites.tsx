@@ -55,8 +55,11 @@ function Standin({ id, r }: { id: string; r: number }) {
   );
 }
 
+/** Centre of the crate stack below (1.3 wide, 0.7 deep), measured from the group's origin. */
+const CRATE_STACK = { x: 0.35, z: 0.05 };
+
 /** What depends on the place's data and its trips: the sign, the fog of a locked site, the crates of a finished trip, the click. */
-function SiteLive({ id, site, place, trips }: { id: string; site: Site; place: PlaceView; trips: readonly ExpeditionView[] }) {
+function SiteLive({ id, site, place, trips, crates }: { id: string; site: Site; place: PlaceView; trips: readonly ExpeditionView[]; crates: { x: number; z: number } | null }) {
   const openMine = useUi((s) => s.openMine);
   const gl = useThree((s) => s.gl);
   const hover = useHoverCursor();
@@ -83,7 +86,8 @@ function SiteLive({ id, site, place, trips }: { id: string; site: Site; place: P
         </mesh>
       )}
       {status.state === 'ready' && (
-        <group name={`crates-${id}`} position={[-0.7 * site.r, 0, 0.05 * site.r]}>
+        // A model names its own flat spot; beside a stand-in shape the stack is at the left of the site.
+        <group name={`crates-${id}`} position={crates ? [crates.x - CRATE_STACK.x, 0, crates.z - CRATE_STACK.z] : [-0.7 * site.r, 0, 0.05 * site.r]}>
           {([[0, 0.3, 0], [0.7, 0.3, 0.1], [0.3, 0.9, 0.05]] as const).map((p, i) => (
             <mesh key={i} position={[p[0], p[1], p[2]]} receiveShadow>
               <boxGeometry args={[0.6, 0.6, 0.6]} />
@@ -112,7 +116,7 @@ export function Sites() {
         return (
           <group key={id} name={`site-${id}`} position={[site.x, site.y, site.z]}>
             {models[id] ? <MineModel id={id} file={models[id]} fallback={<Standin id={id} r={site.r} />} /> : <Standin id={id} r={site.r} />}
-            {place && <SiteLive id={id} site={site} place={place} trips={trips} />}
+            {place && <SiteLive id={id} site={site} place={place} trips={trips} crates={models[id]?.crates ?? null} />}
           </group>
         );
       })}

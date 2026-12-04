@@ -373,11 +373,9 @@ describe('island C material library', () => {
   it('asking again for the set already shown settles without a frame (a scene that comes back to a kept library)', async () => {
     const lib = new MaterialLibrary(fakeLoad());
     lib.apply(new Group().add(meshNamed('slot:grass', 0x336622, true)));
-    expect(lib.hasSet).toBe(false);
     let calls = 0;
     lib.attach({ initTexture: () => void (calls += 1) });
     await lib.setTier('low');
-    expect(lib.hasSet).toBe(true);
     for (let i = 0; i < 5; i++) lib.step(); // only 5 of its 20 textures are on the GPU yet
     const map = lib.material('grass').map;
     // The scene goes and another one takes the library over: no step runs between these lines.

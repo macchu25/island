@@ -298,11 +298,6 @@ export class MaterialLibrary {
     return p;
   }
 
-  /** True once a texture set has been asked for (setTier). A library without one shows the flat fallback colours. */
-  get hasSet(): boolean {
-    return this.tierToken > 0;
-  }
-
   async setTier(tier: Tier, options: { normalMaps?: boolean } = {}): Promise<void> {
     const token = ++this.tierToken;
     const normalMaps = tier === 'high' && (options.normalMaps ?? true);

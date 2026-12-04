@@ -9,12 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
 
 // The material library is tested on its own (islandCMaterials); here it only records what the mining scene asks of it.
-const lib = vi.hoisted(() => ({ tiers: [] as unknown[][], applied: 0, disposed: 0, hasSet: false }));
+const lib = vi.hoisted(() => ({ tiers: [] as unknown[][], applied: 0, disposed: 0 }));
 vi.mock('../src/island/c/materials', async (orig) => ({
   ...(await orig<typeof import('../src/island/c/materials')>()),
   defaultTextureLoad: () => async () => null,
   MaterialLibrary: class {
-    get hasSet() { return lib.hasSet; }
     attach() {}
     step() {}
     apply() { lib.applied += 1; }
@@ -85,7 +84,6 @@ beforeEach(() => {
   load.urls.length = 0;
   load.fail = false;
   lib.tiers.length = 0;
-  lib.hasSet = false;
   files.clear();
   reduced(false);
   useUi.setState({ panel: 'none', behind: 'none', selectedChemicalId: null, pulse: null, scene: 'mining', mineId: null, sailing: null, focus: null });
@@ -162,15 +160,21 @@ describe('mine models on the mining island', () => {
     expect(run.position.toArray()).toEqual([0, 0, 0]);
   });
 
-  it('on a library without textures (a reload on the mining island) the scene asks for the full texture set', async () => {
+  // What the set does to the materials is tested with the real library in mineModelsLibrary.test.tsx.
+  it('the scene asks for the full texture set once', async () => {
     await world({ version: 1, files: { iron: IRON } });
     expect(lib.tiers).toEqual([['high', { normalMaps: true }]]);
   });
 
-  it('on a library the home island already filled, the scene leaves that texture set in place', async () => {
-    lib.hasSet = true;
-    await world({ version: 1, files: { iron: IRON } });
-    expect(lib.tiers).toEqual([]);
+  it('a finished trip at a model that names a crate point puts its crates there; a mine without one keeps the stand-in spot', async () => {
+    const r = await world({ version: 1, files: { iron: { ...IRON, crates: { x: 0, z: 4.2 } } } }, [trip(-5), { ...trip(-5), id: 't2', placeId: 'copper', optionId: 'shallow' }]);
+    const at = (id: string) => (byName(r.scene, `crates-${id}`)[0]!.instance as Object3D).position.toArray();
+    // The stack is 1.3 wide and 0.7 deep; the point is its centre.
+    expect(at('iron')[0]).toBeCloseTo(-0.35, 6);
+    expect(at('iron')[2]).toBeCloseTo(4.15, 6);
+    const copper = MINING_LAYOUT.sites.copper!;
+    expect(at('copper')[0]).toBeCloseTo(-0.7 * copper.r, 6);
+    expect(at('copper')[2]).toBeCloseTo(0.05 * copper.r, 6);
   });
 
   it('leaving the scene does not dispose the library at once: the home island takes it over', async () => {

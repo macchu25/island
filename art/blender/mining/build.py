@@ -3,7 +3,7 @@
   blender -b --python art/blender/mining/build.py -- --mine iron --out apps/web/public/assets/mining
   then: pnpm mining:pack
 
-Writes OUT/<mine>.glb (uncompressed) and OUT/sidecar.json (glow points and the measured yard height); pack.mjs
+Writes OUT/<mine>.glb (uncompressed) and OUT/sidecar.json (glow points, the measured yard height, the crate point); pack.mjs
 compresses the file and writes manifest.json.
 
 The helper functions (materials on the 10 texture slots, primitive builders, UVs, tint remap, export, read-back)
@@ -48,6 +48,10 @@ STAND_PAD = 0.9         # room around each standing point that must stay flat
 FLOOR_TOP = 0.025       # apps/web/src/island/placement.ts FLOOR_Y: the height monsters stand on
 
 GLOWS = []              # dict(kind, x, y, z) in three.js axes, site space
+# Where the crates of a finished trip stand, per mine: (x, z) in three.js site axes, the centre of the stack.
+# In front of the yards and behind the sign at the front rim; pack.mjs checks the exported file is flat there.
+CRATES = dict(iron=(0.0, 4.2))
+CRATE_HALF = (0.75, 0.45)   # pack.mjs CRATE_HALF: the stack is 1.3 wide and 0.7 deep
 
 
 def yard_rects(site):
@@ -300,6 +304,14 @@ def main():
         if top > YARD_MAX + 1e-4:
             raise RuntimeError('%s: something reaches z %.3f inside yard %s' % (mine, top, key))
         yard_top = max(yard_top, top)
+    crates = CRATES.get(mine)
+    if crates:
+        cx, cz = crates
+        if math.hypot(abs(cx) + CRATE_HALF[0], abs(cz) + CRATE_HALF[1]) > site['r']:
+            raise RuntimeError('%s: the crate point %s is outside the site' % (mine, crates))
+        for key, (x0, x1, y0, y1) in yard_rects(site).items():      # Blender y = -three.js z
+            if cx + CRATE_HALF[0] > x0 and cx - CRATE_HALF[0] < x1 and -cz + CRATE_HALF[1] > y0 and -cz - CRATE_HALF[1] < y1:
+                raise RuntimeError('%s: the crate point %s is inside yard %s' % (mine, crates, key))
     ends = [empty('cart-a', *CART_A), empty('cart-b', *CART_B)]
     path = os.path.join(out_dir, mine + '.glb')
     C.set_sides(set())
@@ -312,6 +324,8 @@ def main():
     side_path = os.path.join(out_dir, 'sidecar.json')
     sidecar = json.load(open(side_path)) if os.path.exists(side_path) else {}
     sidecar[mine] = dict(glows=GLOWS, yardTop=round(yard_top, 4))
+    if crates:
+        sidecar[mine]['crates'] = dict(x=crates[0], z=crates[1])
     json.dump(sidecar, open(side_path, 'w'), indent=1)
     print('MINE_OK %s %s far=%.2f yardTop=%.3f' % (mine, json.dumps(stats), far, yard_top))
 

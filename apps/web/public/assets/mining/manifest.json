@@ -4,7 +4,7 @@
     "iron": {
       "file": "iron.glb",
       "tris": 9444,
-      "bytes": 123348,
+      "bytes": 123344,
       "drawCalls": 5,
       "glows": [
         {
@@ -20,7 +20,11 @@
           "z": 1.44
         }
       ],
-      "yardTop": 0.025
+      "yardTop": 0.025,
+      "crates": {
+        "x": 0,
+        "z": 4.2
+      }
     }
   }
 }

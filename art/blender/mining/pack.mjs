@@ -3,7 +3,7 @@
 //
 //   node art/blender/mining/pack.mjs [DIR]        (pnpm mining:pack)
 //
-// Reads DIR/sidecar.json (per mine: glow points and the measured yard height, written by Blender) and the
+// Reads DIR/sidecar.json (per mine: glow points, the measured yard height and the crate point, written by Blender) and the
 // DIR/<mine>.glb files it names. A mine already in manifest.json and not in the sidecar keeps its entry, so one
 // mine can be rebuilt without the others. Deletes sidecar.json at the end: run the Blender export again before
 // packing a mine again.
@@ -17,6 +17,10 @@ import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 const DIR = resolve(process.argv[2] ?? 'apps/web/public/assets/mining');
 const BUDGET = { tris: 20000, bytes: 500_000, drawCalls: 6, yardTop: 0.1 };
 const GLOW_KINDS = ['lantern', 'fire'];
+// The crates of a finished trip (apps/web/src/mining/Sites.tsx: a stack 1.3 wide, 0.7 deep) stand around the crate
+// point: half sizes of the rectangle that must be flat, and the highest vertex allowed inside it.
+const CRATE_HALF = { x: 0.75, z: 0.45 };
+const CRATE_MAX_Y = 0.1;
 
 function fail(msg) {
   console.error(`mining:pack: ${msg}`);
@@ -55,6 +59,31 @@ function measure(doc, file) {
   return { tris, drawCalls, nodes: root.listNodes().map((n) => n.getName()).sort() };
 }
 
+/**
+ * Highest vertex of the file inside a rectangle of site space (three.js axes). Vertices only: the grounds of a mine
+ * are fine grids, so a raised face without a vertex in a 1.5 x 0.9 rectangle does not occur.
+ */
+function topInside(doc, x0, x1, z0, z1) {
+  let top = 0;
+  const p = [0, 0, 0];
+  for (const node of doc.getRoot().listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    const m = node.getWorldMatrix();
+    for (const prim of mesh.listPrimitives()) {
+      const pos = prim.getAttribute('POSITION');
+      for (let i = 0; i < pos.getCount(); i++) {
+        pos.getElement(i, p);
+        const x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
+        const y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+        const z = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
+        if (x >= x0 && x <= x1 && z >= z0 && z <= z1) top = Math.max(top, y);
+      }
+    }
+  }
+  return top;
+}
+
 for (const [id, info] of Object.entries(sidecar)) {
   const file = `${id}.glb`;
   const path = join(DIR, file);
@@ -66,6 +95,13 @@ for (const [id, info] of Object.entries(sidecar)) {
   }
   const before = statSync(path).size;
   const raw = measure(doc, file);
+  // Measured on the exported file before compression (positions are still plain floats there).
+  const c = info.crates;
+  if (c) {
+    if (![c.x, c.z].every(Number.isFinite)) fail(`${file}: crate point ${JSON.stringify(c)}`);
+    const top = topInside(doc, c.x - CRATE_HALF.x, c.x + CRATE_HALF.x, c.z - CRATE_HALF.z, c.z + CRATE_HALF.z);
+    if (top > CRATE_MAX_Y) fail(`${file}: the model reaches ${top.toFixed(3)} at its crate point (${c.x}, ${c.z}); the crates would stand inside it`);
+  }
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   await io.write(path, doc);
   const bytes = statSync(path).size;
@@ -74,7 +110,7 @@ for (const [id, info] of Object.entries(sidecar)) {
     fail(`${file}: compression changed the file: ${JSON.stringify(raw)} -> ${JSON.stringify(back)}`);
   }
   for (const g of info.glows) if (!GLOW_KINDS.includes(g.kind)) fail(`${file}: glow kind ${g.kind}`);
-  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: info.glows, yardTop: info.yardTop };
+  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: info.glows, yardTop: info.yardTop, ...(c ? { crates: { x: c.x, z: c.z } } : {}) };
   for (const [k, max] of Object.entries(BUDGET)) if (entry[k] > max) fail(`${file} ${k} ${entry[k]} > ${max}`);
   manifest.files[id] = entry;
   console.log(`${file}: ${back.tris} triangles, ${back.drawCalls} draw calls, ${before} -> ${bytes} bytes, nodes ${back.nodes.join(' ')}`);

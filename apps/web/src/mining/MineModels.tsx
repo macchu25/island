@@ -23,12 +23,13 @@ export function MineModelsProvider({ children }: { children: ReactNode }) {
   // Created in an effect so StrictMode's mount, unmount, mount ends with one live library.
   const [own, setOwn] = useState<Shared | null>(null);
   useEffect(() => {
-    // The home island's library, kept across the trip. After a reload on the mining island it has no textures yet:
-    // then this scene asks for the full set. Otherwise the home island's set stays (it follows the quality level).
+    // The home island's library, kept across the trip. This scene always asks for the full set (1024 maps and
+    // normal maps), so a mine looks the same after a reload here and after a sail from a home island that is still
+    // on a smaller set. Asking for the set already shown costs nothing. The quality ladder is not on this island yet.
     const o = { library: acquireLibrary(), looks: new Looks() };
     setOwn(o);
-    // A texture that fails leaves its slot on the flat fallback colour; it never blocks the geometry.
-    if (!o.library.hasSet) void o.library.setTier('high', { normalMaps: true }).catch(() => {});
+    // A texture that fails leaves its slot on what it shows; it never blocks the geometry.
+    void o.library.setTier('high', { normalMaps: true }).catch(() => {});
     return () => {
       releaseLibrary();
       o.looks.dispose();

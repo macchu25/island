@@ -235,16 +235,25 @@ test('ten trips between the islands keep the GPU memory level', async ({ page })
   // Island C as the home island: the two scenes then share slot textures.
   await openIsland(page, STARTERS, false, '&mining=1', 'c');
   const memory = () => islandProbe(page, (pr: Probe) => pr.memory());
+  // The click skips the trip. On a slow run the trip is over before the click lands: then there is nothing to skip.
+  const skip = () => page.getByTestId('sail-overlay').click({ timeout: 2_000 }).catch(() => {});
+  // A leak is growth that stays. The mining island asks for the full texture set and the home island for its own,
+  // so after a swap the other set's textures are still being dropped (one per frame): a reading is polled down to
+  // its base line, which a leak never reaches.
+  const atMost = async (base: { geometries: number; textures: number }) => {
+    await expect.poll(async () => (await memory()).textures, { timeout: 30_000 }).toBeLessThanOrEqual(base.textures);
+    expect((await memory()).geometries).toBeLessThanOrEqual(base.geometries);
+  };
   const out = async () => {
     await clickNode(page, 'hit-dock');
-    await page.getByTestId('sail-overlay').click();
+    await skip();
     await expect.poll(() => has(page, 'model-iron'), { timeout: 30_000 }).toBe(true);
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(1_500);
   };
   const home = async () => {
     await page.getByRole('button', { name: 'Về đảo' }).click();
-    await page.getByTestId('sail-overlay').click();
+    await skip();
     await expect.poll(async () => (await islandProbe(page, (pr: Probe) => pr.monsters())).length, { timeout: 60_000 }).toBe(STARTERS);
     await expect.poll(() => islandProbe(page, (pr: Probe) => pr.loading()), { timeout: 60_000 }).toBe(false);
     await page.waitForLoadState('networkidle');
@@ -260,14 +269,25 @@ test('ten trips between the islands keep the GPU memory level', async ({ page })
     await out();
     await home();
   }
-  // A leak is growth. A reading can be lower by a texture that is not uploaded again yet, so the check is "no more than".
-  const home10 = await memory();
-  expect(home10.geometries).toBeLessThanOrEqual(home4.geometries);
-  expect(home10.textures).toBeLessThanOrEqual(home4.textures);
+  await atMost(home4); // after swap 10
   await out();
-  const mining11 = await memory();
-  expect(mining11.geometries).toBeLessThanOrEqual(mining3.geometries);
-  expect(mining11.textures).toBeLessThanOrEqual(mining3.textures);
+  await atMost(mining3);
+});
+
+test('a reload on the mining island, with island C as the home island: Mỏ sắt is its model and gets the full texture set', async ({ page }) => {
+  await register(page, 'mtex');
+  await openIsland(page, STARTERS, false, '&mining=1', 'c');
+  await clickNode(page, 'hit-dock');
+  await expect.poll(() => has(page, 'model-iron'), { timeout: 30_000 }).toBe(true);
+  // No home island is mounted after the reload: the mining scene itself must ask for the textures of its model.
+  const answered: string[] = [];
+  page.on('response', (r) => {
+    if (r.ok() && r.url().includes('/assets/island-c/materials/')) answered.push(new URL(r.url()).pathname.split('/').pop()!);
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __island?: Probe }).__island?.hasNode('model-iron') ?? false), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => answered, { timeout: 30_000 }).toEqual(expect.arrayContaining(['rock.webp', 'rock_n.webp', 'timber.webp', 'timber_n.webp']));
+  expect(answered.filter((f) => f.includes('@512'))).toEqual([]);
 });
 
 test('the home island never asks for a mining file, with or without the switch', async ({ page }) => {

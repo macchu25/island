@@ -8,6 +8,8 @@ export const MINING_DIR = '/assets/mining';
 export interface MineFile extends IslandCFile {
   /** Highest point inside the yards' standing areas, measured by the Blender export (at most 0.1). */
   yardTop: number;
+  /** Where the crates of a finished trip stand (centre of the stack): flat ground of the model, checked by the pack. Null: the stand-in spot. */
+  crates: { x: number; z: number } | null;
 }
 
 export interface MiningManifest {
@@ -16,6 +18,7 @@ export interface MiningManifest {
   files: Record<string, MineFile>;
 }
 
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Null unless `version === 1` and `files` is an object. A broken entry, or one that is not a site of the layout, is dropped. */
@@ -25,8 +28,8 @@ export function parseMiningManifest(body: unknown): MiningManifest | null {
   for (const [id, v] of Object.entries(body.files)) {
     const f = MINING_LAYOUT.sites[id] ? parseFile(v) : null;
     if (!f) continue;
-    const top = (v as Record<string, unknown>).yardTop;
-    files[id] = { ...f, yardTop: typeof top === 'number' && Number.isFinite(top) ? top : 0 };
+    const { yardTop: top, crates: c } = v as Record<string, unknown>;
+    files[id] = { ...f, yardTop: isNum(top) ? top : 0, crates: isObj(c) && isNum(c.x) && isNum(c.z) ? { x: c.x, z: c.z } : null };
   }
   return { version: 1, files };
 }

@@ -5,12 +5,24 @@ import { MINING_DIR, parseMiningManifest } from '../src/mining/manifest';
 
 const file = (over: Record<string, unknown> = {}) => ({ file: 'iron.glb', tris: 9000, bytes: 120_000, drawCalls: 5, yardTop: 0.025, glows: [{ kind: 'lantern', x: -3.8, y: 1.6, z: 1.4 }], ...over });
 
+describe('the crate point of a mine file', () => {
+  const entry = (extra: object) => ({ version: 1, files: { iron: { file: 'iron.glb', tris: 10, bytes: 10, drawCalls: 1, glows: [], yardTop: 0.02, ...extra } } });
+  it('is read when it is two finite numbers', () => {
+    expect(parseMiningManifest(entry({ crates: { x: 0, z: 4.2 } }))!.files.iron!.crates).toEqual({ x: 0, z: 4.2 });
+  });
+  it('is null when missing or broken; the entry itself stays', () => {
+    for (const crates of [undefined, null, 'front', { x: 0 }, { x: 'a', z: 1 }, { x: 0, z: Infinity }]) {
+      expect(parseMiningManifest(entry({ crates }))!.files.iron!.crates, JSON.stringify(crates)).toBeNull();
+    }
+  });
+});
+
 describe('mining manifest', () => {
   it('lives under /assets/mining', () => expect(MINING_DIR).toBe('/assets/mining'));
 
   it('keeps a mine of the layout with its numbers, glows and yard height', () => {
     const m = parseMiningManifest({ version: 1, files: { iron: file() } });
-    expect(m?.files.iron).toEqual({ file: 'iron.glb', tris: 9000, bytes: 120_000, drawCalls: 5, yardTop: 0.025, glows: [{ kind: 'lantern', x: -3.8, y: 1.6, z: 1.4 }] });
+    expect(m?.files.iron).toEqual({ file: 'iron.glb', tris: 9000, bytes: 120_000, drawCalls: 5, yardTop: 0.025, crates: null, glows: [{ kind: 'lantern', x: -3.8, y: 1.6, z: 1.4 }] });
   });
 
   it('is null for another version, a missing files object or a body that is not an object', () => {

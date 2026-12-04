@@ -9,7 +9,7 @@ import { MINING_LAYOUT } from '../src/mining/layout';
  */
 const DIR = `${join(__dirname, '../public/assets/mining')}/`;
 
-interface Entry { file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number }[] }
+interface Entry { file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number }[]; crates?: { x: number; z: number } }
 const manifest = (): { version: number; files: Record<string, Entry> } => JSON.parse(readFileSync(`${DIR}manifest.json`, 'utf8'));
 
 interface GltfNode { name?: string; translation?: [number, number, number] }
@@ -50,6 +50,15 @@ describe('shipped mining files', () => {
     expect(g.filter((p) => p.x < 0)).toHaveLength(1);
     expect(g.filter((p) => p.x > 0)).toHaveLength(1);
     for (const p of g) expect(p.z).toBeGreaterThan(0);
+  });
+
+  it('Mỏ sắt names a crate point on its own ground, in front of the standing monsters and behind the sign', () => {
+    const c = manifest().files.iron!.crates!;
+    expect(c).toBeDefined();
+    const site = MINING_LAYOUT.sites.iron!;
+    // The stack is 1.3 wide and 0.7 deep around the point (Sites.tsx).
+    expect(Math.hypot(Math.abs(c.x) + 0.65, c.z + 0.35)).toBeLessThan(site.r);
+    for (const y of Object.values(site.yards)) expect(c.z - 0.35, 'in front of the standing areas').toBeGreaterThan(y.z + 0.9);
   });
 
   it('iron.glb: compressed, no images, slot and glow materials only, and the cart with the two ends of its run', () => {
