@@ -168,9 +168,13 @@ export function tripPlan(place: Place, sender: TripSender, optionId: string | un
   return { ok: true, ...base, drops: bonus ? plusHalf(base.drops) : base.drops, bonus };
 }
 
-/** Every trip a place can give at its best: one entry per option (or one for the place), lab owned, +50% applied. */
+/**
+ * Every trip a place can give, +50% applied: one entry per option of a choice place; for a lab place the trip without
+ * the lab and the trip with it (lab drops may leave out, or give less of, a base drop); else the place's own trip.
+ */
 export function bestTrips(place: Place): { fee: number; drops: StackCount[] }[] {
   const { rule } = place;
   if (rule.kind === 'choice') return rule.options.map((o) => ({ fee: o.fee, drops: plusHalf(o.drops) }));
-  return [{ fee: place.fee, drops: plusHalf(rule.kind === 'lab' ? rule.drops : place.drops) }];
+  const own = { fee: place.fee, drops: plusHalf(place.drops) };
+  return rule.kind === 'lab' ? [own, { fee: place.fee, drops: plusHalf(rule.drops) }] : [own];
 }

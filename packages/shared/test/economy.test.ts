@@ -156,7 +156,11 @@ describe('tripPlan', () => {
       { fee: 10, drops: [{ chemicalId: 'fe2o3', count: 7 }] },
       { fee: 12, drops: [{ chemicalId: 'fe3o4', count: 7 }] },
     ]);
-    expect(bestTrips(well)).toEqual([{ fee: 20, drops: [{ chemicalId: 'he', count: 7 }] }]);
+    // A lab place lists the trip without the lab too: lab drops may leave out (or give less of) a base drop.
+    expect(bestTrips(well)).toEqual([
+      { fee: 20, drops: [{ chemicalId: 'he', count: 4 }] },
+      { fee: 20, drops: [{ chemicalId: 'he', count: 7 }] },
+    ]);
     expect(bestTrips(place({}))).toEqual([{ fee: 20, drops: [{ chemicalId: 'he', count: 4 }] }]);
   });
 

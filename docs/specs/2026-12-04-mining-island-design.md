@@ -116,6 +116,8 @@ A trước B (quyết định của tôi). Lý do: luật chơi thử và chỉn
 
 Thời gian, phí, giấy phép và nhóm được thưởng của các mỏ không nêu ở trên giữ như hiện nay.
 
+> Bổ sung sau duyệt code (2026-12-04): một thiết bị được một mỏ nhắc tên trong luật `lab` được tính là "dùng được", nên mua được ở Phòng thí nghiệm. Trước đó Phòng lạnh bị khóa mua vì chưa phản ứng nào cần −78 °C, và luật của Tháp tách khí không bao giờ chạy. Phép kiểm giá sàn tính cả chuyến không có thiết bị lẫn chuyến có thiết bị.
+
 ### 5.3 Cách các luật ghép với nhau (thứ tự tính, tất định)
 
 1. Lấy món gốc: của mỏ, hoặc của phương án đã chọn (`choice`).

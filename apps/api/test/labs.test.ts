@@ -99,7 +99,7 @@ describe('GET /api/labs', () => {
   it('Review Focus 5: live content without drafts: furnace, pressure, Fe useful; electrolysis stays "Chưa dùng được"', async () => {
     const p = await register();
     const live = await labs(p.cookie, liveApp(false));
-    expect(live.filter((i) => i.useful).map((i) => i.id)).toEqual(['furnace', 'pressure', 'catalyst:Fe']);
+    expect(live.filter((i) => i.useful).map((i) => i.id)).toEqual(['furnace', 'pressure', 'cold', 'catalyst:Fe']);
     expect(live.find((i) => i.id === 'electrolysis')).toMatchObject({ useful: false, opens: 'Mở điện phân', price: 200 });
     // The draft electrolysis rules count only when the server loaded drafts (CONTENT_INCLUDE_DRAFTS=1).
     const drafts = await labs(p.cookie, liveApp(true));
@@ -145,6 +145,20 @@ describe('POST /api/labs/buy', () => {
     expect((await errOf(again)).code).toBe('LAB_OWNED');
     expect(await coinsOf(p.id)).toBe(50);
     expect(await labRows(p.id)).toHaveLength(1);
+  });
+
+  it('live content: the cold room can be bought because Tháp tách khí uses it, and the next air trip brings double Ar and Ne', async () => {
+    const p = await register();
+    const live = liveApp(false);
+    expect((await labs(p.cookie, live)).find((i) => i.id === 'cold')).toMatchObject({ useful: true, owned: false, price: 60 });
+    expect((await buy(p.cookie, 'cold', live)).status).toBe(200);
+    expect(await coinsOf(p.id)).toBe(140);
+    expect((await send(live, '/api/permits', p.cookie, { placeId: 'air' })).status).toBe(200);
+    const res = await send(live, '/api/expeditions', p.cookie, { placeId: 'air', chemicalId: 'c' });
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as { trip: { result: { chemicalId: string; count: number }[] }; coins: number };
+    expect(body.trip.result).toEqual([{ chemicalId: 'n2', count: 2 }, { chemicalId: 'o2', count: 2 }, { chemicalId: 'ar', count: 2 }, { chemicalId: 'ne', count: 2 }]);
+    expect(body.coins).toBe(60);
   });
 
   it('a useless lab (cold) -> 409 LAB_USELESS, nothing charged', async () => {

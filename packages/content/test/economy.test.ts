@@ -107,6 +107,14 @@ describe('places', () => {
     expect(run(iron, { ...good.floorPrices, c: 1 })).toEqual([]);
     expect(productionCosts({ ...cat, reactions: [] }, { ...good, places: iron }, ['a', 'b']).get('c')).toBeCloseTo(10 / 7);
   });
+  it('lab drops that leave out a base drop do not hide its cost: the trip without the lab still counts', () => {
+    const labs: Economy['labs'] = [{ id: 'cold', name: 'L', unlocks: { temperatureC: [-78] }, price: 60 }];
+    // Without the lab: 10 / floor(4*3/2) = 10/6 per c. The lab trip gives only d.
+    const tower = [place('tower', [['c', 4]], 10, { rule: { kind: 'lab', labId: 'cold', drops: [{ chemicalId: 'd', count: 4 }] } })];
+    const eco2 = { ...good, labs, places: tower };
+    expect(productionCosts({ ...cat, reactions: [] }, eco2, ['a', 'b']).get('c')).toBeCloseTo(10 / 6);
+    expect(validateEconomy(cat, { ...eco2, floorPrices: { ...good.floorPrices, c: 2 } }, ['a', 'b']).map((i) => i.code)).toContain('FLOOR_ABOVE_COST');
+  });
   it('PLACE_DROP_UNKNOWN and PLACE_DUPLICATE', () => {
     expect(run([place('p', [['zz', 1]], 0)])).toEqual(['PLACE_DROP_UNKNOWN']);
     expect(run([place('p', [['c', 1]], 0), place('p', [['c', 1]], 0)])).toEqual(['PLACE_DUPLICATE']);

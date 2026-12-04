@@ -463,7 +463,7 @@ describe('POST /api/expeditions: place rules', () => {
     const p = await register();
     const early = await trip(await send(p.cookie, 'tower', 'c'));
     expect(early.trip.result).toEqual([{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 1 }]);
-    await db.playerLab.create({ data: { playerId: p.id, itemId: 'cold' } });
+    await db.playerLab.create({ data: { playerId: p.id, itemId: 'furnace' } });
     const late = await trip(await send(p.cookie, 'tower', 'c'));
     expect(late.trip.result).toEqual([{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 2 }]);
     const got = ExpeditionCollectResponseSchema.parse(await (await collect(p.cookie, early.trip.id)).json());
@@ -472,7 +472,7 @@ describe('POST /api/expeditions: place rules', () => {
 
   it('another lab does not count', async () => {
     const p = await register();
-    await db.playerLab.create({ data: { playerId: p.id, itemId: 'pressure' } });
+    await db.playerLab.create({ data: { playerId: p.id, itemId: 'cold' } });
     expect((await trip(await send(p.cookie, 'tower', 'c'))).trip.result).toEqual([{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 1 }]);
   });
 

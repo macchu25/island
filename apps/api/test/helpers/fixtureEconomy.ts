@@ -39,7 +39,7 @@ export const fixtureEconomy: Economy = {
     }),
     place({
       id: 'tower', name: 'Tháp lạnh', drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 1 }], durationS: 1200, fee: 20, permitPrice: 0, bonusHabitat: 'noble',
-      rule: { kind: 'lab', labId: 'cold', drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 2 }] },
+      rule: { kind: 'lab', labId: 'furnace', drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 2 }] },
       ruleText: 'Có Phòng lạnh: Ar gấp đôi.', reason: 'Không khí được làm lạnh.',
     }),
     place({

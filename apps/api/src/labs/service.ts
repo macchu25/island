@@ -40,8 +40,8 @@ export function labItems(economy: Economy): LabItem[] {
   return [...labs, ...catalysts];
 }
 
-/** Useful against the catalog this server loaded (drafts only when CONTENT_INCLUDE_DRAFTS=1). */
-const usefulFor = (deps: AppDeps) => usefulItems(deps.catalog.reactions, deps.economy.labs);
+/** Useful against the catalog this server loaded (drafts only when CONTENT_INCLUDE_DRAFTS=1) and its mining places. */
+const usefulFor = (deps: AppDeps) => usefulItems(deps.catalog.reactions, deps.economy.labs, deps.economy.places);
 
 export async function listLabs(deps: AppDeps, playerId: string): Promise<LabItemView[]> {
   const rows = await deps.db.playerLab.findMany({ where: { playerId }, select: { itemId: true } });
