@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PlaceSchema, expeditionYield, ConditionPricesSchema, MeResponseSchema, SellRequestSchema, conditionFee, type ConditionPrices } from '../src';
+import {
+  PlaceSchema, expeditionYield, ConditionPricesSchema, MeResponseSchema, SellRequestSchema, conditionFee, bestTrips, placeOption, senderMatches, tripPlan,
+  type ConditionPrices, type Place, type TripSender,
+} from '../src';
 
 const prices: ConditionPrices = {
   temperatureC: { '-78': 20, '25': 0, '200': 5, '450': 15, '1000': 40, '2500': 120 },
@@ -49,5 +52,114 @@ describe('places', () => {
     expect(expeditionYield(sand, 'quarry')).toEqual([{ chemicalId: 'sio2', count: 6 }]);
     expect(expeditionYield(sand, 'gas')).toEqual([{ chemicalId: 'sio2', count: 4 }]);
     expect(expeditionYield(gold, 'metal')).toEqual([{ chemicalId: 'au', count: 3 }, { chemicalId: 'ag', count: 3 }]);
+  });
+});
+
+describe('tripPlan', () => {
+  const place = (extra: Record<string, unknown>): Place => PlaceSchema.parse({
+    id: 'p', name: 'P', drops: [{ chemicalId: 'he', count: 3 }], durationS: 1200, fee: 20, permitPrice: 0, bonusHabitat: 'noble', ...extra,
+  });
+  const chem = (id: string, kind: 'element' | 'compound', family: string, phaseAt25C: 'solid' | 'liquid' | 'gas'): TripSender => ({ id, kind, family, phaseAt25C });
+  const he = chem('he', 'element', 'noble-gas', 'gas');
+  const fe = chem('fe', 'element', 'transition-metal', 'solid');
+  const c = chem('c', 'element', 'nonmetal', 'solid');
+  const h2 = chem('h2', 'element', 'nonmetal', 'gas');
+  const h2o = chem('h2o', 'compound', 'oxide', 'liquid');
+  const none = new Set<string>();
+  const iron = place({
+    id: 'iron', drops: [{ chemicalId: 'fe2o3', count: 5 }], durationS: 900, fee: 10, bonusHabitat: 'metal',
+    rule: { kind: 'choice', options: [
+      { id: 'red', label: 'Vỉa đỏ', drops: [{ chemicalId: 'fe2o3', count: 5 }], durationS: 900, fee: 10 },
+      { id: 'black', label: 'Vỉa đen', drops: [{ chemicalId: 'fe3o4', count: 5 }], durationS: 600, fee: 12 },
+    ] },
+  });
+  const well = place({ rule: { kind: 'lab', labId: 'pressure', drops: [{ chemicalId: 'he', count: 5 }] } });
+  const gold = place({
+    id: 'gold', drops: [{ chemicalId: 'au', count: 2 }, { chemicalId: 'ag', count: 2 }], bonusHabitat: 'metal',
+    rule: { kind: 'sender', match: { chemicalIds: ['h2o'] } },
+  });
+  const volcano = place({ id: 'volcano', drops: [{ chemicalId: 's8', count: 4 }], bonusHabitat: 'crystal', rule: { kind: 'gate', match: { phase: 'solid' } } });
+
+  it('a place with no rule in its data behaves as before', () => {
+    const plain = place({});
+    expect(plain.rule).toEqual({ kind: 'none' });
+    expect(plain.ruleText).toBe('');
+    expect(plain.reason).toBe('');
+    expect(tripPlan(plain, fe, undefined, none)).toEqual({ ok: true, optionId: null, drops: [{ chemicalId: 'he', count: 3 }], durationS: 1200, fee: 20, bonus: false, labApplied: false });
+    expect(tripPlan(plain, he, undefined, none)).toMatchObject({ ok: true, drops: [{ chemicalId: 'he', count: 4 }], bonus: true });
+  });
+
+  it('a choice place: no option id means the first option', () => {
+    expect(tripPlan(iron, c, undefined, none)).toEqual({ ok: true, optionId: 'red', drops: [{ chemicalId: 'fe2o3', count: 5 }], durationS: 900, fee: 10, bonus: false, labApplied: false });
+  });
+  it('a choice place: the chosen option gives its own drops, time and fee', () => {
+    expect(tripPlan(iron, c, 'black', none)).toEqual({ ok: true, optionId: 'black', drops: [{ chemicalId: 'fe3o4', count: 5 }], durationS: 600, fee: 12, bonus: false, labApplied: false });
+    expect(tripPlan(iron, fe, 'black', none)).toMatchObject({ drops: [{ chemicalId: 'fe3o4', count: 7 }], bonus: true });
+  });
+  it('an unknown option, or any option on a place without options, is refused', () => {
+    expect(tripPlan(iron, c, 'nope', none)).toEqual({ ok: false, error: 'UNKNOWN_OPTION' });
+    expect(tripPlan(well, he, 'red', none)).toEqual({ ok: false, error: 'UNKNOWN_OPTION' });
+    expect(placeOption(iron, undefined)).toMatchObject({ id: 'red' });
+    expect(placeOption(iron, 'black')).toMatchObject({ id: 'black' });
+    expect(placeOption(iron, 'nope')).toBe('UNKNOWN');
+    expect(placeOption(well, undefined)).toBeNull();
+    expect(placeOption(well, 'red')).toBe('UNKNOWN');
+  });
+
+  it('a lab place gives the lab drops only when the lab is owned', () => {
+    expect(tripPlan(well, fe, undefined, none)).toMatchObject({ drops: [{ chemicalId: 'he', count: 3 }], labApplied: false });
+    expect(tripPlan(well, fe, undefined, new Set(['cold']))).toMatchObject({ drops: [{ chemicalId: 'he', count: 3 }], labApplied: false });
+    expect(tripPlan(well, fe, undefined, new Set(['pressure']))).toMatchObject({ drops: [{ chemicalId: 'he', count: 5 }], labApplied: true, bonus: false });
+    expect(tripPlan(well, he, undefined, new Set(['pressure']))).toMatchObject({ drops: [{ chemicalId: 'he', count: 7 }], labApplied: true, bonus: true });
+  });
+
+  it('a sender rule adds 50% once: never on top of the habitat bonus', () => {
+    const base = [{ chemicalId: 'au', count: 2 }, { chemicalId: 'ag', count: 2 }];
+    const plus = [{ chemicalId: 'au', count: 3 }, { chemicalId: 'ag', count: 3 }];
+    expect(tripPlan(gold, h2o, undefined, none)).toMatchObject({ drops: plus, bonus: true });
+    expect(tripPlan(gold, fe, undefined, none)).toMatchObject({ drops: plus, bonus: true });
+    expect(tripPlan(gold, c, undefined, none)).toMatchObject({ drops: base, bonus: false });
+    const both = place({ drops: [{ chemicalId: 'he', count: 4 }], rule: { kind: 'sender', match: { family: 'noble-gas' } } });
+    expect(tripPlan(both, he, undefined, none)).toMatchObject({ drops: [{ chemicalId: 'he', count: 6 }] });
+  });
+
+  it('a gate refuses a sender that does not match', () => {
+    expect(tripPlan(volcano, h2, undefined, none)).toEqual({ ok: false, error: 'SENDER_NOT_ALLOWED' });
+    expect(tripPlan(volcano, h2o, undefined, none)).toEqual({ ok: false, error: 'SENDER_NOT_ALLOWED' });
+    expect(tripPlan(volcano, c, undefined, none)).toMatchObject({ ok: true, drops: [{ chemicalId: 's8', count: 6 }] });
+    expect(tripPlan(volcano, fe, undefined, none)).toMatchObject({ ok: true, drops: [{ chemicalId: 's8', count: 4 }] });
+  });
+
+  it('senderMatches covers the five match shapes', () => {
+    expect(senderMatches({ phase: 'gas' }, he)).toBe(true);
+    expect(senderMatches({ phase: 'gas' }, fe)).toBe(false);
+    expect(senderMatches({ family: 'transition-metal' }, fe)).toBe(true);
+    expect(senderMatches({ family: 'transition-metal' }, c)).toBe(false);
+    expect(senderMatches({ kind: 'compound' }, h2o)).toBe(true);
+    expect(senderMatches({ kind: 'compound' }, c)).toBe(false);
+    expect(senderMatches({ habitat: 'spring' }, h2o)).toBe(true);
+    expect(senderMatches({ habitat: 'spring' }, fe)).toBe(false);
+    expect(senderMatches({ chemicalIds: ['h2o', 'c'] }, c)).toBe(true);
+    expect(senderMatches({ chemicalIds: ['h2o'] }, fe)).toBe(false);
+  });
+
+  it('bestTrips lists every option with the lab owned and the bonus applied', () => {
+    expect(bestTrips(iron)).toEqual([
+      { fee: 10, drops: [{ chemicalId: 'fe2o3', count: 7 }] },
+      { fee: 12, drops: [{ chemicalId: 'fe3o4', count: 7 }] },
+    ]);
+    expect(bestTrips(well)).toEqual([{ fee: 20, drops: [{ chemicalId: 'he', count: 7 }] }]);
+    expect(bestTrips(place({}))).toEqual([{ fee: 20, drops: [{ chemicalId: 'he', count: 4 }] }]);
+  });
+
+  it('PlaceSchema refuses a one-option choice, duplicate option ids and a match with two keys', () => {
+    const opt = (id: string) => ({ id, label: id, drops: [{ chemicalId: 'he', count: 1 }], durationS: 60, fee: 0 });
+    const base = { id: 'p', name: 'P', drops: [{ chemicalId: 'he', count: 1 }], durationS: 60, fee: 0, permitPrice: 0, bonusHabitat: 'noble' };
+    expect(PlaceSchema.safeParse({ ...base, rule: { kind: 'choice', options: [opt('a'), opt('b')] } }).success).toBe(true);
+    expect(PlaceSchema.safeParse({ ...base, rule: { kind: 'choice', options: [opt('a')] } }).success).toBe(false);
+    expect(PlaceSchema.safeParse({ ...base, rule: { kind: 'choice', options: [opt('a'), opt('a')] } }).success).toBe(false);
+    expect(PlaceSchema.safeParse({ ...base, rule: { kind: 'gate', match: { phase: 'solid', kind: 'element' } } }).success).toBe(false);
+    expect(PlaceSchema.safeParse({ ...base, rule: { kind: 'gate', match: {} } }).success).toBe(false);
+    expect(PlaceSchema.safeParse({ ...base, rule: { kind: 'teleport' } }).success).toBe(false);
   });
 });

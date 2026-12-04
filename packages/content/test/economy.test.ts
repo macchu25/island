@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXTRACTOR_ELEMENTS, type Catalog, type ConditionPrices, type Economy, type ReactionDef } from '@chemimon/shared';
+import { EXTRACTOR_ELEMENTS, PlaceSchema, type Catalog, type ConditionPrices, type Economy, type Place, type ReactionDef } from '@chemimon/shared';
 import { cheapestRuleFee, loadCatalog, loadEconomy, productionCosts, validateEconomy } from '../src/index';
 
 const prices: ConditionPrices = {
@@ -96,7 +96,7 @@ describe('validateEconomy', () => {
 });
 
 describe('places', () => {
-  const place = (id: string, drops: [string, number][], fee: number) => ({ id, name: id, drops: drops.map(([chemicalId, count]) => ({ chemicalId, count })), durationS: 60, fee, permitPrice: 0, bonusHabitat: 'metal' as const });
+  const place = (id: string, drops: [string, number][], fee: number, extra: Record<string, unknown> = {}): Place => PlaceSchema.parse({ id, name: id, drops: drops.map(([chemicalId, count]) => ({ chemicalId, count })), durationS: 60, fee, permitPrice: 0, bonusHabitat: 'metal', ...extra });
   const good: Economy = { starterCoins: 200, conditionPrices: prices, labs: [], catalystPrices: { Fe: 1, Pt: 1, V2O5: 1, MnO2: 1 }, floorPrices: { a: 1, b: 3, c: 1, d: 1 }, places: [] };
   const run = (places: Economy['places'], floors = good.floorPrices) => validateEconomy(cat, { ...good, floorPrices: floors, places }, ['a', 'b']).map((i) => i.code);
   it('fee-0 place drop with floor 5 is FLOOR_FREE_RANGE', () => expect(run([place('p', [['c', 4]], 0)], { ...good.floorPrices, c: 5 })).toEqual(['FLOOR_FREE_RANGE']));

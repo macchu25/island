@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DeliverResponseSchema, MarketOrderViewSchema, StallViewSchema, ApiErrorBodySchema, BreedingRequestSchema, RegisterRequestSchema, STARTER_ELEMENTS, EXTRACTOR_ELEMENTS, EXPEDITION_SLOTS } from '../src/index';
+import { ExpeditionStartRequestSchema, ExpeditionViewSchema, DeliverResponseSchema, MarketOrderViewSchema, StallViewSchema, ApiErrorBodySchema, BreedingRequestSchema, RegisterRequestSchema, STARTER_ELEMENTS, EXTRACTOR_ELEMENTS, EXPEDITION_SLOTS } from '../src/index';
 
 const conditions = { temperatureC: 25, pressureAtm: 1, catalyst: 'none', environment: 'air', activation: 'none' };
 const req = (inputs: unknown) => BreedingRequestSchema.safeParse({ inputs, conditions });
@@ -67,5 +67,18 @@ describe('market view schemas', () => {
   it('parses a deliver response', () => {
     const r = DeliverResponseSchema.safeParse({ coins: 40, inventory: { chemicalId: 'nacl', count: 2 }, stall: { ...stall, order: null, readyAt: '2026-11-26T12:30:00.000Z' } });
     expect(r.success).toBe(true);
+  });
+});
+
+describe('expedition options', () => {
+  it('the start request takes an optional option id', () => {
+    expect(ExpeditionStartRequestSchema.parse({ placeId: 'iron', chemicalId: 'c' })).toEqual({ placeId: 'iron', chemicalId: 'c' });
+    expect(ExpeditionStartRequestSchema.parse({ placeId: 'iron', chemicalId: 'c', optionId: 'black' }).optionId).toBe('black');
+    expect(ExpeditionStartRequestSchema.safeParse({ placeId: 'iron', chemicalId: 'c', optionId: '' }).success).toBe(false);
+  });
+  it('a trip view without an option id reads as null', () => {
+    const trip = { id: 't', placeId: 'iron', chemicalId: 'c', status: 'running', startedAt: '2026-12-04T00:00:00.000Z', readyAt: '2026-12-04T00:15:00.000Z', result: [] };
+    expect(ExpeditionViewSchema.parse(trip).optionId).toBeNull();
+    expect(ExpeditionViewSchema.parse({ ...trip, optionId: 'black' }).optionId).toBe('black');
   });
 });

@@ -49,6 +49,7 @@ const toView = (t: TripRow): ExpeditionView => ({
   startedAt: t.startedAt.toISOString(),
   readyAt: t.readyAt.toISOString(),
   result: StoredResultSchema.parse(t.result),
+  optionId: null,
 });
 
 const findPlace = (deps: AppDeps, placeId: string): Place | undefined => deps.economy.places.find((p) => p.id === placeId);

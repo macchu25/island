@@ -1,4 +1,7 @@
-import type { Economy } from '@chemimon/shared';
+import { PlaceSchema, type Economy } from '@chemimon/shared';
+import type { z } from 'zod';
+
+const place = (p: z.input<typeof PlaceSchema>) => PlaceSchema.parse(p);
 
 /**
  * Fixture economy for API tests: Global Constraints condition prices, 200 starter Xu, a floor for every fixture chemical.
@@ -15,16 +18,16 @@ export const fixtureEconomy: Economy = {
     { id: 'electrolysis', name: 'Buồng điện phân', unlocks: { activation: ['electric'] }, price: 200 },
   ],
   places: [
-    { id: 'sand', name: 'Bãi cát', drops: [{ chemicalId: 'si', count: 4 }], durationS: 600, fee: 0, permitPrice: 0, bonusHabitat: 'quarry' },
-    {
+    place({ id: 'sand', name: 'Bãi cát', drops: [{ chemicalId: 'si', count: 4 }], durationS: 600, fee: 0, permitPrice: 0, bonusHabitat: 'quarry' }),
+    place({
       id: 'iron', name: 'Mỏ sắt', drops: [{ chemicalId: 'fe2o3', count: 3 }, { chemicalId: 'fe3o4', count: 2 }],
       durationS: 900, fee: 10, permitPrice: 0, bonusHabitat: 'metal',
-    },
-    {
+    }),
+    place({
       id: 'air', name: 'Tháp tách khí',
       drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'o2', count: 2 }, { chemicalId: 'ar', count: 1 }, { chemicalId: 'ne', count: 1 }],
       durationS: 1200, fee: 20, permitPrice: 60, bonusHabitat: 'gas',
-    },
+    }),
   ],
   conditionPrices: {
     temperatureC: { '-78': 20, '25': 0, '200': 5, '450': 15, '1000': 40, '2500': 120 },
