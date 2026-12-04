@@ -63,7 +63,7 @@ export function SettingsPanel({ onClose }: { onClose(): void }) {
   return (
     <div ref={layer} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={onKeyDown}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="set-layer fixed inset-0 z-30 flex overflow-y-auto p-6 font-body text-fg">
+      className="map-ui set-layer fixed inset-0 z-30 flex overflow-y-auto p-6 font-body text-fg">
       <div className="set-card hud-panel">
         <div className="set-head">
           <h2 id={titleId} className="set-title font-display">Cài đặt</h2>
