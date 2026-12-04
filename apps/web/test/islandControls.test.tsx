@@ -2,7 +2,10 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { act, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { IslandControls } from '../src/island/IslandControls';
+import { CAMERA_LIMITS } from '../src/island/camera';
+import { FOCUS_DISTANCE, IslandControls } from '../src/island/IslandControls';
+import { miningFrame } from '../src/mining/frame';
+import { MINING_LAYOUT } from '../src/mining/layout';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -36,5 +39,56 @@ describe('island camera controls', () => {
     for (let i = 0; i < 3; i++) await act(async () => rerender());
     expect(dispose).not.toHaveBeenCalled();
     expect(connect).not.toHaveBeenCalled();
+  });
+
+  type Orbit = { target: { x: number; y: number; z: number }; maxDistance: number };
+  async function mount(node: (focus: { x: number; z: number; key: number } | null) => React.ReactNode) {
+    let orbit: Orbit | null = null;
+    let cam: { position: { x: number; y: number; z: number; distanceTo(v: unknown): number } } | null = null;
+    let setFocus: (f: { x: number; z: number; key: number } | null) => void = () => {};
+    function Grab() {
+      orbit = useThree((s) => s.controls) as unknown as Orbit | null;
+      cam = useThree((s) => s.camera) as unknown as typeof cam;
+      return null;
+    }
+    function Scene() {
+      const [focus, set] = useState<{ x: number; z: number; key: number } | null>(null);
+      setFocus = set;
+      return (
+        <>
+          {node(focus)}
+          <Grab />
+        </>
+      );
+    }
+    await ReactThreeTestRenderer.create(<Scene />, { width: 1280, height: 720 });
+    return { orbit: () => orbit!, cam: () => cam!, focus: (f: { x: number; z: number; key: number }) => act(async () => setFocus(f)) };
+  }
+
+  it('with a frame, the first view and the zoom-out limit are those of that frame', async () => {
+    const frame = miningFrame(MINING_LAYOUT);
+    const isl = frame.island;
+    const m = await mount(() => <IslandControls frame={frame} />);
+    const t = m.orbit().target;
+    expect(((t.x - isl.cx) / (isl.rx * CAMERA_LIMITS.targetFraction)) ** 2 + ((t.z - isl.cz) / (isl.rz * CAMERA_LIMITS.targetFraction)) ** 2).toBeLessThanOrEqual(1 + 1e-9);
+    const home = await mount(() => <IslandControls />);
+    expect(m.orbit().maxDistance).toBeGreaterThan(home.orbit().maxDistance);
+  });
+
+  it('a new focus moves the target there, keeps the view angle and comes no farther than FOCUS_DISTANCE', async () => {
+    const frame = miningFrame(MINING_LAYOUT);
+    const m = await mount((focus) => <IslandControls frame={frame} focus={focus} />);
+    const before = { ...m.orbit().target };
+    const c0 = m.cam().position;
+    const polar0 = Math.atan2(Math.hypot(c0.x - before.x, c0.z - before.z), c0.y - before.y);
+    await m.focus({ x: 14, z: 2, key: 1 });
+    const t = m.orbit().target;
+    expect([t.x, t.y, t.z]).toEqual([14, 0, 2]);
+    const c1 = m.cam().position;
+    expect(Math.atan2(Math.hypot(c1.x - t.x, c1.z - t.z), c1.y - t.y)).toBeCloseTo(polar0, 5);
+    expect(Math.hypot(c1.x - t.x, c1.y - t.y, c1.z - t.z)).toBeLessThanOrEqual(FOCUS_DISTANCE + 1e-6);
+    // The same key again does nothing; a new key moves again.
+    await m.focus({ x: -6, z: -10, key: 2 });
+    expect([m.orbit().target.x, m.orbit().target.z]).toEqual([-6, -10]);
   });
 });

@@ -11,10 +11,25 @@ export const START_POLAR = 0.8;
 /** Share of the screen (NDC half-extent) the island may fill in the start view; leaves room for the HUD. */
 const FIT_MARGIN = 0.92;
 
-const { cx, cz, rx, rz } = LAYOUT.island;
+const { cx, cz } = LAYOUT.island;
 
-/** Nearest point inside the clamp ellipse (radial projection, exact enough for a pan limit). Writes into `out`. */
-export function clampTargetInto(x: number, z: number, out: { x: number; z: number }): { x: number; z: number } {
+/** An island's outline (centre and radii of its ellipse). */
+export interface IslandEllipse {
+  cx: number;
+  cz: number;
+  rx: number;
+  rz: number;
+}
+
+/** What the camera needs to know about an island: its outline (pan limit) and the points the start view must show. */
+export interface CameraFrame {
+  island: IslandEllipse;
+  points: Vector3[];
+}
+
+/** Nearest point inside the clamp ellipse of `island` (radial projection, exact enough for a pan limit). Writes into `out`. */
+export function clampTargetInto(x: number, z: number, out: { x: number; z: number }, island: IslandEllipse = LAYOUT.island): { x: number; z: number } {
+  const { cx, cz, rx, rz } = island;
   const ax = rx * CAMERA_LIMITS.targetFraction;
   const az = rz * CAMERA_LIMITS.targetFraction;
   const k = Math.hypot((x - cx) / ax, (z - cz) / az);
@@ -24,7 +39,7 @@ export function clampTargetInto(x: number, z: number, out: { x: number; z: numbe
 }
 
 /** Allocating form of clampTargetInto, for tests and one-off calls. */
-export const clampTarget = (x: number, z: number) => clampTargetInto(x, z, { x: 0, z: 0 });
+export const clampTarget = (x: number, z: number, island: IslandEllipse = LAYOUT.island) => clampTargetInto(x, z, { x: 0, z: 0 }, island);
 
 /** What the start view must show: every habitat plot and building, with room for monsters, signs and roofs. */
 export function contentPoints(): Vector3[] {
@@ -39,6 +54,9 @@ export function contentPoints(): Vector3[] {
   for (const p of Object.values(LAYOUT.buildings)) ring(p.x, p.z, p.r, 3.5);
   return pts;
 }
+
+/** The home island's frame: the default of every function below. */
+export const HOME_FRAME: CameraFrame = { island: LAYOUT.island, points: contentPoints() };
 
 /** A screen rectangle in normalised device coordinates (-1..1, y up) that content must stay out of (a HUD panel). */
 export interface NdcRect {
@@ -91,27 +109,29 @@ export interface View {
 }
 
 /**
- * Start view: the closest camera that shows every plot and building, keeping them out of the HUD rectangles.
- * The target may slide off the island centre (2-unit grid inside the clamp area) when that lets the camera come closer.
+ * Start view: the closest camera that shows every point of the frame (home: every plot and building), keeping them
+ * out of the HUD rectangles. The target may slide off the island centre (2-unit grid inside the clamp area) when that
+ * lets the camera come closer.
  */
-export function startView(aspect: number, fov: number, avoid: readonly NdcRect[] = []): View {
-  const points = contentPoints();
+export function startView(aspect: number, fov: number, avoid: readonly NdcRect[] = [], frame: CameraFrame = HOME_FRAME): View {
+  const { points } = frame;
+  const { cx, cz } = frame.island;
   let best = { d: Infinity, tx: cx, tz: cz };
   for (let ox = -8; ox <= 8; ox += 2) {
     for (let oz = -6; oz <= 8; oz += 2) {
-      const t = clampTarget(cx + ox, cz + oz);
+      const t = clampTarget(cx + ox, cz + oz, frame.island);
       const d = fitAt(points, aspect, fov, START_POLAR, t.x, t.z, avoid);
       // Prefer the centred target on ties so the view stays symmetric when nothing is in the way.
       if (d < best.d - 0.25 || (Math.abs(d - best.d) <= 0.25 && Math.hypot(ox, oz) < Math.hypot(best.tx - cx, best.tz - cz))) best = { d, tx: t.x, tz: t.z };
     }
   }
   // Nothing fits (a HUD covering most of a small screen): ignore the HUD rather than show nothing.
-  if (!Number.isFinite(best.d)) return avoid.length ? startView(aspect, fov) : centred(CAMERA_LIMITS.maxDistance);
+  if (!Number.isFinite(best.d)) return avoid.length ? startView(aspect, fov, [], frame) : centred(CAMERA_LIMITS.maxDistance, cx, cz);
   const d = Math.min(CAMERA_LIMITS.maxDistance, best.d);
   return { position: [best.tx, Math.cos(START_POLAR) * d, best.tz + Math.sin(START_POLAR) * d], target: [best.tx, 0, best.tz] };
 }
 
-function centred(d: number): View {
+function centred(d: number, cx: number, cz: number): View {
   return { position: [cx, Math.cos(START_POLAR) * d, cz + Math.sin(START_POLAR) * d], target: [cx, 0, cz] };
 }
 
@@ -129,8 +149,8 @@ export interface ResizePlan {
  * Run on every viewport size change (resize, phone rotation): the zoom-out limit always follows the new aspect,
  * so the whole island stays reachable; the camera itself is moved only before the first user input.
  */
-export function resizePlan(aspect: number, fov: number, avoid: readonly NdcRect[], userMoved: boolean): ResizePlan {
-  const view = startView(aspect, fov, avoid);
+export function resizePlan(aspect: number, fov: number, avoid: readonly NdcRect[], userMoved: boolean, frame: CameraFrame = HOME_FRAME): ResizePlan {
+  const view = startView(aspect, fov, avoid, frame);
   const d = Math.hypot(view.position[0] - view.target[0], view.position[1] - view.target[1], view.position[2] - view.target[2]);
   return { maxDistance: Math.min(CAMERA_LIMITS.maxDistance, d * ZOOM_OUT_FACTOR), view: userMoved ? null : view };
 }

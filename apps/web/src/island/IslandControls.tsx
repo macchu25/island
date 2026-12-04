@@ -2,10 +2,28 @@ import { MapControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import type { PerspectiveCamera } from 'three';
-import { CAMERA_LIMITS, clampTargetInto, resizePlan, type NdcRect } from './camera';
+import { CAMERA_LIMITS, clampTargetInto, HOME_FRAME, resizePlan, type CameraFrame, type NdcRect } from './camera';
 
-/** Drag pans over the ground, wheel / pinch zooms towards the cursor, tilt is limited, the target stays on the island. */
-export function IslandControls({ onStartDistance, avoid }: { onStartDistance?: (d: number) => void; avoid?: () => NdcRect[] }) {
+/** A camera focus comes no farther from its point than this. */
+export const FOCUS_DISTANCE = 24;
+/** A ground point to look at; a new `key` moves the camera again (also to the same point). */
+export interface CameraFocus {
+  x: number;
+  z: number;
+  key: number;
+}
+
+/**
+ * Drag pans over the ground, wheel / pinch zooms towards the cursor, tilt is limited, the target stays on the island.
+ * `frame` is the island the camera serves (default: home). `focus` moves the target to a ground point, keeping the
+ * view angle and coming no farther than FOCUS_DISTANCE; it counts as the player's own move (a resize keeps it).
+ */
+export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, focus = null }: {
+  onStartDistance?: (d: number) => void;
+  avoid?: () => NdcRect[];
+  frame?: CameraFrame;
+  focus?: CameraFocus | null;
+}) {
   const ref = useRef<ComponentRef<typeof MapControls>>(null);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
@@ -17,7 +35,7 @@ export function IslandControls({ onStartDistance, avoid }: { onStartDistance?: (
   useEffect(() => {
     const c = ref.current;
     if (!c || size.width === 0 || size.height === 0) return;
-    const plan = resizePlan(size.width / size.height, camera.fov, avoid?.() ?? [], userMoved.current);
+    const plan = resizePlan(size.width / size.height, camera.fov, avoid?.() ?? [], userMoved.current, frame);
     c.maxDistance = plan.maxDistance;
     if (plan.view) {
       camera.position.set(...plan.view.position);
@@ -25,7 +43,21 @@ export function IslandControls({ onStartDistance, avoid }: { onStartDistance?: (
       onStartDistance?.(camera.position.distanceTo(c.target));
     }
     c.update();
-  }, [camera, size, onStartDistance, avoid]);
+  }, [camera, size, onStartDistance, avoid, frame]);
+
+  const focusKey = focus?.key;
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || !focus) return;
+    const offset = camera.position.clone().sub(c.target);
+    offset.setLength(Math.min(offset.length(), FOCUS_DISTANCE));
+    c.target.set(focus.x, 0, focus.z);
+    camera.position.copy(c.target).add(offset);
+    userMoved.current = true;
+    c.update();
+    // Only a new key moves the camera: the same focus object re-rendered must not pull the view back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey, camera]);
 
   // Stable callbacks: drei's MapControls disposes the controls and connects them again whenever its onStart / onChange
   // props change identity. A dispose during a drag removes the drag's document pointerup listener, so the controls
@@ -38,7 +70,7 @@ export function IslandControls({ onStartDistance, avoid }: { onStartDistance?: (
     const c = ref.current;
     if (!c) return;
     const t = c.target;
-    const k = clampTargetInto(t.x, t.z, scratch);
+    const k = clampTargetInto(t.x, t.z, scratch, frame.island);
     const dx = k.x - t.x;
     const dz = k.z - t.z;
     if (dx !== 0 || dz !== 0 || t.y !== 0) {
@@ -48,7 +80,7 @@ export function IslandControls({ onStartDistance, avoid }: { onStartDistance?: (
       camera.position.y -= t.y;
       t.set(k.x, 0, k.z);
     }
-  }, [camera, scratch]);
+  }, [camera, scratch, frame]);
 
   return (
     <MapControls

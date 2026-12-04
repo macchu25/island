@@ -1,0 +1,61 @@
+import { PerspectiveCamera, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { CAMERA_LIMITS, clampTargetInto, HOME_FRAME, resizePlan, startView, type View } from '../src/island/camera';
+import { MINING_CENTRE, miningFrame } from '../src/mining/frame';
+import { MINING_LAYOUT } from '../src/mining/layout';
+
+const FOV = 45;
+const frame = miningFrame(MINING_LAYOUT);
+const isl = MINING_LAYOUT.island;
+
+function ndc(view: View, aspect: number, p: Vector3) {
+  const cam = new PerspectiveCamera(FOV, aspect, 0.1, 500);
+  cam.position.set(...view.position);
+  cam.lookAt(new Vector3(...view.target));
+  cam.updateMatrixWorld();
+  return p.clone().project(cam);
+}
+
+describe('mining camera frame', () => {
+  it('has the mining ellipse and points around every site and the pier, at the site height', () => {
+    expect(frame.island).toEqual(isl);
+    const volcano = MINING_LAYOUT.sites.volcano!;
+    expect(frame.points.some((p) => Math.abs(Math.hypot(p.x - volcano.x, p.z - volcano.z) - volcano.r) < 1e-6 && p.y === volcano.y)).toBe(true);
+    expect(frame.points.some((p) => Math.abs(Math.hypot(p.x - MINING_LAYOUT.pier.x, p.z - MINING_LAYOUT.pier.z) - MINING_LAYOUT.pier.r) < 1e-6)).toBe(true);
+    expect(MINING_CENTRE.toArray()).toEqual([isl.cx, 0, isl.cz]);
+  });
+
+  it('takes a top height per site: a tall shape is inside the frame', () => {
+    const tall = miningFrame(MINING_LAYOUT, { volcano: 9 });
+    expect(Math.max(...tall.points.map((p) => p.y))).toBe(MINING_LAYOUT.sites.volcano!.y + 9);
+  });
+
+  it('the start view shows every point of the frame on a 16:9 screen, with its target on the mining island', () => {
+    const view = startView(16 / 9, FOV, [], frame);
+    for (const p of frame.points) {
+      const n = ndc(view, 16 / 9, p);
+      expect(Math.abs(n.x)).toBeLessThanOrEqual(0.921);
+      expect(Math.abs(n.y)).toBeLessThanOrEqual(0.921);
+    }
+    const [tx, , tz] = view.target;
+    expect(((tx - isl.cx) / (isl.rx * CAMERA_LIMITS.targetFraction)) ** 2 + ((tz - isl.cz) / (isl.rz * CAMERA_LIMITS.targetFraction)) ** 2).toBeLessThanOrEqual(1 + 1e-9);
+  });
+
+  it('clamps a pan target onto the given ellipse', () => {
+    const out = clampTargetInto(1000, 0, { x: 0, z: 0 }, isl);
+    expect(out.x).toBeCloseTo(isl.cx + isl.rx * CAMERA_LIMITS.targetFraction);
+    expect(out.z).toBeCloseTo(isl.cz);
+  });
+
+  it('the zoom-out limit follows the frame and never passes the camera limit', () => {
+    const plan = resizePlan(16 / 9, FOV, [], false, frame);
+    expect(plan.maxDistance).toBeLessThanOrEqual(CAMERA_LIMITS.maxDistance);
+    expect(plan.maxDistance).toBeGreaterThan(resizePlan(16 / 9, FOV, [], false).maxDistance); // the mining island is larger than home
+    expect(plan.view).not.toBeNull();
+  });
+
+  it('without a frame the home island is used, exactly as before', () => {
+    expect(startView(16 / 9, FOV)).toEqual(startView(16 / 9, FOV, [], HOME_FRAME));
+    expect(resizePlan(4 / 3, FOV, [], true)).toEqual(resizePlan(4 / 3, FOV, [], true, HOME_FRAME));
+  });
+});

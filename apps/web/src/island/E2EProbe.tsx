@@ -43,7 +43,8 @@ interface OrbitLike {
   maxDistance: number;
 }
 
-export function E2EProbe({ onRerender, level }: { onRerender?: () => void; level?: number }) {
+/** `island`: the outline of the island on screen, for `limits.island` (default: home). */
+export function E2EProbe({ onRerender, level, island = LAYOUT.island }: { onRerender?: () => void; level?: number; island?: typeof LAYOUT.island }) {
   const levelRef = useRef<number | null>(level ?? null);
   levelRef.current = level ?? null;
   const scene = useThree((s) => s.scene);
@@ -80,12 +81,12 @@ export function E2EProbe({ onRerender, level }: { onRerender?: () => void; level
       frames: () => gl.info.render.frame,
       rerender: () => onRerender?.(),
       level: () => levelRef.current,
-      limits: { island: LAYOUT.island, targetFraction: CAMERA_LIMITS.targetFraction, maxDistance: CAMERA_LIMITS.maxDistance, monsterScale: MONSTER_ISLAND_SCALE },
+      limits: { island, targetFraction: CAMERA_LIMITS.targetFraction, maxDistance: CAMERA_LIMITS.maxDistance, monsterScale: MONSTER_ISLAND_SCALE },
     };
     return () => {
       delete window.__island;
     };
-  }, [scene, camera, size, controls, gl, onRerender]);
+  }, [scene, camera, size, controls, gl, onRerender, island]);
   return null;
 }
 
