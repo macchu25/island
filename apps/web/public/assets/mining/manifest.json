@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "files": {
+    "iron": {
+      "file": "iron.glb",
+      "tris": 6304,
+      "bytes": 97540,
+      "drawCalls": 5,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -3.81,
+          "y": 1.6,
+          "z": 1.44
+        },
+        {
+          "kind": "lantern",
+          "x": 3.81,
+          "y": 1.6,
+          "z": 1.44
+        }
+      ],
+      "yardTop": 0.025
+    }
+  }
+}
