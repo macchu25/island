@@ -262,7 +262,7 @@ Máy chủ cho phép cả 2 ô chuyến cùng tới một mỏ và cùng một p
 
 **Số đo ngày 2026-12-04 (bước 2 của 6.6).**
 
-- Mỏ sắt mẫu, tệp đã nén: 9.444 tam giác, 5 lệnh vẽ, 123.348 byte. Nằm trong giới hạn mô-đun mỏ.
+- Mỏ sắt mẫu, tệp đã nén: 9.444 tam giác, 5 lệnh vẽ, 123.344 byte. Nằm trong giới hạn mô-đun mỏ.
 - Nền có độ cao, đo bằng `art/blender/mining/terrain_probe.py` (lưới đều trên cả đảo, độ cao thử cho từng mỏ, chưa đưa tệp nào vào game):
 
 | Bước lưới | Tam giác | Byte chưa nén | Sai số độ cao lớn nhất so với lưới 0,25 |
@@ -271,8 +271,10 @@ Máy chủ cho phép cả 2 ô chuyến cùng tới một mỏ và cùng một p
 | 0,75 | 8.040 | 692.568 | 0,333 |
 | 0,5 | 18.088 | 1.556.696 | 0,208 |
 
-- Kết luận: giới hạn 40.000 tam giác đủ cho lưới đều bước khoảng 0,34. Tệp Mỏ sắt nén được 3,1 lần (377.776 xuống 123.348 byte); nếu nền nén cùng tỉ lệ thì bước 0,5 còn khoảng 0,5 MB, dưới giới hạn 1,5 MB. Tỉ lệ nén của nền chưa được đo.
+- Kết luận: giới hạn 40.000 tam giác đủ cho lưới đều bước khoảng 0,34. Tệp Mỏ sắt nén được 3,1 lần (377.776 xuống 123.344 byte); nếu nền nén cùng tỉ lệ thì bước 0,5 còn khoảng 0,5 MB, dưới giới hạn 1,5 MB. Tỉ lệ nén của nền chưa được đo.
 - Chưa biết: sai số 0,208 ở bước 0,5 nằm ở đâu trên đảo. Bên trong bán kính mỏ nền phẳng tuyệt đối, nên sai số nằm ngoài chỗ quái đứng.
+- Mỗi tệp mỏ khai báo một điểm đặt thùng hàng của chuyến đã xong. Bước đóng gói từ chối tệp nếu mô hình cao hơn 0,1 trong ô 1,5 x 0,9 quanh điểm đó. Mỏ sắt: (0; 4,2) trong hệ tọa độ của mỏ.
+- Bước 2: đảo khai thác luôn dùng bộ ảnh vật liệu đầy đủ (ảnh 1024 và ảnh pháp tuyến). Thang chất lượng 5 mức của 6.4 chưa gắn vào đảo này.
 - Bước 2 đặt Mỏ sắt trên nền tạm phẳng, không phải trên mảnh nền có độ cao như câu ở 6.6. Nền có độ cao thuộc bước 3.
 
 Số tham chiếu: đảo chính, bản diễn tập, vẽ 354.902 tam giác đảo và 46 quái. Đảo khai thác có 9 mô-đun thay vì 13 và tối đa 2 quái, nên nhẹ hơn.
