@@ -25,7 +25,7 @@ export function Hud({ room, onCollected, onSettings = noop }: { room: Panel; onC
   const questsPending = useQuests().isPending;
   const [fanOpen, setFanOpen] = useState(false);
   return (
-    <div className="pointer-events-none absolute inset-0">
+    <div className="map-ui pointer-events-none absolute inset-0">
       <div className="hud-area">
         <div className="hud-slot-player"><PlayerPlate /></div>
         <div className="hud-right">

@@ -1,0 +1,247 @@
+/* Map skin: the HUD over the island wears the island's own look (the name signs: brown wood, parchment edge, cream
+   letters; copper and lantern amber), not the science-fiction kit. The owner keeps the sci-fi look only for the Chợ and
+   Xưởng rooms, which render outside this scope and are untouched.
+
+   How: Hud.tsx puts .map-ui on the HUD root. Inside it, the kit's colour tokens are declared again (a custom property
+   resolves where it is declared, so every derived token is repeated here too), and the cut-corner shapes become rounded
+   plates. Contrast, on the darkest wood #4c2f19: cream text #fff6e3 13.0:1, soft text #ecd8b2 9.4:1, amber #f0b24c
+   7.6:1, leaf green #84d66e 7.7:1, error text #ffb3a6 8.6:1; dark ink #3a2208 on amber 7.1:1 and on gold 9.0:1. */
+
+.map-ui {
+  --abyss-rgb: 64 40 22;
+  --well-rgb: 44 27 14;
+  --steel-rgb: 214 190 150;
+  --xu-rgb: 255 206 84;
+  --ok-rgb: 132 214 110;
+  --alert-rgb: 255 122 104;
+  --hud-rgb: 240 178 76;
+  --hud-bright-rgb: 255 210 120;
+  --hud-pale-rgb: 255 232 180;
+  --hud-ink: #3a2208;
+  --hud-ok-ink: #12300c;
+  --title: #ffe9b8;
+  --abyss: rgb(var(--abyss-rgb));
+  --well: rgb(var(--well-rgb));
+  --glass-deep: rgb(64 40 22 / 0.96);
+  --xu: rgb(var(--xu-rgb));
+  --xu-bright: #ffdd80;
+  --xu-ink: #3a2208;
+  --xu-deep: #b07a14;
+  --xu-light: #ffe9a8;
+  --xu-core: #fff6d8;
+  --ok: rgb(var(--ok-rgb));
+  --alert: rgb(var(--alert-rgb));
+  --alert-text: #ffb3a6;
+  --fg: #fff6e3;
+  --fg-soft: #ecd8b2;
+  --fg-dim: rgb(var(--steel-rgb));
+  --focus: #ffe07a;
+  --hud: rgb(var(--hud-rgb));
+  --hud-bright: rgb(var(--hud-bright-rgb));
+  --line: rgb(var(--hud-rgb) / 0.3);
+  --line-strong: rgb(var(--hud-rgb) / 0.6);
+  --flash: #fff1cc;
+  /* Map pieces. */
+  --map-font: 'Segoe UI', system-ui, sans-serif;
+  --map-wood: linear-gradient(180deg, #6e4627, #4c2f19);
+  --map-wood-hi: linear-gradient(180deg, #84552f, #5c391f);
+  --map-edge: #e8cf9f;
+  --map-parch: radial-gradient(circle at 50% 30%, #fff6e0, #efd9ae 75%);
+  --map-ink: #5a3a1e;
+  --map-shadow: 0 4px 10px rgb(40 22 8 / 0.45);
+  --font-display: var(--map-font);
+  --font-body: var(--map-font);
+  font-family: var(--map-font);
+}
+/* Tailwind's font utilities carry the kit font inline; inside the HUD they take the map font. */
+.map-ui .font-display,
+.map-ui .font-body {
+  font-family: var(--map-font);
+}
+/* No tech lettering: no capitals, no wide tracking, no neon text glow. */
+.map-ui .uppercase,
+.map-ui .hud-btn,
+.map-ui .hud-brand {
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+.map-ui .hud-brand {
+  color: var(--title);
+  font-size: 1rem;
+  font-weight: 700;
+  text-shadow: none;
+}
+
+/* ---------- Plates: a wood board with a parchment rim and round corners (like the island's signs) ---------- */
+
+.map-ui .hud-panel::before {
+  clip-path: none;
+  border-radius: 16px;
+  background: var(--map-edge);
+  box-shadow: var(--map-shadow);
+}
+.map-ui .hud-panel::after {
+  inset: 3px;
+  clip-path: none;
+  border-radius: 13px;
+  background: var(--map-wood);
+  box-shadow: inset 0 1px 0 rgb(255 236 200 / 0.22);
+}
+.map-ui .hud-panel[data-pulse]::before {
+  background: var(--hud-bright);
+  box-shadow: 0 0 0 3px rgb(var(--hud-rgb) / 0.5), var(--map-shadow);
+}
+/* A finished row: a green rim instead of the parchment one. */
+.map-ui .hud-incub--done::before {
+  background: var(--ok);
+}
+
+/* Player plate: a round parchment medallion with the initials, the name, and a gold coin pill. */
+.map-ui .hud-emblem {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--map-parch);
+  box-shadow: inset 0 0 0 3px var(--map-ink), 0 2px 6px rgb(40 22 8 / 0.4);
+}
+.map-ui .hud-emblem-hex {
+  display: none;
+}
+.map-ui .hud-emblem-text {
+  font-size: 1.4rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  color: var(--map-ink);
+}
+.map-ui .hud-name {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.map-ui .hud-xu-cap {
+  min-height: 44px;
+  padding: 0 18px 0 12px;
+  font-weight: 800;
+  color: var(--xu-ink);
+}
+.map-ui .hud-xu-cap::before {
+  clip-path: none;
+  border-radius: 9999px;
+  background: #b07a14;
+}
+.map-ui .hud-xu-cap::after {
+  clip-path: none;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #ffe08a, #f4bd3f);
+}
+
+/* Pips: a leaf-green badge with a parchment ring. */
+.map-ui .hud-pip {
+  font-family: var(--map-font);
+  font-weight: 800;
+  box-shadow: 0 0 0 3px var(--map-edge);
+}
+
+/* ---------- Command button and the menu row: parchment medallions with a wood ring ---------- */
+
+.map-ui .hud-cmd-pulse {
+  box-shadow: 0 0 0 3px rgb(var(--hud-bright-rgb) / 0.8);
+}
+.map-ui .hud-cmd-glow {
+  box-shadow: 0 0 26px 8px rgb(var(--hud-rgb) / 0.55);
+}
+.map-ui .hud-cmd-face {
+  color: var(--map-ink);
+  background: var(--map-parch);
+  box-shadow: inset 0 0 0 5px #6e4627, inset 0 0 0 8px var(--map-edge), inset 0 0 0 10px rgb(110 70 39 / 0.5), 0 6px 16px rgb(40 22 8 / 0.5);
+}
+.map-ui .hud-fan-face {
+  color: var(--map-ink);
+  background: var(--map-parch);
+  box-shadow: inset 0 0 0 4px #6e4627, inset 0 0 0 6px var(--map-edge), 0 4px 10px rgb(40 22 8 / 0.45);
+}
+.map-ui .hud-fan-btn--quiet > .hud-fan-face {
+  color: var(--map-ink);
+  background: radial-gradient(circle at 50% 30%, #f4ecdf, #d9cbb3 75%);
+  box-shadow: inset 0 0 0 4px #7d6a55, inset 0 0 0 6px #efe3cc, 0 4px 10px rgb(40 22 8 / 0.45);
+}
+.map-ui .hud-fan-glow {
+  box-shadow: 0 0 0 3px rgb(var(--hud-bright-rgb) / 0.95), 0 0 22px 8px rgb(var(--hud-rgb) / 0.7);
+}
+/* The labels are small signs: a wood pill with a parchment rim and cream letters, exactly the island's name boards. */
+.map-ui .hud-fan-label {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.map-ui .hud-fan-label::before {
+  border-radius: 9999px;
+}
+.map-ui .hud-fan-label::after {
+  border-radius: 9999px;
+}
+@media (hover: hover) {
+  .map-ui .hud-fan-btn:hover > .hud-fan-face {
+    color: #3a2208;
+  }
+  .map-ui .hud-fan-btn:hover > .hud-fan-label::after {
+    background: var(--map-wood-hi);
+  }
+}
+
+/* ---------- Buttons inside the HUD (Thu hoạch, Nhận): rounded amber or gold pills with dark ink ---------- */
+
+.map-ui .hud-btn {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.map-ui .hud-btn::before {
+  clip-path: none;
+  border-radius: 9999px;
+  box-shadow: inset 0 -3px 0 rgb(58 34 8 / 0.25);
+}
+.map-ui .hud-btn--ghost {
+  --btn-face: rgb(var(--hud-rgb) / 0.12);
+}
+.map-ui .hud-btn--ghost::before {
+  box-shadow: inset 0 0 0 2px rgb(var(--hud-rgb) / 0.6);
+}
+@media (hover: hover) {
+  .map-ui .hud-btn--ghost:enabled:hover::before {
+    background: rgb(var(--hud-rgb) / 0.22);
+  }
+}
+.map-ui .hud-btn:disabled::before {
+  background: repeating-linear-gradient(-45deg, rgb(var(--steel-rgb) / 0.18) 0 4px, rgb(var(--steel-rgb) / 0.07) 4px 8px), var(--well);
+  box-shadow: inset 0 0 0 1px rgb(var(--steel-rgb) / 0.35);
+}
+
+/* ---------- Wells, notes, meters, the element chooser, the dismiss button: rounded ---------- */
+
+.map-ui .hud-select::before {
+  clip-path: none;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--hud-rgb) / 0.5);
+}
+.map-ui .hud-note {
+  border-radius: 12px;
+}
+.map-ui .hud-quest--current {
+  clip-path: none;
+  border-radius: 12px;
+  background: rgb(var(--well-rgb) / 0.55);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--hud-rgb) / 0.4);
+}
+.map-ui .hud-meter {
+  border-radius: 9999px;
+}
+.map-ui .hud-meter-fill {
+  border-radius: 9999px;
+  background: linear-gradient(180deg, var(--hud-bright), var(--hud));
+}
+.map-ui .hud-dismiss::before {
+  clip-path: none;
+  border-radius: 12px;
+}
+.map-ui .hud-tag {
+  clip-path: none;
+  border-radius: 9999px;
+}
