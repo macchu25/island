@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useBuyPermit, useCatalog, useExpeditions, useMe, useStartExpedition } from '../api/queries';
+import { useBuyPermit, useCatalog, useExpeditions, useLabs, useMe, useStartExpedition } from '../api/queries';
 import { useUi } from '../state/ui';
 import { expeditionError } from './errors';
 import { PlaceCard, type OwnedMonster } from './PlaceCard';
@@ -10,6 +10,9 @@ export function ExpeditionPanel() {
   const me = useMe().data;
   const catalog = useCatalog().data;
   const places = useExpeditions().data?.places ?? [];
+  const labs = useLabs().data?.items ?? [];
+  const ownedLabIds = new Set(labs.filter((l) => l.owned).map((l) => l.id));
+  const labName = (id: string) => labs.find((l) => l.id === id)?.name ?? id;
   const close = useUi((s) => s.close);
   const start = useStartExpedition();
   const permit = useBuyPermit();
@@ -39,8 +42,8 @@ export function ExpeditionPanel() {
     setStatus(null);
     fn(() => { inFlight.current = false; });
   };
-  const send = (placeId: string, chemicalId: string) => run((done) =>
-    start.mutate({ placeId, chemicalId }, {
+  const send = (placeId: string, chemicalId: string, optionId: string | undefined) => run((done) =>
+    start.mutate({ placeId, chemicalId, optionId }, {
       onSuccess: () => setPicking(null),
       onError: (e) => setStatus(expeditionError(e)),
       onSettled: done,
@@ -62,9 +65,10 @@ export function ExpeditionPanel() {
       <section aria-label="Nơi khai thác" className="flex flex-col gap-2">
         {places.map((p) => (
           <PlaceCard key={p.id} place={p} unlocked={p.unlocked} picking={picking === p.id} owned={owned} catalog={catalog}
+            ownedLabIds={ownedLabIds} labName={labName}
             busy={start.isPending || permit.isPending}
             onTogglePicker={() => setPicking(picking === p.id ? null : p.id)}
-            onPick={(id) => send(p.id, id)} onBuyPermit={() => buy(p.id)} />
+            onPick={(id, optionId) => send(p.id, id, optionId)} onBuyPermit={() => buy(p.id)} />
         ))}
       </section>
     </div>

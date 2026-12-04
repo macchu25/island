@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  PlaceSchema, expeditionYield, ConditionPricesSchema, MeResponseSchema, SellRequestSchema, conditionFee, bestTrips, placeOption, senderMatches, tripPlan,
+  PlaceSchema, expeditionYield, ConditionPricesSchema, MeResponseSchema, SellRequestSchema, conditionFee, bestTrips, placeOption, senderMatches, tripBase, tripPlan,
   type ConditionPrices, type Place, type TripSender,
 } from '../src';
 
@@ -128,6 +128,14 @@ describe('tripPlan', () => {
     expect(tripPlan(volcano, h2o, undefined, none)).toEqual({ ok: false, error: 'SENDER_NOT_ALLOWED' });
     expect(tripPlan(volcano, c, undefined, none)).toMatchObject({ ok: true, drops: [{ chemicalId: 's8', count: 6 }] });
     expect(tripPlan(volcano, fe, undefined, none)).toMatchObject({ ok: true, drops: [{ chemicalId: 's8', count: 4 }] });
+  });
+
+  it('tripBase is the trip before any sender: option, lab drops, time and fee', () => {
+    expect(tripBase(iron, 'black', none)).toEqual({ optionId: 'black', drops: [{ chemicalId: 'fe3o4', count: 5 }], durationS: 600, fee: 12, labApplied: false });
+    expect(tripBase(iron, undefined, none)).toMatchObject({ optionId: 'red', fee: 10 });
+    expect(tripBase(iron, 'nope', none)).toBe('UNKNOWN');
+    expect(tripBase(well, undefined, new Set(['pressure']))).toEqual({ optionId: null, drops: [{ chemicalId: 'he', count: 5 }], durationS: 1200, fee: 20, labApplied: true });
+    expect(tripBase(well, undefined, none)).toMatchObject({ drops: [{ chemicalId: 'he', count: 3 }], labApplied: false });
   });
 
   it('senderMatches covers the five match shapes', () => {

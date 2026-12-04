@@ -131,9 +131,27 @@ export function placeOption(place: Place, optionId: string | undefined): PlaceOp
   return place.rule.options.find((o) => o.id === optionId) ?? 'UNKNOWN';
 }
 
+export type TripBase = { optionId: string | null; drops: StackCount[]; durationS: number; fee: number; labApplied: boolean };
+
+/** A trip before any sender: the option's (or the place's) drops, time and fee, with the lab rule's drops when that lab is owned. */
+export function tripBase(place: Place, optionId: string | undefined, ownedLabIds: ReadonlySet<string>): TripBase | 'UNKNOWN' {
+  const option = placeOption(place, optionId);
+  if (option === 'UNKNOWN') return 'UNKNOWN';
+  const { rule } = place;
+  const labApplied = rule.kind === 'lab' && ownedLabIds.has(rule.labId);
+  const from = option ?? place;
+  return {
+    optionId: option?.id ?? null,
+    drops: (labApplied ? rule.drops : from.drops).map((d) => ({ chemicalId: d.chemicalId, count: d.count })),
+    durationS: from.durationS,
+    fee: from.fee,
+    labApplied,
+  };
+}
+
 export type TripPlan =
   | { ok: false; error: 'UNKNOWN_OPTION' | 'SENDER_NOT_ALLOWED' }
-  | { ok: true; optionId: string | null; drops: StackCount[]; durationS: number; fee: number; bonus: boolean; labApplied: boolean };
+  | ({ ok: true; bonus: boolean } & TripBase);
 
 /**
  * What one trip costs and brings back: the single rule calculation, shared by the server (at send time), the place
@@ -142,22 +160,12 @@ export type TripPlan =
  * match: one bonus at most. A gate refuses the sender before anything is computed.
  */
 export function tripPlan(place: Place, sender: TripSender, optionId: string | undefined, ownedLabIds: ReadonlySet<string>): TripPlan {
-  const option = placeOption(place, optionId);
-  if (option === 'UNKNOWN') return { ok: false, error: 'UNKNOWN_OPTION' };
+  const base = tripBase(place, optionId, ownedLabIds);
+  if (base === 'UNKNOWN') return { ok: false, error: 'UNKNOWN_OPTION' };
   const { rule } = place;
   if (rule.kind === 'gate' && !senderMatches(rule.match, sender)) return { ok: false, error: 'SENDER_NOT_ALLOWED' };
-  const labApplied = rule.kind === 'lab' && ownedLabIds.has(rule.labId);
-  const base = labApplied ? rule.drops : (option ?? place).drops;
   const bonus = habitatFor(sender) === place.bonusHabitat || (rule.kind === 'sender' && senderMatches(rule.match, sender));
-  return {
-    ok: true,
-    optionId: option?.id ?? null,
-    drops: bonus ? plusHalf(base) : base.map((d) => ({ chemicalId: d.chemicalId, count: d.count })),
-    durationS: (option ?? place).durationS,
-    fee: (option ?? place).fee,
-    bonus,
-    labApplied,
-  };
+  return { ok: true, ...base, drops: bonus ? plusHalf(base.drops) : base.drops, bonus };
 }
 
 /** Every trip a place can give at its best: one entry per option (or one for the place), lab owned, +50% applied. */

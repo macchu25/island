@@ -32,6 +32,12 @@ export function TripList({ label = 'Chuyến khai thác' }: { label?: string }) 
     const f = catalog?.chemicals.find((c) => c.id === id)?.formula;
     return f ? formatFormula(f) : id;
   };
+  // "Mỏ sắt · Vỉa đen": the place, then the option the trip took (a choice place only).
+  const tripTitle = (t: { placeId: string; optionId: string | null }) => {
+    const place = places.find((p) => p.id === t.placeId);
+    const option = place?.rule?.kind === 'choice' ? place.rule.options.find((o) => o.id === t.optionId) : undefined;
+    return `${place?.name ?? t.placeId}${option ? ` · ${option.label}` : ''}`;
+  };
   const monsterName = (id: string) => catalog?.monsters.find((m) => m.chemicalId === id)?.displayName ?? fmt(id);
   const doCollect = (id: string) => {
     if (busy.current) return;
@@ -55,7 +61,7 @@ export function TripList({ label = 'Chuyến khai thác' }: { label?: string }) 
               className={`hud-panel hud-run pointer-events-auto ${ready ? 'hud-incub--done' : ''}`}>
               <StatusLight tone={ready ? 'ok' : 'standby'} />
               <div className="min-w-0 flex-1 text-sm max-sm:flex max-sm:items-center max-sm:gap-2">
-                <p className="break-words font-semibold max-sm:min-w-0 max-sm:flex-1 max-sm:truncate">{places.find((p) => p.id === t.placeId)?.name ?? t.placeId} · {fmt(t.chemicalId)}</p>
+                <p className="break-words font-semibold max-sm:min-w-0 max-sm:flex-1 max-sm:truncate">{tripTitle(t)} · {fmt(t.chemicalId)}</p>
                 {!ready && (
                   <p className="mt-0.5 flex shrink-0 items-center gap-1.5 tabular-nums text-fg-soft max-sm:mt-0"><TimeIcon size={18} /><span>{formatRemaining(left)}</span></p>
                 )}
