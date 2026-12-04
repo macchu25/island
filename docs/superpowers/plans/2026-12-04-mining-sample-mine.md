@@ -55,9 +55,10 @@ Shape (site radius 5, yards from layout: red at x -2.4, black at x +2.4, both at
 - Horseshoe hill open toward +z, 3 terraces, each 0.7 high and about 0.9 deep, top at about 2.1 to 2.4. Left half (x < 0) rust red, right half black; the split is a hard line at x 0 so the two seams read from the whole-island view. Lumpy rock, not smooth.
 - Each terrace face on each side has darker ore bands of its own colour.
 - One ore heap beside each yard in that seam's colour, outside the standing area.
-- Rail track on the centre line from z -1.2 to z 4.2 with timber sleepers; a timber buffer at the pit end. The cart (dark iron body, timber frame, a heap of mixed ore) runs between `cart-a` (z -0.6) and `cart-b` (z 3.6).
-- A timber frame with a lantern at each yard's outer corner (glow kind `lantern`, 2 points).
-- Yards: flat packed earth pads, top ≤ 0.03.
+- Rail track on the centre line from z -2.6 to z 1.3 with timber sleepers; a timber buffer at each end. It stops behind the yards (the yards' standing rectangles start at z 1.6 and leave a corridor only 0.9 wide). The cart (dark iron body, timber frame, a heap of mixed ore) runs between `cart-a` (z -2.0) and `cart-b` (z 0.9).
+- A timber post with a lantern at each yard's outer back corner, inside the site radius (glow kind `lantern`, 2 points, both with z > 0).
+- Yards: flat packed earth pads whose top is the floor height monsters already stand on in the mining scene. The pale stand-in floor disc of a site is not drawn once its model is loaded (it would z-fight the pads).
+- Only the primitive builders of the home recipe are used (box, cylinder, mesh, sweep, lumpy). Its composite builders (lantern, boulder, crate, barrel) read the home ground, paths and plots; glow points are written by the mining recipe itself.
 
 - [ ] **Step 1: Write the failing test** `apps/web/test/miningAssets.test.ts` (reads files from `apps/web/public/assets/mining/` with node fs):
   - `manifest.json` parses, `version === 1`, has `files.iron`.
@@ -65,8 +66,8 @@ Shape (site radius 5, yards from layout: red at x -2.4, black at x +2.4, both at
   - `tris ≤ 20000`, `bytes ≤ 500000`, `drawCalls ≤ 6`, `yardTop ≤ 0.1`.
   - every glow kind is `lantern` or `fire`; iron has exactly 2 glows, one with x < 0 and one with x > 0.
   - the GLB JSON chunk of `iron.glb`: node names include `iron`, `cart`, `cart-a`, `cart-b`; every material name matches `/^(slot:(rock|timber|brass|sandstone)|glow:(lantern|fire))$/`; no images; `extensionsUsed` includes `EXT_meshopt_compression`.
-  - `cart-a` and `cart-b` differ only in z, by more than 3.
-  - nothing under `apps/web/public/assets/island-c/` differs from git `HEAD` (run `git status --porcelain -- apps/web/public/assets/island-c art/blender/island_c` and expect an empty string).
+  - `cart-a` and `cart-b` differ only in z; `cart-b` z is greater than `cart-a` z by more than 2.5 (the cart runs toward the camera: this catches a flipped axis).
+  - both glow points have z > 0.
 
 - [ ] **Step 2: Run it.** `pnpm --filter @chemimon/web exec vitest run test/miningAssets.test.ts`. Expected: FAIL, manifest file missing.
 
@@ -80,7 +81,7 @@ Shape (site radius 5, yards from layout: red at x -2.4, black at x +2.4, both at
 
 - [ ] **Step 6: Run the test.** Expected: PASS.
 
-- [ ] **Step 7: Commit** `feat(mining): Blender recipe and packed model for Mỏ sắt`.
+- [ ] **Step 7: Check the home files once:** `git status --porcelain -- apps/web/public/assets/island-c art/blender/island_c` prints nothing. Commit `feat(mining): Blender recipe and packed model for Mỏ sắt`.
 
 ### Task 2: The game shows a mine model in place of its stand-in
 
@@ -94,13 +95,13 @@ Shape (site radius 5, yards from layout: red at x -2.4, black at x +2.4, both at
 - Produces:
   - `MINING_DIR = '/assets/mining'`; `interface MineFile extends IslandCFile { yardTop: number }`; `parseMiningManifest(body: unknown): { version: 1; files: Record<string, MineFile> } | null` (null unless version 1 and `files` is an object; broken entries dropped; an entry whose key is not a layout site is dropped); `useMiningManifest(): { files: Record<string, MineFile> }` (query key `['mining-manifest']`, `staleTime: Infinity`, `retry: false`; any failure gives `{ files: {} }`).
   - `cartOffset(seconds: number, period = CART_PERIOD_S): number` in 0..1, eased back and forth, `CART_PERIOD_S = 9`; 0 at second 0.
-  - `<MineModelsProvider>` (owns the material library and looks for the mining scene, one texture step per frame) and `<MineModel id file fallback />`: shows `fallback` until the file is ready, on a load error and after `LOAD_TIMEOUT_MS`; when ready renders a group named `model-<id>`. For a file with nodes `cart`, `cart-a`, `cart-b` it moves the cart by `(b - a) * cartOffset(t)`, applied to a parent group it creates around `cart` (never by writing the node's own position: the pack step folds a quantisation transform into mesh nodes). Under reduced motion the cart stays at `cart-a`.
+  - `<MineModelsProvider>` (owns the material library and looks for the mining scene, one texture step per frame) and `<MineModel id file fallback />`: shows `fallback` until the file is ready, on a load error and after `LOAD_TIMEOUT_MS`; when ready renders a group named `model-<id>`. For a file with nodes `cart`, `cart-a`, `cart-b` it moves the cart by `(b - a) * cartOffset(t)`, applied to a parent group it creates around `cart` (never by writing the node's own position: the pack step folds a quantisation transform into mesh nodes). Under reduced motion the cart stays at `cart-a`. The cart casts no shadow into the scene's shadow map (that map is refreshed only on state changes, so a moving caster would leave its shadow behind); it gets the blob shadow the monsters use, moving with it.
   - Probe: `memory(): { geometries: number; textures: number }` from the renderer's info.
 
 - [ ] **Step 1: Failing unit tests.**
   - `miningManifest.test.ts`: the shipped manifest parses and keeps `iron` with `yardTop`; `version: 2` gives null; an entry with a bad file name is dropped; a key that is not a layout site is dropped; a non-object body gives null.
   - `miningMotion.test.ts`: `cartOffset(0) === 0`; `cartOffset(CART_PERIOD_S / 2)` is 1 within 1e-6; `cartOffset(CART_PERIOD_S)` is 0 within 1e-6; every sample in a period is within 0..1; the function is continuous (two samples 1 ms apart differ by less than 0.01).
-  - `mineModels.test.tsx` (drei `useGLTF` mocked the way the island C tests mock it; the manifest set in the query cache): without a manifest all 8 `shape-<id>` exist and no `model-` node; with `iron` in the manifest `model-iron` exists, `shape-iron` does not, the other 7 shapes do; when the file load throws, `shape-iron` is back; with a running trip at iron the monster node, `hit-site-iron`, `sign-site-iron` and (when ready) `crates-iron` are still there; under reduced motion the cart group's position stays 0 after advancing frames.
+  - `mineModels.test.tsx` (drei `useGLTF` mocked the way the island C tests mock it; the manifest set in the query cache): without a manifest all 8 `shape-<id>` exist and no `model-` node; with `iron` in the manifest `model-iron` exists, `shape-iron` does not, the other 7 shapes do; when the file load throws, `shape-iron` is back; with a running trip at iron the monster node, `hit-site-iron`, `sign-site-iron` and (when ready) `crates-iron` are still there; under reduced motion the cart group's position stays 0 after advancing frames; no mesh under the cart has `castShadow`; `floor-iron` is absent once the model is loaded and present while the stand-in shows.
 - [ ] **Step 2: Run them.** Expected: FAIL (modules missing).
 - [ ] **Step 3: Implement** the three new files and the wiring in `Sites.tsx` (the stand-in mesh becomes the `fallback`) and `MiningScene.tsx` (provider around the sites; glow points of loaded mines drawn with the home `Glow` component, offset by the site position). The scene's start view uses the manifest-independent tops it already has.
 - [ ] **Step 4: Run the web suite and type check.** `pnpm --filter @chemimon/web exec vitest run && pnpm typecheck`. Expected: all pass, no error.
@@ -127,7 +128,7 @@ Shape (site radius 5, yards from layout: red at x -2.4, black at x +2.4, both at
 - [ ] **Step 2: Run.** Expected: FAIL.
 - [ ] **Step 3: Implement.** In `Modules.tsx` only the creation and disposal of the library change (acquire in the effect, release in its cleanup); `Looks` stays per scene.
 - [ ] **Step 4: Run** the web suite and type check. Expected: all pass; the island C tests pass unedited.
-- [ ] **Step 5: Browser check.** Run `island-c` and `mining-island` specs. Expected: all pass, including the ten-swap test.
+- [ ] **Step 5: Browser check.** The ten-swap test and the reload test of `mining-island.spec.ts` must open island C as the home island (not the classic one), or they never touch the shared library: add that variant. Run `island-c` and `mining-island` specs. Expected: all pass. An island C unit test that expects disposal on unmount is updated to expect disposal after the linger time, and that edit is named in the ledger.
 - [ ] **Step 6: Commit** `feat(island): the material library is kept across the trip between the islands`.
 
 ### Task 4: Measure a height-map ground (no shipped file)
@@ -142,6 +143,7 @@ Shape (site radius 5, yards from layout: red at x -2.4, black at x +2.4, both at
 
 ### After the tasks
 
+- Order: Task 1 ends at a contract-valid file; after Task 2 the look is iterated with game screenshots and posted for the owner's approval. Tasks 3 and 4 do not gate that.
 - Whole gate (unit, type check, content validate, full e2e), one job at a time.
 - Screenshots of Mỏ sắt in the game: whole-island view, close view, each seam with a monster, with crates, at reduced motion. Compare against spec 6.3.
 - Final whole-branch review by a fresh reviewer, one fix pass.
