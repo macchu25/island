@@ -140,11 +140,28 @@ async function packTerrain(info) {
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   await io.write(path, doc);
   const bytes = statSync(path).size;
-  const back = measure(await io.read(path), file, TERRAIN_MATERIAL);
+  const read = await io.read(path);
+  const back = measure(read, file, TERRAIN_MATERIAL);
   if (back.tris !== raw.tris || back.drawCalls !== raw.drawCalls || back.nodes.join() !== raw.nodes.join()) {
     fail(`${file}: compression changed the file: ${JSON.stringify(raw)} -> ${JSON.stringify(back)}`);
   }
+  // The river's water surface: its highest and lowest point, from the exported mesh.
+  const river = { top: -Infinity, mouth: Infinity };
+  for (const node of read.getRoot().listNodes()) {
+    for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+      if (prim.getMaterial()?.getName() !== 'water') continue;
+      const m = node.getWorldMatrix();
+      const pos = prim.getAttribute('POSITION');
+      for (let i = 0, p = []; i < pos.getCount(); i++) {
+        pos.getElement(i, p);
+        const y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+        river.top = Math.max(river.top, y);
+        river.mouth = Math.min(river.mouth, y);
+      }
+    }
+  }
   const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: [], siteY };
+  if (Number.isFinite(river.top)) entry.river = { top: Math.round(river.top * 100) / 100, mouth: Math.round(river.mouth * 100) / 100 };
   for (const [k, max] of Object.entries(TERRAIN_BUDGET)) if (entry[k] > max) fail(`${file} ${k} ${entry[k]} > ${max}`);
   manifest.terrain = entry;
   console.log(`${file}: ${back.tris} triangles, ${back.drawCalls} draw calls, ${before} -> ${bytes} bytes, flat at ${info.flat.length} places`);

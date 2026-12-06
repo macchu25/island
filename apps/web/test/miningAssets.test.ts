@@ -11,7 +11,7 @@ const DIR = `${join(__dirname, '../public/assets/mining')}/`;
 
 interface Entry { file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number }[]; crates?: { x: number; z: number } }
 interface ScatterEntry { file: string; bytes: number; kinds: { name: string; count: number; tris: number }[]; clear: number; lowest: number }
-interface TerrainEntry { file: string; tris: number; bytes: number; drawCalls: number; siteY: Record<string, number> }
+interface TerrainEntry { file: string; tris: number; bytes: number; drawCalls: number; siteY: Record<string, number>; river: { top: number; mouth: number } }
 const manifest = (): { version: number; files: Record<string, Entry>; terrain?: TerrainEntry; scatter?: ScatterEntry } => JSON.parse(readFileSync(`${DIR}manifest.json`, 'utf8'));
 
 interface GltfNode { name?: string; translation?: [number, number, number] }
@@ -93,6 +93,17 @@ describe('shipped mining files', () => {
     expect(drawn).toBeLessThanOrEqual(300_000);
     const bytes = s.bytes + m.terrain!.bytes + Object.values(m.files).reduce((n, f) => n + f.bytes, 0);
     expect(bytes).toBeLessThanOrEqual(8_000_000);
+  });
+
+  it('the river runs from the high ground at the volcano down into the sea; a timber pier and bridges come with the ground', () => {
+    const t = manifest().terrain!;
+    // Measured by the pack on the exported river surface: its highest and lowest point.
+    expect(t.river.top).toBeGreaterThan(MINING_LAYOUT.sites.volcano!.y - 1.5);
+    expect(t.river.mouth).toBeLessThanOrEqual(-1.2);
+    expect(t.river.top).toBeGreaterThan(t.river.mouth + 3);
+    const G = gltf('terrain.glb');
+    for (const name of ['terrain', 'river', 'pier']) expect(G.nodes.find((n) => n.name === name), name).toBeDefined();
+    for (const mat of G.materials) expect(mat.name).toMatch(/^(look:terrain|water|slot:timber)$/);
   });
 
   it('terrain.glb: compressed, no images, the ground mesh carries the tint and the weights of its ground kinds', () => {

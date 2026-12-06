@@ -24,32 +24,33 @@ export const MINING_DPR = 1;
 const MINING_LEVEL = 3;
 const FRAME = miningFrame(MINING_LAYOUT, STANDIN_TOPS);
 
-/** The flat sea of the home island, and a plank pier until the pier is modelled. */
-function SeaAndPier() {
+/** The flat sea of the home island. */
+function Sea() {
   const { cx, cz } = MINING_LAYOUT.island;
-  const { pier } = MINING_LAYOUT;
   const sea = useMemo(() => lin(FLAT_SEA.color), []);
   return (
+    <mesh name="sea" rotation={[-Math.PI / 2, 0, 0]} position={[cx, FLAT_SEA.y, cz]}>
+      <circleGeometry args={[FLAT_SEA.radius, FLAT_SEA.segments]} />
+      <meshBasicMaterial name="flat-sea" color={sea} fog />
+    </mesh>
+  );
+}
+
+/**
+ * The ground when the terrain file is not drawn (not listed, still loading, failed): a flat rock-and-sand ellipse at
+ * height 0 and a plank pier. The terrain file brings its own timber pier.
+ */
+function FlatGround() {
+  const { cx, cz, rx, rz } = MINING_LAYOUT.island;
+  const { pier } = MINING_LAYOUT;
+  return (
     <>
-      <mesh name="sea" rotation={[-Math.PI / 2, 0, 0]} position={[cx, FLAT_SEA.y, cz]}>
-        <circleGeometry args={[FLAT_SEA.radius, FLAT_SEA.segments]} />
-        <meshBasicMaterial name="flat-sea" color={sea} fog />
-      </mesh>
-      <group name="pier" position={[pier.x, pier.y, pier.z]}>
+      <group name="plank-pier" position={[pier.x, pier.y, pier.z]}>
         <mesh position={[0, 0.1, pier.r]} castShadow receiveShadow>
           <boxGeometry args={[2, 0.2, pier.r * 2]} />
           <meshStandardMaterial color="#7a5a3a" roughness={0.9} />
         </mesh>
       </group>
-    </>
-  );
-}
-
-/** The ground when the terrain file is not drawn (not listed, still loading, failed): a flat rock-and-sand ellipse at height 0. */
-function FlatGround() {
-  const { cx, cz, rx, rz } = MINING_LAYOUT.island;
-  return (
-    <>
       <group name="mining-ground">
         <mesh position={[cx, -0.6, cz]} scale={[rx, 1, rz]} receiveShadow>
           <cylinderGeometry args={[1, 1.04, 1.2, 64]} />
@@ -89,7 +90,7 @@ export function MiningWorld() {
   return (
     <>
       <group name="mining-island">
-        <SeaAndPier />
+        <Sea />
         <Land />
       </group>
       <Workers />

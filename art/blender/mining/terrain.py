@@ -136,7 +136,8 @@ def rise_bump(s, x, z):
     return rise * back * smoothstep(3.0, 4.8, rho) * (1.0 - smoothstep(s['r'] + 1.0, s['r'] + 9.0, rho))
 
 
-def height(x, z):
+def height_dry(x, z):
+    """The ground before the river is cut into it."""
     h = land_h(x, z)
     for s in SITES.values():
         k = site_k(s, x, z)
@@ -149,9 +150,52 @@ def height(x, z):
     return lerp(h, SEABED, smoothstep(shore, 1.0, f))
 
 
+# The river (design 6.2): from the foot of the volcano past Sông đãi vàng into the sea, east of the paths' main
+# trunk. Way points in three.js ground axes, set on the 1.5 island.
+RIVER_BED, RIVER_FLAT, RIVER_BANK, RIVER_HALF = 0.35, 0.8, 2.4, 1.05
+
+
+def plan_river():
+    """Samples (x, z, water surface) every 0.5 along the course. The surface only ever goes down: where the land
+    would rise in front of the water, the bed is cut through it."""
+    k = L['scale'] / 1.5
+    pts = [(16, -14), (17, -7), (13, 1), (10.5, 7), (9.8, 10.5), (10.5, 15), (10, 20.5), (8.8, 25.5), (8.2, 31), (8, 37)]
+    run = C.resample(C.chaikin([(x * k, z * k) for x, z in pts], 3), 0.5)
+    out, level = [], 1e9
+    for x, z in run:
+        level = min(level, max(height_dry(x, z) - 0.3, SEA - 0.02))
+        out.append((x, z, level))
+    return out
+
+
+RIVER = plan_river()
+RIVER_BOX = (min(p[0] for p in RIVER) - 3.0, max(p[0] for p in RIVER) + 3.0, min(p[1] for p in RIVER) - 3.0, max(p[1] for p in RIVER) + 3.0)
+
+
+def river_at(x, z):
+    """(distance to the river's centre line, water surface there); far away: (1e9, 0)."""
+    if not (RIVER_BOX[0] <= x <= RIVER_BOX[1] and RIVER_BOX[2] <= z <= RIVER_BOX[3]):
+        return 1e9, 0.0
+    best, level = 1e9, 0.0
+    for px, pz, s in RIVER:
+        d = (px - x) * (px - x) + (pz - z) * (pz - z)
+        if d < best:
+            best, level = d, s
+    return math.sqrt(best), level
+
+
+def height(x, z):
+    h = height_dry(x, z)
+    d, level = river_at(x, z)
+    if d < RIVER_BANK and level - RIVER_BED < h:
+        h = lerp(level - RIVER_BED, h, smoothstep(RIVER_FLAT, RIVER_BANK, d))
+    return h
+
+
 # Ground kind and tint of each site. A tint multiplies the mixed textures; values are linear, at most 1.
 KIND = dict(sand='sand', salt='sand', gold='sand', well='rock', iron='rock', air='grass', copper='rock', volcano='rock')
 GRASS_T, GRASS_DRY_T, ROCK_T, SAND_T = (0.84, 0.93, 0.72), (1.0, 0.9, 0.62), (0.8, 0.75, 0.7), (1.0, 0.95, 0.82)
+PATH_T, WET_T = (0.8, 0.68, 0.5), (0.62, 0.6, 0.52)      # trodden earth; wet gravel of the river bank
 
 
 def site_tint(key, lx, lz):
@@ -183,6 +227,12 @@ def ground(x, z, h, slope):
         kind = KIND[key]
         rock = max(rock, w) if kind == 'rock' else rock * (1 - w)
         sand = max(sand, w) if kind == 'sand' else sand * (1 - w)
+    # a trodden path and the river's bank: bare, sandy ground whatever the land around is
+    worn = 1.0 - smoothstep(0.5, 1.2 + 0.25 * b, path_dist(x, z))
+    bank = 1.0 - smoothstep(1.0, 2.6, river_at(x, z)[0])
+    bare = max(worn, bank)
+    rock *= 1.0 - bare
+    sand = max(sand, 0.85 * worn, 0.75 * bank)
     tot = rock + sand
     if tot > 1.0:
         rock, sand = rock / tot, sand / tot
@@ -193,6 +243,8 @@ def ground(x, z, h, slope):
     for key, s, w in reach:
         if w > 0:
             tint = mix3(tint, site_tint(key, x - s['x'], z - s['z']), w)
+    tint = mix3(tint, PATH_T, 0.9 * worn)
+    tint = mix3(tint, WET_T, 0.8 * bank)
     if h < SEA + 0.45:                      # wet band at the water line and the sea bed
         tint = tuple(c * lerp(0.62, 1.0, smoothstep(SEA - 0.2, SEA + 0.45, h)) for c in tint)
     return rock, sand, tuple(min(1.0, max(0.0, c)) for c in tint)
@@ -344,7 +396,7 @@ def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1):
         if island_f(x, z) > 0.97:
             continue
         h = height(x, z)
-        if h < SEA + 0.45 or rr.random() > want(x, z, h):
+        if h < SEA + 0.45 or river_at(x, z)[0] < RIVER_BANK or rr.random() > want(x, z, h):
             continue
         C.inst(rr.choice(kinds), (x, -z, h - sink), rot=(rr.uniform(-tilt, tilt), rr.uniform(-tilt, tilt), rr.uniform(0, 6.3)),
                scale=rr.uniform(smin, smax))
@@ -393,6 +445,86 @@ def export_scatter(path):
     C.export_selected(path, objs)
     stats = C.check_file(path, two_sided)
     return kinds, stats
+
+
+def build_river():
+    """The water: a ribbon along the course at the surface level, from the source to where it meets the sea."""
+    verts, faces = [], []
+    n = len(RIVER)
+    for i, (x, z, level) in enumerate(RIVER):
+        ax, az, _ = RIVER[max(i - 1, 0)]
+        bx, bz, _ = RIVER[min(i + 1, n - 1)]
+        tl = math.hypot(bx - ax, bz - az)
+        nx, nz = -(bz - az) / tl, (bx - ax) / tl
+        half = RIVER_HALF * (0.55 + 0.45 * smoothstep(0, 8, i))         # a narrow spring that widens
+        verts += [(x + nx * half, -(z + nz * half), level), (x - nx * half, -(z - nz * half), level)]
+        if i:
+            a = 2 * (i - 1)
+            faces.append((a, a + 1, a + 3, a + 2))
+    me = bpy.data.meshes.new('river')
+    me.from_pydata(verts, [], faces)
+    me.update()
+    if me.polygons[0].normal.z < 0:
+        me.flip_normals()
+    me.uv_layers.new(name='UVMap')
+    me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+    col = me.color_attributes['Col']
+    for lp in me.loops:
+        col.data[lp.index].color = (0.15, 0.38, 0.45, 1.0)
+    me.shade_smooth()
+    mat = bpy.data.materials.new('water')            # the game's water look (apps/web/src/island/c/Modules.tsx)
+    mat.use_backface_culling = True
+    me.materials.append(mat)
+    o = bpy.data.objects.new('river', me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def crossings():
+    """Where a path crosses the river: (x, z, tangent x, tangent z), one per crossing."""
+    out = []
+    for run in PATHS:
+        pts = C.resample(run, 0.25)
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            if river_at(ax, az)[0] < 0.3 and all(math.hypot(ax - c[0], az - c[1]) > 5.0 for c in out):
+                tl = math.hypot(bx - ax, bz - az)
+                out.append((ax, az, (bx - ax) / tl, (bz - az) / tl))
+    return out
+
+
+def build_woodwork():
+    """The pier (a deck on posts from the beach out over the water) and a plank bridge at every river crossing."""
+    mark = len(C.PARTS)
+    px, pz = L['pier']['x'], L['pier']['z']
+    z0, z1, top = pz - 2.3, pz + 6.2, -0.2
+    C.box((px, -(z0 + z1) / 2, top - 0.07), (2.2, z1 - z0, 0.14), 'timber', 'pier', bevel=0.02)
+    zz = z0 + 0.5
+    while zz < z1:
+        tall = 0.95 if zz > z1 - 1.0 else 0.0           # mooring posts at the end
+        for sx in (-1.0, 1.0):
+            C.box((px + sx, -zz, (top + 0.35 + tall + SEABED) / 2), (0.2, 0.2, top + 0.35 + tall - SEABED), 'timber_dark', 'pier', bevel=0.02)
+        C.box((px, -zz, top - 0.2), (2.3, 0.14, 0.14), 'timber_dark', 'pier')
+        zz += 2.1
+    for x, z, tx, tz in crossings():
+        half = 2.5
+        ends = [height(x - tx * half, z - tz * half), height(x + tx * half, z + tz * half)]
+        deck = max(ends) + 0.08
+        yaw = math.atan2(-tz, tx)                        # Blender y = -three.js z
+        C.box((x, -z, deck - 0.07), (2 * half + 0.6, 1.4, 0.14), 'timber', 'pier', rot=(0, 0, yaw), bevel=0.02)
+        for a in (-half, half):
+            for b in (-0.62, 0.62):
+                bx, bz = x + tx * a - tz * b, z + tz * a + tx * b
+                low = min(height(bx, bz), deck - 0.6)
+                C.box((bx, -bz, (deck + 0.4 + low) / 2), (0.16, 0.16, deck + 0.4 - low), 'timber_dark', 'pier', bevel=0.015)
+    parts = C.PARTS[mark:]
+    C.apply_transforms()
+    for o in parts:
+        C.box_uv(o)
+        C.outward_check(o.name, o.data)
+        if not C.remap_mesh(o.data, {}, None):
+            raise RuntimeError('%s lost all its faces in the remap' % o.name)
+    del C.PARTS[mark:]
+    return C.join(parts, 'pier')
 
 
 def build_terrain():
@@ -468,13 +600,15 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     setup_kinds()                               # before the terrain: it renames every material made so far
     o = build_terrain()
+    river = build_river()
+    pier = build_woodwork()
     for x, y, z, r in flat_points():            # the functions themselves, before the export
         for dx, dz in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r)):
             if abs(height(x + dx, z + dz) - y) > 1e-6:
                 raise RuntimeError('the ground is not flat at (%.2f, %.2f): %.3f, wanted %.3f' % (x + dx, z + dz, height(x + dx, z + dz), y))
     path = os.path.join(out_dir, 'terrain.glb')
     C.set_sides(set())
-    C.export_selected(path, [o])
+    C.export_selected(path, [o, river, pier])
     stats = C.check_file(path, set())
     if stats['tris'] > MAX_TRIS:
         raise RuntimeError('terrain.glb has %d triangles, budget %d' % (stats['tris'], MAX_TRIS))
@@ -490,7 +624,7 @@ def main():
                                sites=[[s['x'], s['z'], s['r']] for s in SITES.values()], sea=SEA)
     json.dump(sidecar, open(side_path, 'w'), indent=1)
     hs = [v.co.z for v in o.data.vertices]
-    print('TERRAIN_OK %s lowest=%.2f highest=%.2f' % (json.dumps(stats), min(hs), max(hs)))
+    print('TERRAIN_OK %s lowest=%.2f highest=%.2f river=%.2f..%.2f crossings=%d' % (json.dumps(stats), min(hs), max(hs), RIVER[0][2], RIVER[-1][2], len(crossings())))
     print('SCATTER_OK %s drawn=%d' % (json.dumps(sstats), sum(v['count'] * v['tris'] for v in kinds.values())))
 
 

@@ -63,7 +63,7 @@ afterEach(() => {
 describe('the mining island world', () => {
   it('draws the ground, the sea, the pier and one site per layout site, at its place and height', async () => {
     const r = await world();
-    for (const name of ['mining-island', 'mining-ground', 'sea', 'pier']) expect(has(r.scene, name), name).toBe(true);
+    for (const name of ['mining-island', 'mining-ground', 'sea', 'plank-pier']) expect(has(r.scene, name), name).toBe(true);
     for (const [id, s] of Object.entries(L.sites)) {
       const g = byName(r.scene, `site-${id}`)[0]!.instance as Object3D;
       expect([g.position.x, g.position.y, g.position.z], id).toEqual([s.x, s.y, s.z]);

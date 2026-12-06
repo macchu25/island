@@ -29,9 +29,9 @@
   },
   "terrain": {
     "file": "terrain.glb",
-    "tris": 28886,
-    "bytes": 211336,
-    "drawCalls": 1,
+    "tris": 29980,
+    "bytes": 243472,
+    "drawCalls": 3,
     "glows": [],
     "siteY": {
       "salt": 0.3,
@@ -42,45 +42,49 @@
       "air": 3,
       "copper": 3.6,
       "volcano": 4.6
+    },
+    "river": {
+      "top": 3.97,
+      "mouth": -1.27
     }
   },
   "scatter": {
     "file": "scatter.glb",
-    "bytes": 196360,
+    "bytes": 196284,
     "kinds": [
       {
         "name": "boulder-a",
-        "count": 25,
+        "count": 24,
         "tris": 80
       },
       {
         "name": "boulder-b",
-        "count": 29,
+        "count": 33,
         "tris": 80
       },
       {
         "name": "boulder-c",
-        "count": 26,
+        "count": 23,
         "tris": 80
       },
       {
         "name": "bush-a",
-        "count": 58,
+        "count": 52,
         "tris": 192
       },
       {
         "name": "bush-b",
-        "count": 52,
+        "count": 58,
         "tris": 128
       },
       {
         "name": "flowers-w",
-        "count": 138,
+        "count": 126,
         "tris": 19
       },
       {
         "name": "flowers-y",
-        "count": 102,
+        "count": 114,
         "tris": 19
       },
       {
@@ -90,31 +94,31 @@
       },
       {
         "name": "pine-a",
-        "count": 48,
+        "count": 49,
         "tris": 858
       },
       {
         "name": "pine-b",
-        "count": 35,
+        "count": 31,
         "tris": 882
       },
       {
         "name": "pine-c",
-        "count": 27,
+        "count": 30,
         "tris": 738
       },
       {
         "name": "tuft-a",
-        "count": 818,
+        "count": 815,
         "tris": 8
       },
       {
         "name": "tuft-c",
-        "count": 882,
+        "count": 885,
         "tris": 9
       }
     ],
-    "clear": 0.41,
-    "lowest": -0.79
+    "clear": 0.37,
+    "lowest": -0.8
   }
 }

@@ -78,6 +78,8 @@ function expectFlatGround(root: Root) {
     expect(plinth.position.y + box.min.y * plinth.scale.y, id).toBeLessThanOrEqual(-MINING_LAYOUT.sites[id]!.y + 1e-6);
   }
   expect(has(root, 'floor-sand')).toBe(true);
+  // The plank stand-in pier belongs to the flat ground; the terrain file brings the timber pier.
+  expect(has(root, 'plank-pier')).toBe(true);
 }
 
 describe('the ground of the mining island', () => {
@@ -86,6 +88,7 @@ describe('the ground of the mining island', () => {
     expect(load.urls).toContain('/assets/mining/terrain.glb');
     expect(has(r.scene, 'mining-terrain')).toBe(true);
     expect(has(r.scene, 'mining-ground')).toBe(false);
+    expect(has(r.scene, 'plank-pier')).toBe(false);
     for (const id of SITES) {
       expect(has(r.scene, `plinth-${id}`), id).toBe(false);
       expect(has(r.scene, `floor-${id}`), id).toBe(false);
