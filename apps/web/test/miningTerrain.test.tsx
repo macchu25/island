@@ -12,7 +12,7 @@ vi.mock('../src/island/c/materials', async (orig) => {
   return { ...(await orig<typeof import('../src/island/c/materials')>()), defaultTextureLoad: () => async () => new Texture() };
 });
 
-const load = vi.hoisted(() => ({ fail: false, urls: [] as string[] }));
+const load = vi.hoisted(() => ({ fail: false, failScatter: false, urls: [] as string[] }));
 function tri(name: string, material: string): Mesh {
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
@@ -24,6 +24,10 @@ vi.mock('@react-three/drei', async (orig) => ({
   ...(await orig<typeof import('@react-three/drei')>()),
   useGLTF: (url: string) => {
     load.urls.push(url);
+    if (url.endsWith('scatter.glb')) {
+      if (load.failScatter) throw new Error('file did not load');
+      return { scene: new Group().add(tri('pine-a', 'slot:grass')) };
+    }
     if (load.fail) throw new Error('file did not load');
     return { scene: new Group().add(tri('terrain', 'look:terrain')) };
   },
@@ -35,6 +39,7 @@ import { MINING_LAYOUT } from '../src/mining/layout';
 import { useUi } from '../src/state/ui';
 
 const TERRAIN = { file: 'terrain.glb', tris: 28000, bytes: 500_000, drawCalls: 1, glows: [] };
+const SCATTER = { file: 'scatter.glb', bytes: 200_000, kinds: [{ name: 'pine-a', count: 40, tris: 858 }] };
 
 function world(manifest: unknown) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -52,6 +57,7 @@ const SITES = Object.keys(MINING_LAYOUT.sites);
 
 beforeEach(() => {
   load.fail = false;
+  load.failScatter = false;
   load.urls.length = 0;
   useUi.setState({ panel: 'none', behind: 'none', selectedChemicalId: null, pulse: null, scene: 'mining', mineId: null, sailing: null, focus: null });
 });
@@ -92,6 +98,29 @@ describe('the ground of the mining island', () => {
     expect(typeof material.userData.sync).toBe('function');
     expect(ground.receiveShadow).toBe(true);
     expect(has(r.scene, 'sea')).toBe(true);
+  });
+
+  it('plants and stones are drawn on the terrain, and only on it', async () => {
+    const r = await world({ version: 1, files: {}, terrain: TERRAIN, scatter: SCATTER });
+    expect(load.urls).toContain('/assets/mining/scatter.glb');
+    expect(has(r.scene, 'mining-scatter')).toBe(true);
+    expect(has(r.scene, 'pine-a')).toBe(true);
+    // No terrain listed: the plants would float over the flat ground, so their file is not even asked for.
+    load.urls.length = 0;
+    const flat = await world({ version: 1, files: {}, scatter: SCATTER });
+    expect(load.urls).toEqual([]);
+    expect(has(flat.scene, 'mining-scatter')).toBe(false);
+  });
+
+  it('a scatter file that fails to load leaves the terrain in place, without plants', async () => {
+    load.failScatter = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const swallow = (e: ErrorEvent) => e.preventDefault();
+    window.addEventListener('error', swallow);
+    onTestFinished(() => window.removeEventListener('error', swallow));
+    const r = await world({ version: 1, files: {}, terrain: TERRAIN, scatter: SCATTER });
+    expect(has(r.scene, 'mining-terrain')).toBe(true);
+    expect(has(r.scene, 'mining-scatter')).toBe(false);
   });
 
   it('without a terrain in the manifest the island is on the flat ground, each site on a plinth', async () => {

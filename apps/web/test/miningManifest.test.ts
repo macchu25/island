@@ -19,6 +19,20 @@ describe('the terrain entry of the mining manifest', () => {
   });
 });
 
+describe('the scatter entry of the mining manifest', () => {
+  const scatter = { file: 'scatter.glb', bytes: 200_000, kinds: [{ name: 'pine-a', count: 40, tris: 858 }, { name: 'tuft-a', count: 600, tris: 8 }] };
+  it('is read with its kinds', () => {
+    expect(parseMiningManifest({ version: 1, files: {}, scatter })!.scatter).toEqual(scatter);
+  });
+  it('is null when missing or broken; a broken kind is dropped', () => {
+    for (const s of [undefined, null, 'scatter.glb', { file: 'scatter.txt', kinds: [] }, { file: 'scatter.glb' }]) {
+      expect(parseMiningManifest({ version: 1, files: {}, scatter: s })!.scatter, JSON.stringify(s)).toBeNull();
+    }
+    const kinds = [{ name: 'pine-a', count: 40, tris: 858 }, { name: 5, count: 1, tris: 1 }, { name: 'x' }];
+    expect(parseMiningManifest({ version: 1, files: {}, scatter: { file: 'scatter.glb', bytes: 1, kinds } })!.scatter!.kinds).toEqual([kinds[0]]);
+  });
+});
+
 describe('the crate point of a mine file', () => {
   const entry = (extra: object) => ({ version: 1, files: { iron: { file: 'iron.glb', tris: 10, bytes: 10, drawCalls: 1, glows: [], yardTop: 0.02, ...extra } } });
   it('is read when it is two finite numbers', () => {

@@ -3,8 +3,8 @@
   blender -b --python art/blender/mining/terrain.py -- --out apps/web/public/assets/mining
   then: pnpm mining:pack
 
-Writes OUT/terrain.glb (uncompressed) and adds the entry `@terrain` to OUT/sidecar.json; pack.mjs compresses the
-file, checks it against the layout and lists it in manifest.json.
+Writes OUT/terrain.glb and OUT/scatter.glb (uncompressed) and adds the entries `@terrain` and `@scatter` to
+OUT/sidecar.json; pack.mjs compresses the files, checks them against the layout and lists them in manifest.json.
 
 The ground is one height field over the island outline of apps/web/src/mining/layout.json (design 6.8):
   - every site is flat at its own height inside its radius and blends into the land over BLEND outside it;
@@ -15,14 +15,20 @@ Ground kinds are not separate meshes. Every vertex carries two weights in the se
 what is left. The game mixes the three slot textures by them (apps/web/src/mining/terrainMaterial.ts) and multiplies
 by the vertex colour, which holds the tint: each site colours the land around it, with a noisy edge.
 
+Plants and stones (scatter.glb, one GPU-instanced node per kind) follow the same weights: pines, bushes, grass
+tufts and flowers where the ground is grass, boulders and pebbles where it is rock or sand. So a wood thins out
+toward a rocky mine or a beach instead of stopping at a line. Nothing stands on a site, on a path, in front of a
+site (it would hide the working monsters from the camera) or in the water.
+
 The helper functions are the home island's (art/blender/island_c/build.py executed without its last line, as in
-build.py of this folder); only its export and read-back are used here.
+build.py of this folder): its export and read-back, and the builders of its plant kinds.
 
 Axes: functions below work in three.js ground axes (x, z); a vertex is written as Blender (x, -z, height).
 """
 import json
 import math
 import os
+import random
 import types
 
 import bpy
@@ -192,6 +198,203 @@ def ground(x, z, h, slope):
     return rock, sand, tuple(min(1.0, max(0.0, c)) for c in tint)
 
 
+# ---------------------------------------------------------------- paths (three.js ground axes)
+# Foot paths from the pier to every mine. Task 3 paints them into the ground; plants keep off them already.
+def _site_edge(key, frm):
+    """The point of a site's rim that faces `frm`."""
+    s = SITES[key]
+    d = math.hypot(frm[0] - s['x'], frm[1] - s['z'])
+    return (s['x'] + (frm[0] - s['x']) / d * s['r'], s['z'] + (frm[1] - s['z']) / d * s['r'])
+
+
+def plan_paths():
+    k = L['scale'] / 1.5                    # way points were set on the 1.5 island
+    P = lambda x, z: (x * k, z * k)
+    pier = (L['pier']['x'], L['pier']['z'] - 1.0)
+    hub, west, east, mid, north = P(0, 25.5), P(1.5, 19), P(3.5, 14.5), P(-2, 9), P(-5, 0)
+    runs = [
+        [pier, hub],
+        [hub, P(8, 25.2), _site_edge('sand', P(8, 25.2))],
+        [hub, P(-8, 25.2), _site_edge('salt', P(-8, 25.2))],
+        [hub, west, east, _site_edge('gold', east)],
+        [east, P(10, 11.5), P(16, 9.5), _site_edge('iron', P(16, 9.5))],
+        [west, P(-8, 15), P(-18, 11), _site_edge('well', P(-18, 11))],
+        [P(-18, 11), P(-21, 3), _site_edge('air', P(-21, 3))],
+        [west, mid, north, P(-8, -8), _site_edge('copper', P(-8, -8))],
+        [north, P(3, -6), P(8, -11), _site_edge('volcano', P(8, -11))],
+    ]
+    return [C.chaikin(r, 2) for r in runs]
+
+
+PATHS = plan_paths()
+SEGS = [(a[0], a[1], b[0], b[1]) for run in PATHS for a, b in zip(run, run[1:])]
+
+
+def path_dist(x, z):
+    best = 1e9
+    for ax, az, bx, bz in SEGS:
+        vx, vz = bx - ax, bz - az
+        wx, wz = x - ax, z - az
+        l2 = vx * vx + vz * vz
+        t = 0.0 if l2 == 0 else max(0.0, min(1.0, (wx * vx + wz * vz) / l2))
+        best = min(best, math.hypot(wx - t * vx, wz - t * vz))
+    return best
+
+
+# ---------------------------------------------------------------- plants and stones
+PINES, BUSHES, TUFTS, FLOWERS, PEBBLES, BOULDERS = 110, 110, 1700, 240, 280, 80
+KINDS_MAX = 14          # one draw call per kind
+
+
+def slope_at(x, z, e=0.3):
+    return math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e)
+
+
+def site_gap(x, z):
+    """Distance to the nearest site rim (negative inside a site) or the pier."""
+    gap = math.hypot(x - L['pier']['x'], z - L['pier']['z']) - L['pier']['r']
+    return min([gap] + [math.hypot(x - s['x'], z - s['z']) - s['r'] for s in SITES.values()])
+
+
+def in_front(x, z, reach):
+    """True between a site and the camera: a tall thing there would stand in front of the working monsters."""
+    return any(abs(x - s['x']) < s['r'] + 1.5 and 0 < z - s['z'] < s['r'] + reach for s in SITES.values())
+
+
+def forest(x, z):
+    """0 in open meadow, 1 inside a wood: woods are patches, not an even sprinkle."""
+    return smoothstep(-0.05, 0.38, n2(x * 0.07, z * 0.07, 41.0))
+
+
+def weights(x, z, h):
+    rock, sand, _ = ground(x, z, h, slope_at(x, z))
+    return 1.0 - rock - sand, rock, sand
+
+
+def want_pine(x, z, h):
+    grass, _, _ = weights(x, z, h)
+    if grass < 0.55 or slope_at(x, z) > 0.55 or site_gap(x, z) < 2.2 or in_front(x, z, 9.0) or path_dist(x, z) < 1.7:
+        return 0.0
+    return forest(x, z)
+
+
+def want_bush(x, z, h):
+    grass, _, _ = weights(x, z, h)
+    if grass < 0.35 or site_gap(x, z) < 1.0 or in_front(x, z, 3.5) or path_dist(x, z) < 1.1:
+        return 0.0
+    return 0.2 + 0.8 * smoothstep(-0.3, 0.2, n2(x * 0.07, z * 0.07, 41.0))      # wood edges and inside woods
+
+
+def want_tuft(x, z, h):
+    grass, _, _ = weights(x, z, h)
+    if grass < 0.45 or site_gap(x, z) < 0.4 or path_dist(x, z) < 0.75:
+        return 0.0
+    return grass * (0.35 + 0.65 * (0.5 + 0.5 * n2(x * 0.21, z * 0.21, 43.0)))
+
+
+def want_flower(x, z, h):
+    grass, _, _ = weights(x, z, h)
+    if grass < 0.6 or site_gap(x, z) < 0.6 or path_dist(x, z) < 0.85:
+        return 0.0
+    return (1.0 - 0.8 * forest(x, z)) * smoothstep(0.0, 0.4, n2(x * 0.13, z * 0.13, 47.0))    # meadow patches
+
+
+def want_pebble(x, z, h):
+    grass, _, _ = weights(x, z, h)
+    return 0.0 if grass > 0.55 or site_gap(x, z) < 0.3 or path_dist(x, z) < 0.6 else 0.8
+
+
+def want_boulder(x, z, h):
+    grass, rock, _ = weights(x, z, h)
+    if site_gap(x, z) < 1.3 or in_front(x, z, 4.5) or path_dist(x, z) < 1.6:
+        return 0.0
+    beach = 0.3 if h < 0.5 else 0.0                                              # a few on the beach and the shallows' edge
+    return max(smoothstep(0.35, 0.8, rock), beach, 0.06)
+
+
+def setup_kinds():
+    """The home island's plant kinds (pines, bushes, tufts, flowers, pebbles) and three boulders."""
+    C.T.set_texture_dir(C.arg('--textures-dir', None))
+    C.T.make_standins(force=False)
+    C.make_materials()
+    C.make_protos()
+
+    def boulder(seed):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0)
+        o = C.reg(C._active(), 'rock', 'scatter')
+        C.lumpy(o, 0.24, 1.3, seed)
+        C.lumpy(o, 0.08, 3.6, seed + 50)
+        o.scale = (1.25, 1.0, 0.72)
+        o.location = (0, 0, 0.2)
+    for name, seed in (('boulder_a', 401), ('boulder_b', 402), ('boulder_c', 403)):
+        C.proto(name, 'boulders', lambda seed=seed: boulder(seed))
+    for m in list(bpy.data.materials):              # free the output names
+        m.name = 'src_' + m.name
+    for k, (m, _) in C.M.items():
+        C.MAT_KEY[m.as_pointer()] = k
+
+
+def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1):
+    rr = random.Random(seed)
+    placed = tries = 0
+    while placed < n and tries < n * 120:
+        tries += 1
+        x = ISL['cx'] + rr.uniform(-1.1, 1.1) * ISL['rx']
+        z = ISL['cz'] + rr.uniform(-1.1, 1.1) * ISL['rz']
+        if island_f(x, z) > 0.97:
+            continue
+        h = height(x, z)
+        if h < SEA + 0.45 or rr.random() > want(x, z, h):
+            continue
+        C.inst(rr.choice(kinds), (x, -z, h - sink), rot=(rr.uniform(-tilt, tilt), rr.uniform(-tilt, tilt), rr.uniform(0, 6.3)),
+               scale=rr.uniform(smin, smax))
+        placed += 1
+    return placed
+
+
+def build_scatter():
+    n = dict(
+        pines=scatter(('pine_a', 'pine_b', 'pine_c'), PINES, 501, want_pine, 0.8, 1.3, sink=0.05, tilt=0.04),
+        bushes=scatter(('bush_a', 'bush_b'), BUSHES, 502, want_bush, 0.7, 1.35),
+        tufts=scatter(('tuft_a', 'tuft_c'), TUFTS, 503, want_tuft, 0.8, 1.5, tilt=0.15),
+        flowers=scatter(('flowers_y', 'flowers_w'), FLOWERS, 504, want_flower, 0.9, 1.4),
+        pebbles=scatter(('pebble_a',), PEBBLES, 505, want_pebble, 0.08, 0.2, tilt=0.3),
+        boulders=scatter(('boulder_a', 'boulder_b', 'boulder_c'), BOULDERS, 506, want_boulder, 0.3, 1.25, sink=0.12, tilt=0.2),
+    )
+    print('SCATTER placed %s' % json.dumps(n))
+
+
+def export_scatter(path):
+    """One node per kind with at least 2 copies, each kind one material, instance order shuffled."""
+    two_sided, kinds, objs = set(), {}, []
+    srng = random.Random(20261206)
+    copies = {kind: [o for o in C.INST_OBJS if o.parent == P['root']] for kind, P in C.INST.items()}
+    for kind in sorted(C.INST):
+        P = C.INST[kind]
+        kids = copies[kind]
+        if len(kids) < 2:                           # unused kinds of the home island (cobbles, moss) and stray ones
+            for o in kids + [P['root']]:
+                bpy.data.objects.remove(o)
+            continue
+        C.outward_check(kind, P['mesh'])
+        C.remap_mesh(P['mesh'], C.FLOWER_REMAP if kind.startswith('flowers') else C.REMAP['scatter'], two_sided)
+        if len(P['mesh'].materials) != 1:
+            raise RuntimeError('scatter kind %s has %d materials' % (kind, len(P['mesh'].materials)))
+        srng.shuffle(kids)
+        name = kind.replace('_', '-')
+        P['root'].name = name
+        for i, o in enumerate(kids):
+            o.name = '%s-i%05d' % (name, i)         # the exporter walks children in name order
+        kinds[name] = dict(count=len(kids), tris=P['tris'])
+        objs += [P['root']] + kids
+    if len(kinds) > KINDS_MAX:
+        raise RuntimeError('%d scatter kinds, at most %d' % (len(kinds), KINDS_MAX))
+    C.set_sides(two_sided)
+    C.export_selected(path, objs)
+    stats = C.check_file(path, two_sided)
+    return kinds, stats
+
+
 def build_terrain():
     x0 = ISL['cx'] - ISL['rx'] * 1.13
     z0 = ISL['cz'] - ISL['rz'] * 1.13
@@ -263,6 +466,7 @@ def main():
         raise SystemExit('usage: blender -b --python terrain.py -- --out DIR')
     os.makedirs(out_dir, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    setup_kinds()                               # before the terrain: it renames every material made so far
     o = build_terrain()
     for x, y, z, r in flat_points():            # the functions themselves, before the export
         for dx, dz in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r)):
@@ -280,9 +484,14 @@ def main():
     sidecar = json.load(open(side_path)) if os.path.exists(side_path) else {}
     sidecar['@terrain'] = dict(file='terrain.glb', flat=flat_points(), flatTol=FLAT_TOL,
                                sites={k: [s['x'], s['y'], s['z']] for k, s in SITES.items()})
+    build_scatter()
+    kinds, sstats = export_scatter(os.path.join(out_dir, 'scatter.glb'))
+    sidecar['@scatter'] = dict(file='scatter.glb', kinds=[dict(name=k, **v) for k, v in sorted(kinds.items())],
+                               sites=[[s['x'], s['z'], s['r']] for s in SITES.values()], sea=SEA)
     json.dump(sidecar, open(side_path, 'w'), indent=1)
     hs = [v.co.z for v in o.data.vertices]
     print('TERRAIN_OK %s lowest=%.2f highest=%.2f' % (json.dumps(stats), min(hs), max(hs)))
+    print('SCATTER_OK %s drawn=%d' % (json.dumps(sstats), sum(v['count'] * v['tris'] for v in kinds.values())))
 
 
 main()

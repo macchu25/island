@@ -9,10 +9,10 @@ import { useUi } from '../state/ui';
 import { MINING_CENTRE, MINING_SHADOW_BOX, miningFrame } from './frame';
 import { LandContext } from './land';
 import { MINING_LAYOUT } from './layout';
-import { useMiningTerrain } from './manifest';
+import { useMiningLand } from './manifest';
 import { Sites } from './Sites';
 import { MineModelsProvider } from './MineModels';
-import { Terrain } from './Terrain';
+import { Scatter, Terrain } from './Terrain';
 import { STANDIN_TOPS } from './standins';
 import { Workers } from './Workers';
 
@@ -64,21 +64,33 @@ function FlatGround() {
   );
 }
 
-/** Everything of the mining island that stands in the world: ground, sea, pier, sites and the working monsters. */
-export function MiningWorld() {
-  const terrain = useMiningTerrain();
+/**
+ * The ground and the sites. A component of its own: its state (is the terrain drawn) and the manifest query
+ * re-render only this part, never the working monsters beside it.
+ */
+function Land() {
+  const { terrain, scatter } = useMiningLand();
   // True while the terrain file is drawn: the sites then stand on it, without plinths and floor discs.
   const [land, setLand] = useState(false);
+  return (
+    <MineModelsProvider>
+      {terrain ? <Terrain file={terrain} fallback={<FlatGround />} onLand={setLand} /> : <FlatGround />}
+      {/* Plants stand on the terrain's heights: without it they would float over the flat ground. */}
+      {land && scatter && <Scatter file={scatter} />}
+      <LandContext.Provider value={land}>
+        <Sites />
+      </LandContext.Provider>
+    </MineModelsProvider>
+  );
+}
+
+/** Everything of the mining island that stands in the world: ground, sea, pier, sites and the working monsters. */
+export function MiningWorld() {
   return (
     <>
       <group name="mining-island">
         <SeaAndPier />
-        <MineModelsProvider>
-          {terrain ? <Terrain file={terrain} fallback={<FlatGround />} onLand={setLand} /> : <FlatGround />}
-          <LandContext.Provider value={land}>
-            <Sites />
-          </LandContext.Provider>
-        </MineModelsProvider>
+        <Land />
       </group>
       <Workers />
     </>

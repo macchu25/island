@@ -10,8 +10,9 @@ import { MINING_LAYOUT } from '../src/mining/layout';
 const DIR = `${join(__dirname, '../public/assets/mining')}/`;
 
 interface Entry { file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number }[]; crates?: { x: number; z: number } }
+interface ScatterEntry { file: string; bytes: number; kinds: { name: string; count: number; tris: number }[]; clear: number; lowest: number }
 interface TerrainEntry { file: string; tris: number; bytes: number; drawCalls: number; siteY: Record<string, number> }
-const manifest = (): { version: number; files: Record<string, Entry>; terrain?: TerrainEntry } => JSON.parse(readFileSync(`${DIR}manifest.json`, 'utf8'));
+const manifest = (): { version: number; files: Record<string, Entry>; terrain?: TerrainEntry; scatter?: ScatterEntry } => JSON.parse(readFileSync(`${DIR}manifest.json`, 'utf8'));
 
 interface GltfNode { name?: string; translation?: [number, number, number] }
 /** The JSON chunk of a .glb. */
@@ -73,6 +74,25 @@ describe('shipped mining files', () => {
     // Measured by the pack on the exported file, not taken from the recipe.
     expect(Object.keys(t.siteY).sort()).toEqual(Object.keys(MINING_LAYOUT.sites).sort());
     for (const [id, y] of Object.entries(t.siteY)) expect(Math.abs(y - MINING_LAYOUT.sites[id]!.y), id).toBeLessThanOrEqual(0.02);
+  });
+
+  it('plants and stones: at most 14 kinds, none on a site, none under water; the whole island stays inside 300,000 triangles and 8 MB', () => {
+    const m = manifest();
+    const s = m.scatter!;
+    expect(s).toBeDefined();
+    expect(statSync(`${DIR}${s.file}`).size).toBe(s.bytes);
+    expect(s.kinds.length).toBeGreaterThanOrEqual(6);
+    expect(s.kinds.length).toBeLessThanOrEqual(14);
+    for (const k of s.kinds) expect(k.count, k.name).toBeGreaterThanOrEqual(2);
+    expect(s.kinds.reduce((n, k) => n + k.count, 0)).toBeGreaterThan(1000);
+    // Measured by the pack on the exported file: the nearest instance to a site edge (negative: inside a site)
+    // and the lowest instance (the sea is at -1.25).
+    expect(s.clear).toBeGreaterThanOrEqual(0);
+    expect(s.lowest).toBeGreaterThan(-1.0);
+    const drawn = s.kinds.reduce((n, k) => n + k.count * k.tris, 0) + m.terrain!.tris + Object.values(m.files).reduce((n, f) => n + f.tris, 0);
+    expect(drawn).toBeLessThanOrEqual(300_000);
+    const bytes = s.bytes + m.terrain!.bytes + Object.values(m.files).reduce((n, f) => n + f.bytes, 0);
+    expect(bytes).toBeLessThanOrEqual(8_000_000);
   });
 
   it('terrain.glb: compressed, no images, the ground mesh carries the tint and the weights of its ground kinds', () => {

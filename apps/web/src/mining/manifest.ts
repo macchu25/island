@@ -18,6 +18,14 @@ export interface MiningManifest {
   files: Record<string, MineFile>;
   /** The ground of the whole island, in island space. Null: the flat stand-in ground. */
   terrain: IslandCFile | null;
+  /** Plants and stones on the terrain: one GPU-instanced node per kind. Null: none. */
+  scatter: MiningScatter | null;
+}
+
+export interface MiningScatter {
+  file: string;
+  bytes: number;
+  kinds: { name: string; count: number; tris: number }[];
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -33,7 +41,13 @@ export function parseMiningManifest(body: unknown): MiningManifest | null {
     const { yardTop: top, crates: c } = v as Record<string, unknown>;
     files[id] = { ...f, yardTop: isNum(top) ? top : 0, crates: isObj(c) && isNum(c.x) && isNum(c.z) ? { x: c.x, z: c.z } : null };
   }
-  return { version: 1, files, terrain: body.terrain === undefined ? null : parseFile(body.terrain) };
+  return { version: 1, files, terrain: body.terrain === undefined ? null : parseFile(body.terrain), scatter: parseScatter(body.scatter) };
+}
+
+function parseScatter(v: unknown): MiningScatter | null {
+  if (!isObj(v) || typeof v.file !== 'string' || !/^[a-z0-9_-]+\.glb$/.test(v.file) || !Array.isArray(v.kinds)) return null;
+  const kinds = v.kinds.flatMap((k) => (isObj(k) && typeof k.name === 'string' && isNum(k.count) && isNum(k.tris) ? [{ name: k.name, count: k.count, tris: k.tris }] : []));
+  return { file: v.file, bytes: isNum(v.bytes) ? v.bytes : 0, kinds };
 }
 
 const NONE: MiningManifest['files'] = {};
@@ -54,8 +68,8 @@ export function useMiningManifest(): MiningManifest['files'] {
   return q.data?.files ?? NONE;
 }
 
-/** The island's terrain file, from the same manifest. Null while loading, on any failure, and when none is listed. */
-export function useMiningTerrain(): IslandCFile | null {
+/** The island's terrain and scatter files, from the same manifest. Null while loading, on any failure, and when none is listed. */
+export function useMiningLand(): { terrain: IslandCFile | null; scatter: MiningScatter | null } {
   const q = useQuery<MiningManifest | null>({ queryKey: ['mining-manifest'], queryFn: fetchMiningManifest, staleTime: Infinity, retry: false });
-  return q.data?.terrain ?? null;
+  return { terrain: q.data?.terrain ?? null, scatter: q.data?.scatter ?? null };
 }

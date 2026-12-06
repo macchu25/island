@@ -1,12 +1,12 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Material, Mesh } from 'three';
+import type { InstancedMesh, Material, Mesh, Object3D } from 'three';
 import type { IslandCFile } from '../island/c/manifest';
 import type { MaterialLibrary } from '../island/c/materials';
 import { prepare } from '../island/c/Modules';
 import { LOAD_TIMEOUT_MS } from '../island/c/tier';
-import { MINING_DIR } from './manifest';
+import { MINING_DIR, type MiningScatter } from './manifest';
 import { Boundary, useMineShared, type Shared } from './MineModels';
 import { terrainMaterial } from './terrainMaterial';
 
@@ -39,6 +39,55 @@ function Loaded({ file, shared, onLand }: { file: IslandCFile; shared: Shared; o
     <group name="mining-terrain">
       <primitive object={scene} />
     </group>
+  );
+}
+
+function LoadedScatter({ file, shared }: { file: MiningScatter; shared: Shared }) {
+  const gl = useThree((s) => s.gl);
+  const gltf = useGLTF(`${MINING_DIR}/${file.file}`, false, true);
+  const scene = useMemo(() => {
+    const copy = gltf.scene.clone(true);
+    // Object3D.clone copies an InstancedMesh's matrices into a new buffer that nothing would dispose: the copy
+    // uses the loaded file's own buffers, as the home island's stand-in copies do.
+    const from: Object3D[] = [];
+    const to: Object3D[] = [];
+    gltf.scene.traverse((o) => from.push(o));
+    copy.traverse((o) => to.push(o));
+    to.forEach((o, i) => {
+      const src = from[i] as InstancedMesh;
+      const im = o as InstancedMesh;
+      if (im.isInstancedMesh && src.isInstancedMesh) {
+        im.instanceMatrix = src.instanceMatrix;
+        im.instanceColor = src.instanceColor;
+      }
+    });
+    return prepare(copy, shared.library, shared.looks, true);
+  }, [gltf.scene, shared]);
+  useEffect(() => {
+    gl.shadowMap.needsUpdate = true;
+    return () => {
+      gl.shadowMap.needsUpdate = true;
+    };
+  }, [scene, gl]);
+  return (
+    <group name="mining-scatter">
+      <primitive object={scene} />
+    </group>
+  );
+}
+
+/** Plants and stones of the island. Drawn only on the terrain; a file that fails or is late draws nothing. Must be inside MineModelsProvider. */
+export function Scatter({ file }: { file: MiningScatter }) {
+  const shared = useMineShared();
+  const [failed, setFailed] = useState(false);
+  const onError = useMemo(() => () => setFailed(true), []);
+  if (!shared || failed) return null;
+  return (
+    <Boundary onError={onError}>
+      <Suspense fallback={null}>
+        <LoadedScatter file={file} shared={shared} />
+      </Suspense>
+    </Boundary>
   );
 }
 

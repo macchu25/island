@@ -9,7 +9,7 @@
 // packing a mine again.
 import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { Logger, NodeIO } from '@gltf-transform/core';
+import { Logger, MathUtils, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
@@ -21,6 +21,9 @@ const GLOW_KINDS = ['lantern', 'fire'];
 const TERRAIN_BUDGET = { tris: 40000, bytes: 1_500_000, drawCalls: 8 };
 const MINE_MATERIAL = /^(slot:[a-z-]+|glow:(lantern|fire))$/;
 const TERRAIN_MATERIAL = /^(look:terrain|water|slot:[a-z-]+)$/;
+// Plants and stones: one GPU-instanced node per kind.
+const SCATTER_BUDGET = { bytes: 600_000, kinds: 14 };
+const SCATTER_MATERIAL = /^(slot:[a-z-]+|flat:[a-z-]+)$/;
 // The crates of a finished trip (apps/web/src/mining/Sites.tsx: a stack 1.3 wide, 0.7 deep) stand around the crate
 // point: half sizes of the rectangle that must be flat, and the highest vertex allowed inside it.
 const CRATE_HALF = { x: 0.75, z: 0.45 };
@@ -147,9 +150,105 @@ async function packTerrain(info) {
   console.log(`${file}: ${back.tris} triangles, ${back.drawCalls} draw calls, ${before} -> ${bytes} bytes, flat at ${info.flat.length} places`);
 }
 
+/**
+ * World point of every instance of every instanced node, by node name: instance matrix x the centre of the mesh
+ * bounds (the home island's pack uses the same point). The compression moves a mesh into a unit box and folds that
+ * into the instance matrices, so raw translations change; this point does not.
+ */
+function instancePoints(doc) {
+  const pts = new Map();
+  for (const n of doc.getRoot().listNodes()) {
+    const batch = n.getExtension('EXT_mesh_gpu_instancing');
+    if (!batch) continue;
+    const lo = [Infinity, Infinity, Infinity];
+    const hi = [-Infinity, -Infinity, -Infinity];
+    for (const prim of n.getMesh().listPrimitives()) {
+      const pos = prim.getAttribute('POSITION');
+      for (let i = 0, el = []; i < pos.getCount(); i++) {
+        pos.getElement(i, el);
+        for (let j = 0; j < 3; j++) {
+          lo[j] = Math.min(lo[j], el[j]);
+          hi[j] = Math.max(hi[j], el[j]);
+        }
+      }
+    }
+    const c = lo.map((v, j) => (v + hi[j]) / 2);
+    const [T, R, S] = ['TRANSLATION', 'ROTATION', 'SCALE'].map((k) => batch.getAttribute(k));
+    const count = (T ?? R ?? S).getCount();
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      const m = MathUtils.compose(T ? T.getElement(i, []) : [0, 0, 0], R ? R.getElement(i, []) : [0, 0, 0, 1], S ? S.getElement(i, []) : [1, 1, 1], new Array(16));
+      list.push([0, 1, 2].map((j) => m[j] * c[0] + m[4 + j] * c[1] + m[8 + j] * c[2] + m[12 + j]));
+    }
+    pts.set(n.getName(), list);
+  }
+  return pts;
+}
+
+/** The compression gives each instanced node a new instancing property; the old one's accessors would still be written. */
+function dropOrphanInstancing(doc) {
+  for (const acc of doc.getRoot().listAccessors()) {
+    const users = acc.listParents().filter((p) => p.propertyType !== 'Root');
+    const orphan = users.every((p) => p.propertyType === 'InstancedMesh' && !p.listParents().some((q) => q.propertyType === 'Node'));
+    if (orphan) acc.dispose();
+  }
+}
+
+/** Plants and stones: the kinds the recipe names, none on a site, none under water; instances unmoved by the compression. */
+async function packScatter(info) {
+  const file = info.file;
+  const path = join(DIR, file);
+  if (!existsSync(path)) fail(`${path} is missing`);
+  const doc = await io.read(path);
+  doc.setLogger(new Logger(Logger.Verbosity.ERROR));
+  if (doc.getRoot().listExtensionsUsed().some((e) => e.extensionName === 'EXT_meshopt_compression')) fail(`${file} is already compressed: run the Blender export again`);
+  const before = statSync(path).size;
+  const raw = measure(doc, file, SCATTER_MATERIAL);
+  const ptsBefore = instancePoints(doc);
+  if (info.kinds.length > SCATTER_BUDGET.kinds) fail(`${file}: ${info.kinds.length} kinds > ${SCATTER_BUDGET.kinds}`);
+  let clear = Infinity;
+  let lowest = Infinity;
+  for (const k of info.kinds) {
+    const list = ptsBefore.get(k.name);
+    if (!list || list.length !== k.count) fail(`${file}: kind ${k.name} has ${list?.length ?? 0} instances, the recipe placed ${k.count}`);
+    const T = doc.getRoot().listNodes().find((n) => n.getName() === k.name).getExtension('EXT_mesh_gpu_instancing').getAttribute('TRANSLATION');
+    for (let i = 0, t = []; i < T.getCount(); i++) {
+      T.getElement(i, t); // where the instance stands (its origin), island space
+      lowest = Math.min(lowest, t[1]);
+      for (const [x, z, r] of info.sites) clear = Math.min(clear, Math.hypot(t[0] - x, t[2] - z) - r);
+    }
+  }
+  if (clear < 0) fail(`${file}: an instance stands ${(-clear).toFixed(2)} inside a site`);
+  if (lowest < info.sea + 0.2) fail(`${file}: an instance stands at ${lowest.toFixed(2)}, the sea is at ${info.sea}`);
+  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high' }));
+  dropOrphanInstancing(doc);
+  await io.write(path, doc);
+  const bytes = statSync(path).size;
+  const read = await io.read(path);
+  const back = measure(read, file, SCATTER_MATERIAL);
+  if (back.tris !== raw.tris || back.drawCalls !== raw.drawCalls) fail(`${file}: compression changed the file: ${JSON.stringify(raw)} -> ${JSON.stringify(back)}`);
+  const ptsAfter = instancePoints(read);
+  for (const [name, list] of ptsAfter) {
+    const was = ptsBefore.get(name);
+    if (!was || was.length !== list.length) fail(`${file}: instanced node ${name} changed`);
+    list.forEach((p, i) => {
+      const d = Math.hypot(p[0] - was[i][0], p[1] - was[i][1], p[2] - was[i][2]);
+      if (d > 5e-3) fail(`${file}: ${name} instance ${i} moved ${d.toFixed(4)} (order or placement changed)`);
+    });
+  }
+  if (bytes > SCATTER_BUDGET.bytes) fail(`${file} bytes ${bytes} > ${SCATTER_BUDGET.bytes}`);
+  manifest.scatter = { file, bytes, kinds: info.kinds, clear: Math.round(clear * 100) / 100, lowest: Math.round(lowest * 100) / 100 };
+  const drawn = info.kinds.reduce((n, k) => n + k.count * k.tris, 0);
+  console.log(`${file}: ${info.kinds.length} kinds, ${info.kinds.reduce((n, k) => n + k.count, 0)} instances, ${drawn} triangles drawn, ${before} -> ${bytes} bytes`);
+}
+
 for (const [id, info] of Object.entries(sidecar)) {
   if (id === '@terrain') {
     await packTerrain(info);
+    continue;
+  }
+  if (id === '@scatter') {
+    await packScatter(info);
     continue;
   }
   const file = `${id}.glb`;
@@ -185,4 +284,4 @@ for (const [id, info] of Object.entries(sidecar)) {
 
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 unlinkSync(sidecarPath);
-console.log(`wrote ${manifestPath}: ${Object.keys(manifest.files).join(', ')}${manifest.terrain ? ' + terrain' : ''}`);
+console.log(`wrote ${manifestPath}: ${Object.keys(manifest.files).join(', ')}${manifest.terrain ? ' + terrain' : ''}${manifest.scatter ? ' + scatter' : ''}`);

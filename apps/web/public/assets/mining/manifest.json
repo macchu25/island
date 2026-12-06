@@ -43,5 +43,78 @@
       "copper": 3.6,
       "volcano": 4.6
     }
+  },
+  "scatter": {
+    "file": "scatter.glb",
+    "bytes": 196360,
+    "kinds": [
+      {
+        "name": "boulder-a",
+        "count": 25,
+        "tris": 80
+      },
+      {
+        "name": "boulder-b",
+        "count": 29,
+        "tris": 80
+      },
+      {
+        "name": "boulder-c",
+        "count": 26,
+        "tris": 80
+      },
+      {
+        "name": "bush-a",
+        "count": 58,
+        "tris": 192
+      },
+      {
+        "name": "bush-b",
+        "count": 52,
+        "tris": 128
+      },
+      {
+        "name": "flowers-w",
+        "count": 138,
+        "tris": 19
+      },
+      {
+        "name": "flowers-y",
+        "count": 102,
+        "tris": 19
+      },
+      {
+        "name": "pebble-a",
+        "count": 280,
+        "tris": 20
+      },
+      {
+        "name": "pine-a",
+        "count": 48,
+        "tris": 858
+      },
+      {
+        "name": "pine-b",
+        "count": 35,
+        "tris": 882
+      },
+      {
+        "name": "pine-c",
+        "count": 27,
+        "tris": 738
+      },
+      {
+        "name": "tuft-a",
+        "count": 818,
+        "tris": 8
+      },
+      {
+        "name": "tuft-c",
+        "count": 882,
+        "tris": 9
+      }
+    ],
+    "clear": 0.41,
+    "lowest": -0.79
   }
 }
