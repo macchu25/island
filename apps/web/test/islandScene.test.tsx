@@ -35,7 +35,7 @@ const byName = (root: { findAll: (f: (n: Instance) => boolean) => Instance[] }, 
 
 beforeEach(() => {
   rendered.clear();
-  useUi.setState({ panel: 'none', selectedChemicalId: null, pulse: null });
+  useUi.setState({ panel: 'none', selectedChemicalId: null, pulse: null, hoverPlace: null });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ available: [] }))));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -91,6 +91,22 @@ describe('Buildings', () => {
     expect(byName(r.scene, 'extractor-fallback')).toHaveLength(1);
     expect(byName(r.scene, 'codex-fallback')).toHaveLength(1);
     expect(byName(r.scene, 'market-fallback')).toHaveLength(1);
+  });
+
+  it('a name board shows only while the pointer is over its building; leaving one place does not hide the next', async () => {
+    const r = await renderBuildings();
+    const sign = (id: string) => byName(r.scene, `sign-${id}`)[0]!.instance;
+    for (const id of ['breeding', 'market', 'codex'] as const) expect(sign(id).visible, id).toBe(false);
+    await r.fireEvent(byName(r.scene, 'hit-market')[0]!, 'pointerOver', { stopPropagation: () => {} });
+    expect(sign('market').visible).toBe(true);
+    expect(sign('codex').visible).toBe(false);
+    // The pointer reaches the next building before the first one reports it left.
+    await r.fireEvent(byName(r.scene, 'hit-codex')[0]!, 'pointerOver', { stopPropagation: () => {} });
+    await r.fireEvent(byName(r.scene, 'hit-market')[0]!, 'pointerOut');
+    expect(sign('market').visible).toBe(false);
+    expect(sign('codex').visible).toBe(true);
+    await r.fireEvent(byName(r.scene, 'hit-codex')[0]!, 'pointerOut');
+    expect(sign('codex').visible).toBe(false);
   });
 
   it('market building opens the market panel', async () => {

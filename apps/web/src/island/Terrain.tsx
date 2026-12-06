@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { CylinderGeometry, MeshBasicMaterial } from 'three';
+import { useUi } from '../state/ui';
 import { HABITAT_IDS, type HabitatId } from './habitats';
 import { IslandAsset } from './IslandAsset';
 import { LAYOUT } from './layout';
@@ -17,6 +19,11 @@ const PLOT_COLORS: Record<HabitatId, string> = {
 };
 
 const { cx, cz, rx, rz } = LAYOUT.island;
+
+// An invisible, hover-only volume over each habitat plot: its name board shows while the pointer is over the plot. No
+// click handler and no stopPropagation, so monster clicks and camera drags are untouched.
+const HOVER_GEO = new CylinderGeometry(1, 1, 1, 24);
+const HOVER_MAT = new MeshBasicMaterial({ visible: false });
 
 /** Primitive island used until island.glb exists: ellipse of grass on a sand rim, one coloured disc per habitat. */
 export function FallbackIsland() {
@@ -43,8 +50,10 @@ export function FallbackIsland() {
   );
 }
 
-/** model: replaces the classic sea and island model (island C supplies its own files); signs always render. */
+/** model: replaces the classic sea and island model (island C supplies its own files); each habitat's sign shows on hover. */
 export function Terrain({ model }: { model?: ReactNode }) {
+  const enterPlace = useUi((s) => s.enterPlace);
+  const leavePlace = useUi((s) => s.leavePlace);
   return (
     <group name="terrain">
       {model ?? (
@@ -60,7 +69,13 @@ export function Terrain({ model }: { model?: ReactNode }) {
         const p = LAYOUT.habitats[h];
         // Hangs below the rim on the camera side, so the board never covers the monsters on the plot.
         const a = habitatSignAnchor(h);
-        return <Sign key={h} name={`sign-${h}`} text={p.label} hang="below" position={[a.x, 0.1, a.z]} />;
+        return (
+          <group key={h}>
+            <Sign name={`sign-${h}`} place={h} text={p.label} hang="below" position={[a.x, 0.1, a.z]} />
+            <mesh name={`hover-${h}`} geometry={HOVER_GEO} material={HOVER_MAT} position={[p.x, 0.4, p.z]} scale={[p.r, 0.8, p.r]}
+              onPointerOver={() => enterPlace(h)} onPointerOut={() => leavePlace(h)} />
+          </group>
+        );
       })}
     </group>
   );

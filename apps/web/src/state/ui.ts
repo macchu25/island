@@ -14,6 +14,11 @@ interface UiState {
   selectedChemicalId: string | null;
   /** HUD widget currently pulsing, if any. */
   pulse: HudTarget | null;
+  /** The island place (habitat or building id) under the pointer: only its name board shows. */
+  hoverPlace: string | null;
+  enterPlace(id: string): void;
+  /** Clears the hovered place only if it is still this one (the pointer may already be over the next place). */
+  leavePlace(id: string): void;
   open(panel: Panel, id?: string): void;
   /** Close the top surface: the monster detail goes back to the panel behind it; any other panel to the island. */
   close(): void;
@@ -29,6 +34,9 @@ export const useUi = create<UiState>((set) => ({
   behind: 'none',
   selectedChemicalId: null,
   pulse: null,
+  hoverPlace: null,
+  enterPlace: (id) => set({ hoverPlace: id }),
+  leavePlace: (id) => set((s) => (s.hoverPlace === id ? { hoverPlace: null } : s)),
   // The monster detail is a card over the panel it was opened from (the Codex, the periodic table or the island).
   open: (panel, id) => set((s) => ({
     panel,

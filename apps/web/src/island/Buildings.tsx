@@ -154,6 +154,8 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
   const onTop = useCallback((t: number) => setTop(t), []);
   useShadowRefresh(id);
   const hover = useHoverCursor();
+  const enterPlace = useUi((s) => s.enterPlace);
+  const leavePlace = useUi((s) => s.leavePlace);
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     if (e.delta > CLICK_SLOP_PX) return;
@@ -173,7 +175,7 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
       {model ? model(id, onTop) : <IslandAsset assetKey={id} fallback={fallback} onTop={onTop} />}
       {id === 'breeding' && running && <RunningGlow r={plot.r} />}
       {/* Hangs below the front edge of the plot, like the habitat boards: never collides with a tall roof. */}
-      <Sign name={`sign-${id}`} text={plot.label} hang="below" position={[plot.sign?.x ?? 0, 0.1, plot.sign?.z ?? plot.r]} />
+      <Sign name={`sign-${id}`} place={id} text={plot.label} hang="below" position={[plot.sign?.x ?? 0, 0.1, plot.sign?.z ?? plot.r]} />
       <mesh
         name={`hit-${id}`}
         geometry={HIT_GEO}
@@ -181,7 +183,14 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
         position={[0, top / 2, 0]}
         scale={[plot.r * 0.85, top, plot.r * 0.85]}
         onClick={onClick}
-        {...hover}
+        onPointerOver={(e) => {
+          hover.onPointerOver(e);
+          enterPlace(id);
+        }}
+        onPointerOut={() => {
+          hover.onPointerOut();
+          leavePlace(id);
+        }}
       />
     </group>
   );
