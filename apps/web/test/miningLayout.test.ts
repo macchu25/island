@@ -1,6 +1,6 @@
 import { loadEconomy } from '@chemimon/content';
 import { describe, expect, it } from 'vitest';
-import { MAIN_YARD, MINING_LAYOUT, STAND_GAP, standPoint, yardKey, type Site } from '../src/mining/layout';
+import { MAIN_YARD, MINING_LAYOUT, scaleLayout, STAND_GAP, standPoint, yardKey, type Site } from '../src/mining/layout';
 
 const eco = loadEconomy();
 const L = MINING_LAYOUT;
@@ -61,6 +61,42 @@ describe('mining layout', () => {
     expect(yardKey(iron, null)).toBe('red');
     expect(yardKey(iron, 'nope')).toBe('red');
     expect(yardKey(L.sites.sand!, null)).toBe(MAIN_YARD);
+  });
+
+  it('the island size is one number: radii, pier and site positions scale; site radii, heights and yards do not', () => {
+    const raw = {
+      scale: 2,
+      island: { cx: 0, cz: 0, rx: 30, rz: 24 },
+      pier: { x: 0, y: 0, z: 21, r: 3 },
+      sites: { iron: { x: 14, y: 2, z: 2, r: 5, yards: { red: { x: -2.4, z: 2.5 } } } },
+    };
+    const big = scaleLayout(raw);
+    expect(big.scale).toBe(2);
+    expect(big.island).toEqual({ cx: 0, cz: 0, rx: 60, rz: 48 });
+    expect(big.pier).toEqual({ x: 0, y: 0, z: 42, r: 3 });
+    expect(big.sites.iron).toEqual({ x: 28, y: 2, z: 4, r: 5, yards: { red: { x: -2.4, z: 2.5 } } });
+    expect(scaleLayout({ ...raw, scale: 1 }).sites.iron).toEqual(raw.sites.iron);
+  });
+
+  it('the shipped island is 45 x 36 (scale 1.5) and Mỏ sắt keeps its radius and yards', () => {
+    expect(L.scale).toBe(1.5);
+    expect(L.island).toMatchObject({ rx: 45, rz: 36 });
+    expect(L.sites.iron).toMatchObject({ x: 21, z: 3, r: 5, yards: { red: { x: -2.4, z: 2.5 }, black: { x: 2.4, z: 2.5 } } });
+  });
+
+  it('the land rises from the pier to the back: shore mines lowest, the volcano highest', () => {
+    const y = (id: string) => L.sites[id]!.y;
+    expect(L.pier.y).toBe(0);
+    for (const low of ['sand', 'salt']) for (const id of Object.keys(L.sites)) if (id !== 'sand' && id !== 'salt') expect(y(low), `${low} < ${id}`).toBeLessThan(y(id));
+    for (const id of Object.keys(L.sites)) if (id !== 'volcano') expect(y('volcano'), id).toBeGreaterThan(y(id));
+    expect(y('iron')).toBeGreaterThan(y('gold'));
+    // Neighbours differ by a height the ground between them can take without a wall: at most 1 unit per 4 of gap.
+    const sitesL = Object.entries(L.sites);
+    for (const [a, sa] of sitesL) for (const [b, sb] of sitesL) {
+      if (a >= b) continue;
+      const gap = Math.hypot(sa.x - sb.x, sa.z - sb.z) - sa.r - sb.r;
+      expect(Math.abs(sa.y - sb.y) / gap, `${a}-${b}`).toBeLessThanOrEqual(0.25);
+    }
   });
 
   it('every site and the pier have a finite height', () => {

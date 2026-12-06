@@ -30,9 +30,37 @@ describe('mining camera frame', () => {
     expect(Math.max(...tall.points.map((p) => p.y))).toBe(MINING_LAYOUT.sites.volcano!.y + 9);
   });
 
-  it('the start view shows every point of the frame on a 16:9 screen, with its target on the mining island', () => {
+  it('the start set is the pier and the mines of the near half; the whole set is every mine', () => {
+    const near = Object.values(MINING_LAYOUT.sites).filter((s) => s.z > isl.cz);
+    expect(near.length).toBeGreaterThanOrEqual(4);
+    expect(frame.start).toHaveLength((near.length + 1) * 32);
+    expect(frame.points).toHaveLength((Object.keys(MINING_LAYOUT.sites).length + 1) * 32);
+    const volcano = MINING_LAYOUT.sites.volcano!;
+    expect(frame.start!.some((p) => Math.hypot(p.x - volcano.x, p.z - volcano.z) < volcano.r + 1e-6)).toBe(false);
+  });
+
+  it('at the start view Mỏ sắt is at least as wide on screen as on the smaller island (205 px of 1600)', () => {
     const view = startView(16 / 9, FOV, [], frame);
+    const iron = MINING_LAYOUT.sites.iron!;
+    const left = ndc(view, 16 / 9, new Vector3(iron.x - iron.r, iron.y, iron.z));
+    const right = ndc(view, 16 / 9, new Vector3(iron.x + iron.r, iron.y, iron.z));
+    expect(((right.x - left.x) / 2) * 1600).toBeGreaterThanOrEqual(205);
+  });
+
+  it('zoomed out to the limit from the island centre, every mine is on screen', () => {
+    const plan = resizePlan(16 / 9, FOV, [], false, frame);
+    const d = plan.maxDistance;
+    const whole: View = { position: [isl.cx, Math.cos(0.8) * d, isl.cz + Math.sin(0.8) * d], target: [isl.cx, 0, isl.cz] };
     for (const p of frame.points) {
+      const n = ndc(whole, 16 / 9, p);
+      expect(Math.abs(n.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(n.y)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('the start view shows every point of the start set on a 16:9 screen, with its target on the mining island', () => {
+    const view = startView(16 / 9, FOV, [], frame);
+    for (const p of frame.start!) {
       const n = ndc(view, 16 / 9, p);
       expect(Math.abs(n.x)).toBeLessThanOrEqual(0.921);
       expect(Math.abs(n.y)).toBeLessThanOrEqual(0.921);

@@ -16,20 +16,28 @@ function ring(out: Vector3[], x: number, y: number, z: number, r: number, h: num
 
 /**
  * The camera frame of the mining island: its outline, and a ring of points around every site and the pier at the
- * site's ground height and at its top (`tops[id]` above the ground, else DEFAULT_TOP), so the start view shows them all.
+ * site's ground height and at its top (`tops[id]` above the ground, else DEFAULT_TOP). `points` is every site (the
+ * zoom-out limit shows them all); `start` is the pier and the sites of the near half, so a mine is not smaller on
+ * screen at the start view when the island grows.
  */
 export function miningFrame(layout: MiningLayout, tops: Readonly<Record<string, number>> = {}): CameraFrame {
   const points: Vector3[] = [];
-  for (const [id, s] of Object.entries(layout.sites)) ring(points, s.x, s.y, s.z, s.r, tops[id] ?? DEFAULT_TOP);
+  const start: Vector3[] = [];
+  for (const [id, s] of Object.entries(layout.sites)) {
+    ring(points, s.x, s.y, s.z, s.r, tops[id] ?? DEFAULT_TOP);
+    if (s.z > layout.island.cz) ring(start, s.x, s.y, s.z, s.r, tops[id] ?? DEFAULT_TOP);
+  }
   ring(points, layout.pier.x, layout.pier.y, layout.pier.z, layout.pier.r, PIER_TOP);
-  return { island: layout.island, points };
+  ring(start, layout.pier.x, layout.pier.y, layout.pier.z, layout.pier.r, PIER_TOP);
+  return { island: layout.island, points, start };
 }
 
 /** Light target of the mining island. */
 export const MINING_CENTRE = new Vector3(MINING_LAYOUT.island.cx, 0, MINING_LAYOUT.island.cz);
 
 /**
- * The sun's shadow box for the mining island (30 x 24 radii; home is 21 x 17 with a +-26 / +-18 box): the home box
- * scaled by the larger outline, with the same depth range moved out for the longer island.
+ * The sun's shadow box for the mining island: the box of the 30 x 24 island (+-38 across, +-27 up the light; home
+ * is 21 x 17 with a +-26 / +-18 box) times the layout's size number, with the depth range opened for the longer island.
  */
-export const MINING_SHADOW_BOX: ShadowBox = { left: -38, right: 38, top: 27, bottom: -27, near: 10, far: 125 };
+const K = MINING_LAYOUT.scale;
+export const MINING_SHADOW_BOX: ShadowBox = { left: -38 * K, right: 38 * K, top: 27 * K, bottom: -27 * K, near: 5, far: 135 };

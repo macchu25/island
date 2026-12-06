@@ -93,7 +93,9 @@ describe('island camera controls', () => {
   });
 
   it('a focus that keeps the distance only pans: the player keeps their zoom', async () => {
-    const frame = miningFrame(MINING_LAYOUT);
+    // The whole island as the start view (no start set): the camera then starts farther than FOCUS_DISTANCE.
+    const { island, points } = miningFrame(MINING_LAYOUT);
+    const frame = { island, points };
     const m = await mount((focus) => <IslandControls frame={frame} focus={focus} />);
     const t0 = m.orbit().target;
     const c0 = m.cam().position;

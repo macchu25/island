@@ -24,7 +24,13 @@ export interface IslandEllipse {
 /** What the camera needs to know about an island: its outline (pan limit) and the points the start view must show. */
 export interface CameraFrame {
   island: IslandEllipse;
+  /** Everything of the island. The start view shows it all unless `start` is given. */
   points: Vector3[];
+  /**
+   * A larger island: the points of the start view only (the part near the player's arrival). The search for the
+   * start target then runs around their centre, and the zoom-out limit still shows all of `points`.
+   */
+  start?: Vector3[];
 }
 
 /** Nearest point inside the clamp ellipse of `island` (radial projection, exact enough for a pan limit). Writes into `out`. */
@@ -114,8 +120,12 @@ export interface View {
  * lets the camera come closer.
  */
 export function startView(aspect: number, fov: number, avoid: readonly NdcRect[] = [], frame: CameraFrame = HOME_FRAME): View {
-  const { points } = frame;
-  const { cx, cz } = frame.island;
+  const points = frame.start ?? frame.points;
+  let { cx, cz } = frame.island;
+  if (frame.start && frame.start.length > 0) {
+    cx = frame.start.reduce((s, p) => s + p.x, 0) / frame.start.length;
+    cz = frame.start.reduce((s, p) => s + p.z, 0) / frame.start.length;
+  }
   let best = { d: Infinity, tx: cx, tz: cz };
   for (let ox = -8; ox <= 8; ox += 2) {
     for (let oz = -6; oz <= 8; oz += 2) {
@@ -152,5 +162,7 @@ export interface ResizePlan {
 export function resizePlan(aspect: number, fov: number, avoid: readonly NdcRect[], userMoved: boolean, frame: CameraFrame = HOME_FRAME): ResizePlan {
   const view = startView(aspect, fov, avoid, frame);
   const d = Math.hypot(view.position[0] - view.target[0], view.position[1] - view.target[1], view.position[2] - view.target[2]);
-  return { maxDistance: Math.min(CAMERA_LIMITS.maxDistance, d * ZOOM_OUT_FACTOR), view: userMoved ? null : view };
+  // With a start set the start view is a part of the island: the limit must still show all of it from its centre.
+  const whole = frame.start ? fitAt(frame.points, aspect, fov, START_POLAR, frame.island.cx, frame.island.cz, []) : 0;
+  return { maxDistance: Math.min(CAMERA_LIMITS.maxDistance, Math.max(d * ZOOM_OUT_FACTOR, whole)), view: userMoved ? null : view };
 }

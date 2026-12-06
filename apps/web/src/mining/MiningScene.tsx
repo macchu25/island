@@ -13,9 +13,12 @@ import { MineModelsProvider } from './MineModels';
 import { STANDIN_TOPS } from './standins';
 import { Workers } from './Workers';
 
-/** The mining island draws primitives only, so it runs at one fixed quality: pixel ratio 1 and a 1024 shadow map. */
+/**
+ * The mining island runs at one fixed quality (the quality ladder is not mounted here yet): pixel ratio 1 and the
+ * 2048 shadow map of level 3, because its shadow box is 1.5 times the box a 1024 map was chosen for.
+ */
 export const MINING_DPR = 1;
-const MINING_LEVEL = 1;
+const MINING_LEVEL = 3;
 const FRAME = miningFrame(MINING_LAYOUT, STANDIN_TOPS);
 
 /** Stand-in ground until the terrain exists: a flat rock-and-sand ellipse, the flat sea of the home island, a plank pier. */

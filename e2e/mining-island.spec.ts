@@ -12,8 +12,9 @@ import { islandProbe, openIsland, type Probe } from './probe';
 shotTimeouts();
 
 const STARTERS = 6;
-const COPPER = { x: -6, z: -10, r: 4.5 };
-const IRON = { x: 14, z: 2 };
+// Site positions of apps/web/src/mining/layout.json: its base numbers times its scale (1.5).
+const COPPER = { x: -9, z: -15, r: 4.5 };
+const IRON = { x: 21, z: 3 };
 const STAND_GAP = 2.1;
 /** apps/web/src/island/IslandControls.tsx: a zooming focus comes no farther than this. */
 const FOCUS_DISTANCE = 24;
@@ -52,10 +53,38 @@ async function sail(page: Page) {
   await page.waitForTimeout(500);
 }
 
+/**
+ * The start view shows the near half of the island (a mine keeps its size on screen). What a player does to reach a
+ * far mine: the wheel takes the camera out to its limit, a drag down brings the far half to the middle.
+ */
+async function wholeIsland(page: Page) {
+  const box = (await page.getByTestId('island').locator('canvas').boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(600);
+  await page.mouse.down();
+  await page.mouse.move(cx, cy + 140, { steps: 8 });
+  await page.mouse.up();
+  // The drag leaves the camera gliding (damping): wait until it rests, or the glide moves the next camera focus.
+  let last = '';
+  await expect
+    .poll(async () => {
+      const t = (await islandProbe(page, (pr: Probe) => pr.camera())).target;
+      const now = `${t.x.toFixed(1)} ${t.z.toFixed(1)}`; // the glide dies out; a tenth of a unit is rest
+      const still = now === last;
+      last = now;
+      return still;
+    }, { timeout: 20_000, intervals: [500] })
+    .toBe(true);
+}
+
 test('the whole loop: sail out, send a monster to the deep copper tunnel, see it work, collect, sail home', async ({ page }) => {
   await register(page, 'mloop');
   await openIsland(page, STARTERS, false, '&mining=1');
   await sail(page);
+  await wholeIsland(page);
   expect(await has(page, 'building-dock')).toBe(false);
   expect(await islandProbe(page, (pr: Probe) => pr.monsters())).toEqual([]);
 
@@ -100,6 +129,7 @@ test('a locked mine is under fog until its permit is bought', async ({ page }) =
   await register(page, 'mfog');
   await openIsland(page, STARTERS, false, '&mining=1');
   await sail(page);
+  await wholeIsland(page);
   expect(await has(page, 'fog-volcano')).toBe(true);
   expect(await has(page, 'fog-sand')).toBe(false);
   await clickNode(page, 'hit-site-volcano', 1.5);
@@ -155,6 +185,7 @@ test('a trip row in the HUD moves the camera to its mine', async ({ page }) => {
   await register(page, 'mfocus');
   await openIsland(page, STARTERS, false, '&mining=1');
   await sail(page);
+  await wholeIsland(page);
   await clickNode(page, 'hit-site-copper');
   const card = page.getByTestId('mine-card');
   const post = sent(page);
@@ -169,7 +200,7 @@ test('a trip row in the HUD moves the camera to its mine', async ({ page }) => {
   // Opening a mine only pans the camera to it: the zoom the player had stays.
   expect(await fromCopper()).toBeLessThan(0.5);
   expect(await distance()).toBeGreaterThan(FOCUS_DISTANCE + 1);
-  // Look at another mine (Sông đãi vàng, about 18 units away), then use the row: the camera goes back and comes close.
+  // Look at another mine (Sông đãi vàng, about 27 units away), then use the row: the camera goes back and comes close.
   await clickNode(page, 'hit-site-gold');
   await expect(card.getByRole('heading', { name: 'Sông đãi vàng' })).toBeVisible();
   await card.getByRole('button', { name: 'Đóng' }).click();

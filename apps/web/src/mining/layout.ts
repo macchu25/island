@@ -16,14 +16,33 @@ export interface Site {
   yards: Record<string, Yard>;
 }
 export interface MiningLayout {
+  /** The island's size: the factor already applied to the island radii, the pier position and the site positions. */
+  scale: number;
   island: { cx: number; cz: number; rx: number; rz: number };
   pier: { x: number; y: number; z: number; r: number };
   /** Keyed by the place id of the economy data. */
   sites: Record<string, Site>;
 }
 
-/** layout.json is the single source of truth of the mining island (the Blender recipe will read it too). */
-export const MINING_LAYOUT: MiningLayout = JSON.parse(raw) as MiningLayout;
+/**
+ * layout.json holds base numbers and one `scale`. This applies it: island radii, pier position and site positions
+ * grow; site radii, heights and yards stay, so a larger island has more land between mines of the same size.
+ * The Blender terrain recipe applies the same rule (art/blender/mining/terrain.py).
+ */
+export function scaleLayout(raw: Omit<MiningLayout, 'scale'> & { scale?: number }): MiningLayout {
+  const k = raw.scale ?? 1;
+  const sites: Record<string, Site> = {};
+  for (const [id, s] of Object.entries(raw.sites)) sites[id] = { ...s, x: s.x * k, z: s.z * k };
+  return {
+    scale: k,
+    island: { cx: raw.island.cx, cz: raw.island.cz, rx: raw.island.rx * k, rz: raw.island.rz * k },
+    pier: { ...raw.pier, x: raw.pier.x * k, z: raw.pier.z * k },
+    sites,
+  };
+}
+
+/** layout.json is the single source of truth of the mining island (the Blender recipes read it too). */
+export const MINING_LAYOUT: MiningLayout = scaleLayout(JSON.parse(raw) as MiningLayout);
 export const MAIN_YARD = 'main';
 /** Distance between the two monsters of a yard: the home island's habitat slot spacing. */
 export const STAND_GAP = 2.1;
