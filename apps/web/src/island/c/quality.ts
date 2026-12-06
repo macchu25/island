@@ -102,6 +102,12 @@ export function parseQuality(search: string): { forced: Level | null; auto: bool
   return { forced: null, auto: false };
 }
 
+/** The URL sets the level or the mode (`quality=0..4`, `quality=auto`, `tier=high|low`): the player's preference waits. */
+export function urlOverridesQuality(search: string): boolean {
+  const q = parseQuality(search);
+  return q.forced !== null || q.auto;
+}
+
 /** `qsweep=1` (development builds only): the level steps through SWEEP_LEVELS, one step every SWEEP_STEP_MS. */
 export const SWEEP_LEVELS: readonly Level[] = [0, 1, 2, 3, 4, 3, 2, 1, 0];
 export const SWEEP_STEP_MS = 3000;
@@ -146,7 +152,13 @@ export function localLevelStore(storage: () => Storage | undefined = () => (type
   };
 }
 
-export type QualitySource = 'forced' | 'stored' | null;
+/**
+ * Where the level comes from: `forced` by the URL (`quality=`, `tier=`), `pref` the player's choice in "Cài đặt",
+ * `stored` the automatic level settled in an earlier session, null the automatic controller from START_LEVEL.
+ */
+export type QualitySource = 'forced' | 'pref' | 'stored' | null;
+/** The player's choice in "Cài đặt": the automatic controller, or one fixed level. */
+export type QualityPref = 'auto' | Level;
 export type Phase = 'waiting' | 'measuring' | 'changing' | 'settling' | 'lost' | 'fixed';
 
 export interface QualitySnapshot {
@@ -164,7 +176,7 @@ export interface LevelChange {
   at: number;
   from: Level;
   to: Level;
-  reason: 'climb' | 'slow' | 'stall' | 'context' | 'watchdog' | 'sweep';
+  reason: 'climb' | 'slow' | 'stall' | 'context' | 'watchdog' | 'sweep' | 'pref';
 }
 
 const minLevel = (a: number, b: number) => Math.max(0, Math.min(a, b)) as Level;
@@ -196,6 +208,15 @@ interface Pending {
  * Returns true from `frame` / `poll` when the level changed.
  * Ratchet: the ceiling is locked below a failed level by a slow window, a lost context, or a second stall (frame over
  * HARD_STALL_MS, or the watchdog) within RATCHET_S of the previous one; a single stall drops without a lock.
+ * Player preference (`pref`, and `setPreference` at run time): a level fixes the controller there (phase 'fixed',
+ * source 'pref'; nothing is measured, nothing climbs, nothing is stored under STORAGE_KEY); 'auto' runs the controller
+ * above. Two safety drops stay on under a preference: a lost context (one level, a second loss to 0) and the watchdog
+ * (WATCHDOG_DROP levels). They lower the level in use and lock the session's ceiling as in automatic mode; the
+ * preference itself is not rewritten, and choosing a level again (the same one too) applies it again. A URL
+ * override (`quality=`, `tier=`) wins over the preference, which then changes nothing. A change asked for behind a room
+ * waits for `resume`; otherwise it is applied at once, pointer or not (the player chose it), and lands through the
+ * usual stages. Back to 'auto', the controller resumes from the level the scene is at: it settles first (or waits for
+ * `ready`), and its ceiling is the higher of the one it had learnt and that level.
  */
 export class QualityController {
   private s: QualitySnapshot;
@@ -217,14 +238,22 @@ export class QualityController {
   private lastFrameAt: number | null = null;
   private watchdogFired = false;
   private pending: Pending | null = null;
+  /** The URL sets the level or the mode (`quality=`, `tier=`): the player's preference changes nothing. */
+  private urlOverride: boolean;
+  /** The automatic controller's ceiling, kept while a preference fixes the level. */
+  private autoCeiling: Level = TOP_LEVEL;
+  /** A preference asked for behind a room, applied on `resume`. */
+  private waitingPref: QualityPref | null = null;
   readonly changes: LevelChange[] = [];
 
   constructor(
     search: string,
     private store: LevelStore,
     private now: () => number = () => (typeof performance === 'undefined' ? Date.now() : performance.now()),
+    pref: QualityPref = 'auto',
   ) {
     const q = parseQuality(search);
+    this.urlOverride = urlOverridesQuality(search);
     if (q.forced !== null) {
       this.storedLevel = null;
       this.s = { level: q.forced, ceiling: q.forced, source: 'forced', phase: 'fixed', contextLost: 0, contextRestored: 0 };
@@ -239,6 +268,54 @@ export class QualityController {
         ? { level: START_LEVEL, ceiling: TOP_LEVEL, source: null, phase: 'waiting', contextLost: 0, contextRestored: 0 }
         : // A new session may try one level above the stored one; it never climbs further in this session.
           { level: stored, ceiling: minLevel(stored + 1, TOP_LEVEL), source: 'stored', phase: 'waiting', contextLost: 0, contextRestored: 0 };
+    if (!this.urlOverride && pref !== 'auto') this.fix(pref);
+  }
+
+  /**
+   * The player's preference changed (the "Cài đặt" panel). Behind a room it waits for `resume`. Returns true when the
+   * level, the phase or the source changed (the caller publishes the snapshot).
+   */
+  setPreference(pref: QualityPref): boolean {
+    if (this.urlOverride) return false;
+    if (this.paused) {
+      this.waitingPref = pref;
+      return false;
+    }
+    return this.applyPref(pref);
+  }
+
+  private applyPref(pref: QualityPref): boolean {
+    if (pref !== 'auto') {
+      if (this.s.source === 'pref' && this.s.level === pref) return false;
+      this.fix(pref);
+      return true;
+    }
+    if (this.s.source !== 'pref') return false;
+    this.s.source = null;
+    this.s.ceiling = Math.max(this.autoCeiling, this.s.level) as Level;
+    this.storedStart = null;
+    this.pending = null;
+    this.stableMs = 0;
+    this.goodMs = 0;
+    this.resetWindow();
+    this.skipNext = true;
+    this.lastFrameAt = this.now();
+    if (this.contextIsLost) this.s.phase = 'lost';
+    else if (!this.readySeen) this.s.phase = 'waiting';
+    else if (this.assetsLevel === this.s.level) this.toSettling();
+    else this.toChanging();
+    return true;
+  }
+
+  /** Fixes the level at the player's choice: nothing waiting, nothing measured, nothing stored. */
+  private fix(level: Level) {
+    if (this.s.source !== 'pref') this.autoCeiling = this.s.ceiling;
+    if (level !== this.s.level) this.changes.push({ at: Math.round(this.now()), from: this.s.level, to: level, reason: 'pref' });
+    this.pending = null;
+    this.s.level = level;
+    this.s.ceiling = level;
+    this.s.source = 'pref';
+    this.s.phase = 'fixed';
   }
 
   snapshot(): QualitySnapshot {
@@ -247,7 +324,7 @@ export class QualityController {
 
   /** A forced level only (the development sweep): sets the level. Returns true when it changed. */
   force(level: Level): boolean {
-    if (this.s.phase !== 'fixed' || level === this.s.level) return false;
+    if (this.s.source !== 'forced' || level === this.s.level) return false;
     this.changes.push({ at: Math.round(this.now()), from: this.s.level, to: level, reason: 'sweep' });
     this.s.level = level;
     this.s.ceiling = level;
@@ -259,6 +336,12 @@ export class QualityController {
   }
 
   ready(): void {
+    if (this.s.phase === 'fixed') {
+      // Under a preference the watchdog's gap counts from the moment the scene is ready.
+      if (!this.readySeen && this.s.source === 'pref') this.lastFrameAt = this.now();
+      this.readySeen = true;
+      return;
+    }
     if (this.s.phase !== 'waiting') return;
     this.readySeen = true;
     this.lastFrameAt = this.now();
@@ -279,16 +362,19 @@ export class QualityController {
    * The island draws again. Like a tab shown again (the next frame is skipped), and the frames after the pause are
    * not judged: the window restarts, a measuring controller settles first (SETTLE_S of frames is not sampled), and in
    * every phase the next HITCH_FRAMES may stall without a drop. A change that waited (or waits for textures) carries
-   * on as it was.
+   * on as it was. A preference asked for meanwhile is applied now: returns true when it changed something.
    */
-  resume(): void {
-    if (!this.paused) return;
+  resume(): boolean {
+    if (!this.paused) return false;
     this.paused = false;
     this.skipNext = true;
     this.hitchFrames = 0;
     this.lastFrameAt = this.now();
     this.resetWindow();
     if (this.s.phase === 'measuring') this.toSettling();
+    const pref = this.waitingPref;
+    this.waitingPref = null;
+    return pref !== null && this.applyPref(pref);
   }
 
   get isPaused(): boolean {
@@ -302,8 +388,9 @@ export class QualityController {
 
   contextLost(quiet: boolean): boolean {
     this.s.contextLost += 1;
-    if (this.s.phase === 'fixed') return false;
-    this.s.phase = 'lost';
+    if (this.s.source === 'forced') return false;
+    // Under a preference the phase stays 'fixed' (nothing is measured either way).
+    if (this.s.source !== 'pref') this.s.phase = 'lost';
     // A second loss in one session goes straight to the floor.
     const to = this.s.contextLost >= 2 ? 0 : minLevel(this.s.level - 1, this.s.level);
     this.lock(to);
@@ -313,6 +400,10 @@ export class QualityController {
 
   contextRestored(quiet: boolean): boolean {
     this.s.contextRestored += 1;
+    if (this.s.source === 'pref') {
+      this.lastFrameAt = this.now();
+      return this.flush(quiet);
+    }
     if (this.s.phase !== 'lost') return false;
     this.hitchFrames = 0;
     this.lastFrameAt = this.now();
@@ -335,7 +426,10 @@ export class QualityController {
    */
   watchdog(visible: boolean): boolean {
     const phase = this.s.phase;
-    if (!visible || this.paused || phase === 'fixed' || phase === 'waiting' || phase === 'lost') return false;
+    if (!visible || this.paused) return false;
+    if (this.s.source === 'pref') {
+      if (!this.readySeen || this.contextIsLost) return false;
+    } else if (phase === 'fixed' || phase === 'waiting' || phase === 'lost') return false;
     if (this.watchdogFired || this.lastFrameAt === null || this.now() - this.lastFrameAt < WATCHDOG_MS) return false;
     this.watchdogFired = true;
     this.stall(WATCHDOG_DROP, 'watchdog');
@@ -345,7 +439,15 @@ export class QualityController {
 
   frame(ms: number, quiet: boolean): boolean {
     const phase = this.s.phase;
-    if (phase === 'fixed' || this.paused) return false;
+    if (this.paused) return false;
+    if (phase === 'fixed') {
+      if (this.s.source !== 'pref') return false;
+      // A preference: frames are only stamped for the watchdog and carry a waiting safety drop; nothing is judged.
+      this.lastFrameAt = this.now();
+      this.watchdogFired = false;
+      this.skipNext = false;
+      return this.flush(quiet);
+    }
     this.lastFrameAt = this.now();
     if (this.watchdogFired) {
       // The frame that ends the gap the watchdog already judged: not a second stall.
@@ -421,9 +523,14 @@ export class QualityController {
     this.request(minLevel(this.s.level - levels, this.s.level), reason, true, true);
   }
 
-  /** The session never climbs above the level below the one that failed. */
+  /** The session never climbs above the level below the one that failed (under a preference: after it, too). */
   private lock(ceiling: number) {
     this.s.ceiling = minLevel(this.s.ceiling, ceiling);
+    if (this.s.source === 'pref') this.autoCeiling = minLevel(this.autoCeiling, ceiling);
+  }
+
+  private get contextIsLost(): boolean {
+    return this.s.contextLost > this.s.contextRestored;
   }
 
   private request(to: Level, reason: LevelChange['reason'], drop: boolean, hard = false) {
@@ -457,6 +564,11 @@ export class QualityController {
     this.stableMs = 0;
     this.goodMs = 0;
     this.resetWindow();
+    // A safety drop under a preference: the level is fixed at the lower one (no settling, no measuring, no climb).
+    if (this.s.source === 'pref') {
+      this.s.ceiling = p.to;
+      return true;
+    }
     // While the context is lost the level changes, but nothing is sampled until it is restored.
     if (this.s.phase !== 'lost') this.toChanging();
     return true;

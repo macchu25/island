@@ -1,3 +1,5 @@
+import { expect, type Page } from '@playwright/test';
+
 /**
  * Every spec opens the game through `gameUrl`. The gate's room, HUD and game-loop specs keep running on the classic
  * island for now (island C is the product default, but slow under software GL): GATE_ISLAND is the one line to change
@@ -16,4 +18,19 @@ export function gameUrl(extra = '', island: 'classic' | 'c' | null = GATE_ISLAND
   for (const [k, v] of more) q.append(k, v);
   const s = q.toString();
   return s ? `/?${s}` : '/';
+}
+
+/** The round command button, bottom right of the island (named "Mở menu" closed, "Đóng menu" open). */
+export const menuButton = (page: Page) => page.getByRole('button', { name: /^(Mở|Đóng) menu$/ });
+
+/**
+ * Open a room (or "Cài đặt") the way a player does now: open the command button's fan, then choose the item. The fan
+ * replaced the old top bar; every spec that clicked a top-bar button goes through here.
+ */
+export async function openFromMenu(page: Page, name: string) {
+  const cmd = menuButton(page);
+  if ((await cmd.getAttribute('aria-expanded')) !== 'true') await cmd.click();
+  await expect(cmd).toHaveAttribute('aria-expanded', 'true');
+  await page.locator('.hud-fan').getByRole('button', { name, exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Mở menu' })).toHaveAttribute('aria-expanded', 'false');
 }

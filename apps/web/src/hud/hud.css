@@ -1,150 +1,31 @@
-/* The island HUD in style 4 (top bar, extractor, quest panel, running lists). The plates are the kit's .hud-panel
-   (tokens.css): its glass is 0.94 to 0.96 opaque, so text on it holds 4.5:1 over any part of the bright island
-   (hud.test.tsx measures it over white and over the sea). This file adds only what the kit has no recipe for: the
-   icon + label navigation buttons, the phone dock, the element chooser, the progress meter, the running rows and the
-   small dismiss button. Imported after tokens.css (both unlayered), so these rules win over the kit's where they meet.
-   No transform and no filter on anything that holds text; the only transform is the chooser's chevron (an svg). */
+/* The island HUD in style 4 (player plate, command button and its fan, extractor, quest panel, running lists). The
+   plates are the kit's .hud-panel (tokens.css): its glass is 0.94 to 0.96 opaque, so text on it holds 4.5:1 over any
+   part of the bright island (hud.test.tsx measures it over white and over the sea). This file adds only what the kit
+   has no recipe for: the player plate and its Xu capsule, the command button, the fan and its pips, the element
+   chooser, the progress meter, the running rows and the small dismiss button. Imported after tokens.css (both
+   unlayered), so these rules win over the kit's where they meet. No filter anywhere in the HUD; the transforms are on
+   the fan items, the command button's face and icons and its pulse ring, none of which carries a filter. */
 
 :root {
-  /* Phone dock: 2 rows of 56 px, a 4 px gap and 12 px of padding above and below. The running lists sit above it. */
-  --hud-dock-h: 140px;
+  /* The command button (bottom right) and its gap to the screen edges; a smaller button on a short screen. */
+  --hud-cmd: 120px;
+  --hud-cmd-gap: clamp(24px, 2.9vw, 56px);
+  /* The fan's buttons. */
+  --hud-fan-btn: 64px;
+  --hud-ease: cubic-bezier(0.2, 0.9, 0.3, 1.08);
+  /* Dark ink on the mint pip: 9.6:1. */
+  --hud-ok-ink: #052e16;
 }
-
-/* ---------- Top bar ---------- */
-
-/* Below the phone's notch, when it has one. */
-.hud-top {
-  padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
-}
-@media (min-width: 640px) {
-  .hud-top {
-    padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+@media (max-height: 800px) {
+  :root {
+    --hud-cmd: 104px;
   }
 }
 
-.hud-brand {
-  color: var(--title);
-  letter-spacing: 0.14em;
-  text-shadow: 0 0 6px rgb(var(--hud-rgb) / 0.75), 0 0 16px rgb(var(--hud-rgb) / 0.35);
-}
-
-/* Navigation: from 640 px a row of buttons inside the bar (the bar is the plate, so the nav draws none). */
-.hud-nav {
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-}
-@media (min-width: 640px) {
-  .hud-nav::before,
-  .hud-nav::after {
-    display: none;
-  }
-}
-
-/* One navigation button: a line icon in the accent over its small label. No plate at rest; hover shows a cut-corner
-   plate, a press flashes it, keyboard focus draws the lime ring. */
-.hud-nav-btn {
-  position: relative;
-  isolation: isolate;
-  display: inline-flex;
-  min-width: 56px;
-  min-height: 52px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  padding: 6px 10px;
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: 0.04em;
-  text-align: center;
-  color: var(--fg);
-  user-select: none;
-  outline: none;
-}
-.hud-nav-btn > svg {
-  color: var(--hud);
-}
-.hud-nav-btn::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
-  background: transparent;
-  transition: background-color 120ms;
-}
-@media (hover: hover) {
-  .hud-nav-btn:hover::before {
-    background: rgb(var(--hud-rgb) / 0.14);
-  }
-  .hud-nav-btn:hover > svg {
-    color: var(--hud-bright);
-  }
-}
-.hud-nav-btn:active::before {
-  background: rgb(var(--hud-rgb) / 0.3);
-}
-.hud-nav-btn:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-/* Đăng xuất: quieter (steel icon, soft label) and set apart by a thin steel rule. */
-.hud-nav-btn--quiet,
-.hud-nav-btn--quiet > svg {
-  color: var(--fg-soft);
-}
-@media (hover: hover) {
-  .hud-nav-btn--quiet:hover::before {
-    background: rgb(var(--steel-rgb) / 0.16);
-  }
-  .hud-nav-btn--quiet:hover,
-  .hud-nav-btn--quiet:hover > svg {
-    color: var(--fg);
-  }
-}
-.hud-nav-sep {
-  width: 1px;
-  margin: 10px 8px;
-  background: rgb(var(--steel-rgb) / 0.4);
-}
-
-/* Phone: the bar keeps the brand, the name and Xu; the navigation becomes a dock of 4 x 2 buttons at the bottom
-   (in the thumb zone; the island's signs and the quest panel keep the top). */
-@media (max-width: 639.98px) {
-  .hud-nav {
-    position: fixed;
-    left: 0.5rem;
-    right: 0.5rem;
-    bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
-    display: grid;
-    height: var(--hud-dock-h);
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-    padding: 12px;
-  }
-  .hud-nav-btn {
-    min-width: 0;
-    min-height: 0;
-    gap: 2px;
-    padding: 4px;
-    font-size: 0.6875rem;
-    letter-spacing: 0.02em;
-  }
-  .hud-nav-sep {
-    display: none;
-  }
-}
-
-/* ---------- Below the bar: one grid, so the pieces never overlap ----------
-   From 640 px: the extractor and the quest panel in the right column, the running lists bottom left (they span the
-   left column's height and sit at its foot). Phone: the quest panel top right; the running lists, then the extractor,
-   at the bottom above the dock; the lists take only the space between. That keeps a free band across the middle of the screen, where the start view's target
-   is drawn: with the extractor on top as well, no camera distance fits the island between the plates and the start
-   view falls back to ignoring the HUD (hud.test.tsx). The grid and its slots take no pointer events, only the plates. */
+/* ---------- The layout: one grid, so the pieces never overlap ----------
+   Left column: the player plate on top, the running lists at the foot. Right column: the extractor, then the quest
+   panel. The command button sits in the bottom right corner, outside the grid. The grid and its slots take no pointer
+   events, only the plates. */
 
 .hud-area {
   position: absolute;
@@ -154,19 +35,32 @@
   grid-template-columns: minmax(0, 20rem) minmax(0, 1fr) minmax(0, 22rem);
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 0.5rem;
-  padding: 0.5rem 0.75rem 0.75rem;
+  padding: max(1.25rem, env(safe-area-inset-top, 0px)) 1.25rem 1.25rem;
 }
-.hud-slot-ext {
-  grid-area: 1 / 3;
+/* The player plate keeps its own height (align-self: start), so its slot never stretches past it. */
+.hud-slot-player {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
 }
-.hud-slot-quests {
-  grid-area: 2 / 3;
+/* The right column is one grid item, so the quest panel follows the extractor 8 px below, whatever the player plate's
+   height. The column itself takes no pointer events; its plates do. */
+.hud-right {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-self: start;
+  gap: 0.5rem;
 }
-/* Many running rows scroll inside the slot instead of running under the bar (or, on a phone, over the extractor and
-   the dock). The 4 px inset keeps a focus ring at the slot's edge visible. */
+/* Many running rows scroll inside the slot instead of running under the player plate. The 4 px inset keeps a focus
+   ring at the slot's edge visible. */
 .hud-slot-runs {
   grid-column: 1;
-  grid-row: 1 / -1;
+  grid-row: 2 / -1;
   align-self: end;
   max-height: 100%;
   margin: -4px;
@@ -176,30 +70,22 @@
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--hud-rgb) / 0.5) transparent;
 }
-@media (max-width: 639.98px) {
-  .hud-area {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    padding: 0.5rem 0.5rem calc(var(--hud-dock-h) + 1rem + env(safe-area-inset-bottom, 0px));
-  }
-  .hud-slot-quests {
-    grid-area: 1 / 1;
-    justify-self: end;
-    width: min(20rem, 100%);
-  }
-  .hud-slot-runs {
-    grid-area: 2 / 1;
-    width: calc(min(20rem, 100%) + 8px);
-  }
-  .hud-slot-ext {
-    grid-area: 3 / 1;
-  }
+
+/* While the fan is open the right column steps back (dimmed; inert in the DOM), so the fan never fights it. */
+.hud-slot-ext,
+.hud-slot-quests {
+  transition: opacity 160ms;
+}
+.hud-slot-ext[data-dim],
+.hud-slot-quests[data-dim] {
+  opacity: 0.3;
+  pointer-events: none;
 }
 
 /* Until the quests have loaded, the quest slot keeps the size of the panel's first state, so the island's start view
    (it reads the [data-hud] rectangles once, when the canvas first gets its size) already avoids it: open with 3 quests
-   from 640 px (18 rem, the panel measures 280 to 290 px), the 60 px header on a phone (the panel starts closed there).
-   While it waits the slot is empty, so it takes no pointer events. */
+   from 640 px (18 rem, the panel measures 280 to 290 px), the 60 px header on a narrow window (the panel starts closed
+   there). While it waits the slot is empty, so it takes no pointer events. */
 .hud-slot-quests[data-pending] {
   min-height: 18rem;
   pointer-events: none;
@@ -207,6 +93,354 @@
 @media (max-width: 639.98px) {
   .hud-slot-quests[data-pending] {
     min-height: 60px;
+  }
+}
+
+/* A glowing panel title ("Nhiệm vụ"): the title colour with the accent glow. */
+.hud-brand {
+  color: var(--title);
+  letter-spacing: 0.14em;
+  text-shadow: 0 0 6px rgb(var(--hud-rgb) / 0.75), 0 0 16px rgb(var(--hud-rgb) / 0.35);
+}
+
+/* ---------- Player plate: emblem, name, Xu ---------- */
+
+.hud-player {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 100%;
+  padding: 12px 20px 12px 12px;
+}
+.hud-emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 75px;
+  flex-shrink: 0;
+}
+.hud-emblem-hex {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hud-emblem-text {
+  position: relative;
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--title);
+}
+.hud-who {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.hud-name {
+  display: block;
+  max-width: 12rem;
+  overflow: hidden;
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+/* Xu: a lime hex capsule (its outline is ::before, the dark inside ::after), the coin and "N Xu" in lime. */
+.hud-xu-cap {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 24px 0 18px;
+  white-space: nowrap;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--xu);
+}
+.hud-xu-cap::before,
+.hud-xu-cap::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+}
+.hud-xu-cap::before {
+  inset: 0;
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 14px 100%, 0 50%);
+  background: rgb(var(--xu-rgb) / 0.85);
+}
+.hud-xu-cap::after {
+  inset: 2px;
+  clip-path: polygon(13px 0, calc(100% - 13px) 0, 100% 50%, calc(100% - 13px) 100%, 13px 100%, 0 50%);
+  background: linear-gradient(180deg, #1a2410, #0f1609);
+}
+
+/* ---------- Pips: a count of things ready to collect (mint, dark ink) ---------- */
+
+.hud-pip {
+  position: absolute;
+  display: grid;
+  min-width: 28px;
+  height: 28px;
+  place-items: center;
+  padding: 0 8px;
+  border-radius: 14px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: var(--ok);
+  color: var(--hud-ok-ink);
+  box-shadow: 0 0 0 3px var(--abyss);
+  pointer-events: none;
+}
+
+/* ---------- Command button, bottom right ----------
+   The wrapper is the button's box; the fan hangs from its centre. Only the round button takes the pointer (its corners
+   do not: the island stays draggable there). */
+
+.hud-cmd-wrap {
+  position: absolute;
+  right: calc(var(--hud-cmd-gap) + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--hud-cmd-gap) + env(safe-area-inset-bottom, 0px));
+  width: var(--hud-cmd);
+  height: var(--hud-cmd);
+}
+.hud-cmd-slot {
+  position: absolute;
+  inset: 0;
+}
+.hud-cmd {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: auto;
+  outline: none;
+}
+.hud-cmd > span {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.hud-cmd-pulse {
+  inset: 0;
+  opacity: 0;
+  box-shadow: 0 0 0 3px rgb(var(--hud-rgb) / 0.8);
+  animation: hud-cmd-pulse 2.2s ease-out infinite;
+}
+.hud-cmd-glow {
+  inset: -6px;
+  opacity: 0.35;
+  box-shadow: 0 0 28px 8px rgb(var(--hud-rgb) / 0.55);
+  transition: opacity 160ms;
+}
+.hud-cmd-face {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--hud-bright);
+  background: radial-gradient(circle at 50% 35%, rgb(30 52 70), rgb(12 20 30) 70%);
+  box-shadow: inset 0 0 0 2px var(--hud), inset 0 0 0 8px rgb(12 20 30), inset 0 0 0 9px rgb(var(--hud-rgb) / 0.45), 0 6px 18px rgb(0 0 0 / 0.5);
+  transition: transform 140ms var(--hud-ease);
+}
+.hud-cmd-flask,
+.hud-cmd-x {
+  position: absolute;
+  display: grid;
+  transition: transform 160ms var(--hud-ease), opacity 140ms;
+}
+.hud-cmd-x {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.6);
+}
+.hud-cmd-wrap[data-open] .hud-cmd-pulse {
+  animation: none;
+}
+.hud-cmd-wrap[data-open] .hud-cmd-flask {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.6);
+}
+.hud-cmd-wrap[data-open] .hud-cmd-x {
+  opacity: 1;
+  transform: none;
+}
+@media (hover: hover) {
+  .hud-cmd:hover .hud-cmd-glow {
+    opacity: 1;
+  }
+  .hud-cmd:hover .hud-cmd-face {
+    transform: scale(1.05);
+  }
+}
+.hud-cmd:active .hud-cmd-face {
+  transform: scale(0.95);
+}
+.hud-cmd:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 6px;
+}
+.hud-cmd-pip {
+  left: 2px;
+  top: 2px;
+}
+@keyframes hud-cmd-pulse {
+  0% {
+    opacity: 0.8;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+/* ---------- The bar: one horizontal row to the left of the command button, its round buttons level with the command
+   button's centre, each label on a plate under its button. Closed, the items wait folded toward the button,
+   transparent and out of reach (inert, no pointer events). CommandFan.tsx sets --d, the stagger. ---------- */
+
+.hud-fan {
+  position: absolute;
+  right: calc(100% + 16px);
+  top: calc(50% - var(--hud-fan-btn) / 2);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.hud-fan-item {
+  display: flex;
+  opacity: 0;
+  transform: translateX(40px) scale(0.6);
+  transition: transform 160ms var(--hud-ease), opacity 120ms;
+}
+.hud-cmd-wrap[data-open] .hud-fan-item {
+  opacity: 1;
+  transform: none;
+  transition-delay: var(--d);
+}
+.hud-fan-btn {
+  position: relative;
+  display: flex;
+  min-width: var(--hud-fan-btn);
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  cursor: pointer;
+}
+.hud-cmd-wrap[data-open] .hud-fan-btn {
+  pointer-events: auto;
+}
+.hud-fan-glow {
+  position: absolute;
+  left: calc(50% - var(--hud-fan-btn) / 2 - 4px);
+  top: -4px;
+  width: calc(var(--hud-fan-btn) + 8px);
+  height: calc(var(--hud-fan-btn) + 8px);
+  border-radius: 50%;
+  opacity: 0;
+  box-shadow: 0 0 0 3px rgb(var(--hud-bright-rgb) / 0.9), 0 0 26px 10px rgb(var(--hud-rgb) / 0.85);
+  transition: opacity 140ms;
+  pointer-events: none;
+}
+.hud-fan-face {
+  position: relative;
+  display: grid;
+  width: var(--hud-fan-btn);
+  height: var(--hud-fan-btn);
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--hud);
+  background: radial-gradient(circle at 50% 35%, rgb(30 50 68), rgb(12 20 30) 72%);
+  box-shadow: inset 0 0 0 2px rgb(var(--hud-rgb) / 0.85), inset 0 0 0 6px rgb(12 20 30), inset 0 0 0 7px rgb(var(--hud-rgb) / 0.3), 0 4px 12px rgb(0 0 0 / 0.5);
+  transition: transform 140ms var(--hud-ease);
+}
+.hud-fan-pip {
+  left: calc(50% + var(--hud-fan-btn) / 2 - 20px);
+  top: -8px;
+  z-index: 1;
+}
+/* The label, on a small plate under its button; always shown while the bar is open. */
+.hud-fan-label {
+  --cut: 7px;
+  padding: 8px 10px;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  color: var(--fg);
+}
+@media (hover: hover) {
+  .hud-fan-btn:hover > .hud-fan-glow {
+    opacity: 1;
+  }
+  .hud-fan-btn:hover > .hud-fan-face {
+    color: var(--hud-bright);
+    transform: scale(1.1);
+  }
+  .hud-fan-btn:hover > .hud-fan-label {
+    --edge: linear-gradient(155deg, var(--hud-bright), rgb(var(--hud-rgb) / 0.6) 40%, var(--hud-bright));
+    --fill: linear-gradient(90deg, rgb(20 52 66 / 0.96), rgb(24 70 86 / 0.96));
+  }
+}
+.hud-fan-btn:active > .hud-fan-face {
+  transform: scale(0.94);
+}
+.hud-fan-btn:focus-visible > .hud-fan-glow {
+  opacity: 1;
+}
+.hud-fan-btn:focus-visible > .hud-fan-face {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+/* Cài đặt: quieter (steel ring, light icon). */
+.hud-fan-btn--quiet > .hud-fan-face {
+  color: var(--fg);
+  box-shadow: inset 0 0 0 2px rgb(var(--steel-rgb) / 0.8), inset 0 0 0 6px rgb(12 20 30), inset 0 0 0 7px rgb(var(--steel-rgb) / 0.3), 0 4px 12px rgb(0 0 0 / 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-cmd-pulse {
+    display: none;
+  }
+  .hud-cmd-glow,
+  .hud-cmd-face,
+  .hud-cmd-flask,
+  .hud-cmd-x,
+  .hud-fan-item,
+  .hud-fan-glow,
+  .hud-fan-face,
+  .hud-slot-ext,
+  .hud-slot-quests {
+    transition: none;
+  }
+  .hud-cmd-wrap[data-open] .hud-fan-item {
+    transition-delay: 0s;
+  }
+  .hud-fan-btn:hover > .hud-fan-face,
+  .hud-cmd:hover .hud-cmd-face,
+  .hud-fan-btn:active > .hud-fan-face,
+  .hud-cmd:active .hud-cmd-face {
+    transform: none;
   }
 }
 

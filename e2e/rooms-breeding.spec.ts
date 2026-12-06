@@ -4,6 +4,7 @@ import {
   keyboardFocus, mockBreeding, motionSettled, newPlayer, openRoom, reopenRoom, roomDialog, sessionsMix, shoot, shootEl,
   shootTall, shotTimeouts, type BreedingMock, type Size,
 } from './helpers/rooms';
+import { menuButton } from './helpers/game';
 import { islandProbe, openIsland, type Probe } from './probe';
 
 /**
@@ -55,7 +56,8 @@ async function harvest(page: Page, room: Locator) {
 
 test('Phòng lai tạo: opens from the header button, full screen, closes with Escape and "Đóng", focus ring on a chip and "Bắt đầu"', async ({ page }) => {
   await newPlayer(page, DESKTOP, 'brda');
-  const opener = page.getByRole('banner').getByRole('button', { name: 'Lai tạo', exact: true });
+  // Chosen from the fan, the room gives focus back to the command button.
+  const opener = menuButton(page);
   const room = await openRoom(page, 'breeding');
   await expect(room).toHaveAttribute('aria-modal', 'true');
   const box = (await room.boundingBox())!;

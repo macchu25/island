@@ -1,9 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 import { useUi } from '../src/state/ui';
+
+// The game screen is a lazy chunk; load it once up front so a test's wait covers the render, not the first import.
+beforeAll(async () => {
+  await import('../src/lab/LabScreen');
+}, 60_000);
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -87,9 +92,12 @@ it('logout and the next login purge the previous player cache and refetch /api/m
   qc.setQueryData(['codex'], { entries: [{ chemicalId: 'h2o', state: 'discovered', count: 2, firstDiscoverer: null }] });
   render(<QueryClientProvider client={qc}><App /></QueryClientProvider>);
   const u = userEvent.setup();
-  await screen.findByRole('button', { name: 'Đăng xuất' });
+  // Log out is in "Cài đặt", opened from the command button's fan.
+  await screen.findByRole('button', { name: 'Mở menu' });
   act(() => useUi.getState().open('table'));
-  await u.click(screen.getByRole('button', { name: 'Đăng xuất' }));
+  await u.click(screen.getByRole('button', { name: 'Mở menu' }));
+  await u.click(screen.getByRole('button', { name: 'Cài đặt' }));
+  await u.click(within(screen.getByRole('dialog', { name: 'Cài đặt' })).getByRole('button', { name: 'Đăng xuất' }));
   await screen.findByRole('tab', { name: 'Đăng nhập' });
   expect(useUi.getState().panel).toBe('none');
   expect(qc.getQueryData(['codex'])).toBeUndefined();

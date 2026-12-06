@@ -1,20 +1,20 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
-  DESKTOP, MIN, OUT, PHONE, SHORT, SHOTS, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets, iso, jobsFull, jobsOne,
+  DESKTOP, MIN, OUT, SHOTS, WIDE, expectFocusRing, expectNoSideScroll, expectTouchTargets, iso, jobsFull,
   keyboardFocus, mockBreeding, newPlayer, sessionsMix, shotTimeouts, type Size,
 } from './helpers/rooms';
-import { gameUrl } from './helpers/game';
+import { gameUrl, menuButton, openFromMenu } from './helpers/game';
 import { islandProbe, openIsland, type Probe } from './probe';
 
 /**
- * The island HUD in style 4: the top bar (brand, name, Xu, the navigation; a bottom dock on phones), the extractor
- * tile, the quest panel and the running lists. Real data for a fresh player, mocked running sessions, workshop jobs and
+ * The island HUD in style 4: the player plate (initials, name, Xu), the command button and its fan of 8 buttons, the
+ * extractor tile, the quest panel and the running lists. Desktop only (the owner dropped phones). Real data for a fresh player, mocked running sessions, workshop jobs and
  * expedition trips for the rows (the harvest and the collects are mocked, so no real discovery is claimed).
  * Assertion tests guard behaviour and layout; the @shots tests write test-results/rooms/hud-*.png for people to look at.
  */
 shotTimeouts();
 
-/** Each top-bar button, in order, and the dialog it opens ("Đăng xuất" logs out). */
+/** Each room button of the fan, in order, and the dialog it opens; then "Cài đặt". */
 const OPENS = [
   ['Lai tạo', 'Phòng lai tạo'],
   ['Chợ', 'Chợ'],
@@ -24,13 +24,14 @@ const OPENS = [
   ['Codex', 'Codex'],
   ['Bảng tuần hoàn', 'Bảng tuần hoàn'],
 ] as const;
-const LABELS = [...OPENS.map(([b]) => b), 'Đăng xuất'];
+const LABELS = [...OPENS.map(([b]) => b), 'Cài đặt'];
 const BUILDINGS = ['breeding', 'extractor', 'codex', 'market', 'dock', 'workshop'];
 
 const banner = (page: Page) => page.getByRole('banner');
 const extractorOf = (page: Page) => page.getByTestId('extractor');
 const questsOf = (page: Page) => page.getByRole('region', { name: 'Nhiệm vụ' });
-const box = async (l: Locator) => (await l.boundingBox())!;
+type Box = { x: number; y: number; width: number; height: number };
+const box = async (l: Locator): Promise<Box> => (await l.boundingBox())!;
 
 /** What the page draws at a point: 'canvas' when the island gets the pointer there, else the element's tag and class. */
 const hitAt = (page: Page, x: number, y: number) => page.evaluate(([px, py]) => {
@@ -79,7 +80,8 @@ async function mockJobs(page: Page, jobs: () => unknown[] = jobsFull) {
  * full-width band of screen rows that no plate touches (where the island shows), both as shares of the screen.
  */
 const coverage = (page: Page) => page.evaluate(() => {
-  const plates = Array.from(document.querySelectorAll('.hud-panel, .hud-note')).map((e) => e.getBoundingClientRect())
+  // The fan's label plates wait transparent behind the closed command button: not part of the HUD at rest.
+  const plates = Array.from(document.querySelectorAll('.hud-panel, .hud-note')).filter((e) => !e.closest('.hud-fan')).map((e) => e.getBoundingClientRect())
     .filter((r) => r.width > 0 && r.height > 0);
   const step = 2;
   let covered = 0;
@@ -108,43 +110,157 @@ async function slowQuests(page: Page) {
 
 /* ---------- Assertions (part of `pnpm e2e`) ---------- */
 
-for (const size of [DESKTOP, PHONE]) {
-  test(`top bar at ${size.name}: the 8 buttons in order open their rooms; 48 px targets; no sideways scroll; Đăng xuất logs out`, async ({ page }) => {
-    await newPlayer(page, size, 'hudnav');
-    const bar = banner(page);
-    await expect(bar.getByRole('button')).toHaveText(LABELS);
-    await expectTouchTargets(page.locator('body'), `HUD ${size.name}`);
-    expect((await box(extractorOf(page).getByLabel('Nguyên tố'))).height, 'element chooser height').toBeGreaterThanOrEqual(47.5);
-    await expectNoSideScroll(page, `HUD ${size.name}`);
-    // The buttons sit inside the screen and never overlap each other.
-    const boxes = await Promise.all(LABELS.map((n) => box(bar.getByRole('button', { name: n, exact: true }))));
-    for (const [i, b] of boxes.entries()) {
-      expect(b.x, `${LABELS[i]} left`).toBeGreaterThanOrEqual(0);
-      expect(b.x + b.width, `${LABELS[i]} right`).toBeLessThanOrEqual(size.width);
-      expect(b.y + b.height, `${LABELS[i]} bottom`).toBeLessThanOrEqual(size.height);
-      for (const c of boxes.slice(i + 1)) {
-        const apart = b.x + b.width <= c.x + 0.5 || c.x + c.width <= b.x + 0.5 || b.y + b.height <= c.y + 0.5 || c.y + c.height <= b.y + 0.5;
-        expect(apart, `${LABELS[i]} overlaps another button`).toBe(true);
+/** Every rectangle in `rects` keeps clear of every other one (0.5 px tolerance). */
+const apart = (a: Box, b: Box) => a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5 || a.y + a.height <= b.y + 0.5 || b.y + b.height <= a.y + 0.5;
+
+/** Press and drag on the island (a drag, not a click, so no building opens): the pointer goes down at (x, y). */
+async function dragFrom(page: Page, x: number, y: number) {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 60, y + 20, { steps: 4 });
+  await page.mouse.up();
+}
+
+for (const size of [DESKTOP, WIDE]) {
+  test(`HUD at ${size.name}: no game name, the player plate top left; the command button opens and closes the bar of 8; pips; the island keeps the pointer around it`, async ({ page }) => {
+    const brd = await mockBreeding(page);
+    brd.sessions = sessionsMix;
+    await newPlayer(page, size, 'hudfan');
+    await expect(page.getByText('CHEMIMON', { exact: true })).toHaveCount(0);
+    const plate = await box(banner(page));
+    expect(plate.x, 'plate left').toBeLessThan(40);
+    expect(plate.y, 'plate top').toBeLessThan(40);
+    await expect(banner(page).getByRole('button')).toHaveCount(0);
+
+    const cmd = menuButton(page);
+    await expect(cmd).toHaveAccessibleName('Mở menu');
+    await expect(cmd).toHaveAttribute('aria-expanded', 'false');
+    // One session is ready to harvest: the closed button shows the total.
+    await expect(cmd).toHaveAccessibleDescription('1');
+    const c = await box(cmd);
+    expect(c.x + c.width, 'command button at the right').toBeGreaterThan(size.width - 100);
+    expect(c.y + c.height, 'command button at the bottom').toBeGreaterThan(size.height - 100);
+    expect(c.width, 'command button size').toBeGreaterThanOrEqual(96);
+    // The island takes the pointer at the button's corner (outside its circle) and where the closed fan waits.
+    expect(await hitAt(page, c.x + 3, c.y + c.height - 3), 'corner of the command button').toBe('canvas');
+    expect(await hitAt(page, c.x - 30, c.y + 12), 'beside the closed fan').toBe('canvas');
+
+    await cmd.click();
+    await expect(cmd).toHaveAccessibleName('Đóng menu');
+    await expect(cmd).toHaveAttribute('aria-expanded', 'true');
+    const fan = page.locator('.hud-fan');
+    await expect(fan.getByRole('button', { name: 'Lai tạo', exact: true })).toBeFocused();
+    await expect(fan.getByRole('button', { name: 'Lai tạo', exact: true })).toHaveAccessibleDescription('1');
+    await expect(fan.getByRole('button', { name: 'Xưởng', exact: true })).toHaveAccessibleDescription('');
+    // The 8 items, in order, each a 48 px target or more, on screen, and no item or label plate overlaps another item's.
+    const buttons = await fan.getByRole('button').all();
+    expect(await Promise.all(buttons.map((b) => b.evaluate((e) => e.querySelector('.hud-fan-label')!.textContent)))).toEqual(LABELS);
+    const rects: { name: string; button: Box; label: Box }[] = [];
+    for (const [i, b] of buttons.entries()) {
+      const bb = await box(b);
+      const lb = await box(b.locator('.hud-fan-label'));
+      expect(bb.width, `${LABELS[i]} size`).toBeGreaterThanOrEqual(48);
+      for (const r of [bb, lb]) {
+        expect(r.x, `${LABELS[i]} left`).toBeGreaterThanOrEqual(0);
+        expect(r.y, `${LABELS[i]} top`).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.width, `${LABELS[i]} right`).toBeLessThanOrEqual(size.width);
+        expect(r.y + r.height, `${LABELS[i]} bottom`).toBeLessThanOrEqual(size.height);
       }
+      rects.push({ name: LABELS[i]!, button: bb, label: lb });
     }
-    if (size === PHONE) {
-      // Phone: the navigation is a dock at the bottom; the bar keeps the brand, the name and Xu.
-      const dock = await box(bar.getByRole('navigation'));
-      expect(dock.y + dock.height, 'dock at the bottom').toBeGreaterThan(size.height - 24);
-      expect(dock.x).toBeGreaterThanOrEqual(0);
-      expect(dock.x + dock.width).toBeLessThanOrEqual(size.width);
+    // One horizontal row, left to right in menu order, left of the command button: the round faces share one centre
+    // line, level with the command button's centre; no button (with its label plate) overlaps another.
+    const faces = await Promise.all(buttons.map((b) => box(b.locator('.hud-fan-face'))));
+    const cy = c.y + c.height / 2;
+    for (const [i, f] of faces.entries()) {
+      expect(Math.abs(f.y + f.height / 2 - cy), `${LABELS[i]} level with the command button`).toBeLessThanOrEqual(2);
+      expect(rects[i]!.label.y, `${LABELS[i]} label under its button`).toBeGreaterThanOrEqual(f.y + f.height);
     }
-    for (const [button, dialog] of OPENS) {
-      await bar.getByRole('button', { name: button, exact: true }).click();
-      const room = page.getByRole('dialog', { name: dialog });
-      await expect(room, `${button} opens ${dialog}`).toBeVisible();
-      await room.getByRole('button', { name: 'Đóng' }).first().click();
-      await expect(room).toHaveCount(0);
+    expect(rects.at(-1)!.button.x + rects.at(-1)!.button.width, 'the row ends left of the command button').toBeLessThanOrEqual(c.x);
+    for (const [i, a] of rects.entries()) {
+      if (i > 0) expect(a.button.x, `${a.name} right of ${rects[i - 1]!.name}`).toBeGreaterThan(rects[i - 1]!.button.x);
+      for (const b of rects.slice(i + 1)) expect(apart(a.button, b.button), `${a.name} and ${b.name} overlap`).toBe(true);
     }
-    await bar.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
-    await expect(page.getByRole('tab', { name: 'Đăng nhập' })).toBeVisible();
+    await expectNoSideScroll(page, `fan open ${size.name}`);
+    // The right column steps back while the fan is open.
+    for (const slot of ['.hud-slot-ext', '.hud-slot-quests']) await expect(page.locator(slot)).toHaveAttribute('inert', '');
+    // Arrow keys move between the items.
+    await page.keyboard.press('ArrowDown');
+    await expect(fan.getByRole('button', { name: 'Chợ', exact: true })).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(fan.getByRole('button', { name: 'Cài đặt', exact: true })).toBeFocused();
+    // Escape closes and gives focus back.
+    await page.keyboard.press('Escape');
+    await expect(cmd).toHaveAttribute('aria-expanded', 'false');
+    await expect(cmd).toBeFocused();
+    for (const slot of ['.hud-slot-ext', '.hud-slot-quests']) await expect(page.locator(slot)).not.toHaveAttribute('inert');
+    // A press on the island closes it.
+    await cmd.click();
+    await expect(cmd).toHaveAttribute('aria-expanded', 'true');
+    await dragFrom(page, size.width * 0.45, size.height * 0.3);
+    await expect(cmd).toHaveAttribute('aria-expanded', 'false');
+    // The X closes it.
+    await cmd.click();
+    await cmd.click();
+    await expect(cmd).toHaveAttribute('aria-expanded', 'false');
+    await keyboardFocus(page, cmd);
+    await expectFocusRing(cmd, 'command button');
   });
 }
+
+test('the game screen never scrolls: a HUD piece that sticks out past the right or bottom edge is clipped, with the fan closed and open', async ({ page }) => {
+  await newPlayer(page, DESKTOP, 'hudclip');
+  // What a stray animation frame, a rounding pixel or a long label would do: 3 px past the right edge, 3 px below the foot.
+  const pageSize = () => page.evaluate(() => {
+    const d = document.documentElement;
+    return { w: d.scrollWidth - window.innerWidth, h: d.scrollHeight - window.innerHeight, x: window.scrollX, y: window.scrollY };
+  });
+  for (const host of ['.hud-area', '.hud-cmd-wrap']) {
+    await page.evaluate((sel) => {
+      const el = document.createElement('div');
+      el.dataset.stray = '';
+      el.style.cssText = 'position:absolute;right:-300px;bottom:-300px;width:10px;height:10px';
+      document.querySelector(sel)!.appendChild(el);
+    }, host);
+  }
+  expect(await pageSize(), 'fan closed').toEqual({ w: 0, h: 0, x: 0, y: 0 });
+  await menuButton(page).click();
+  await expect(menuButton(page)).toHaveAttribute('aria-expanded', 'true');
+  expect(await pageSize(), 'fan open').toEqual({ w: 0, h: 0, x: 0, y: 0 });
+  // Nothing can scroll the screen from script either (a focus moving to a clipped piece would).
+  await page.evaluate(() => (document.querySelector('[data-stray]') as HTMLElement).scrollIntoView());
+  expect(await pageSize(), 'after scrollIntoView').toEqual({ w: 0, h: 0, x: 0, y: 0 });
+  const root = await page.evaluate(() => {
+    const r = document.querySelector('[data-testid="island"]')!.parentElement!;
+    return { top: r.scrollTop, left: r.scrollLeft };
+  });
+  expect(root, 'the game root did not scroll').toEqual({ top: 0, left: 0 });
+});
+
+test('each of the 7 rooms opens from the fan and gives focus back to the command button; Cài đặt opens the settings; Đăng xuất there logs out', async ({ page }) => {
+  await newPlayer(page, DESKTOP, 'hudnav');
+  for (const [button, dialog] of OPENS) {
+    await openFromMenu(page, button);
+    const room = page.getByRole('dialog', { name: dialog });
+    await expect(room, `${button} opens ${dialog}`).toBeVisible();
+    await room.getByRole('button', { name: 'Đóng' }).first().click();
+    await expect(room).toHaveCount(0);
+    // Bến khai thác is the old sheet (not a RoomShell room): it moves no focus, so only the rooms are checked.
+    if (dialog !== 'Bến khai thác') await expect(menuButton(page), `focus after ${dialog}`).toBeFocused();
+  }
+  await openFromMenu(page, 'Cài đặt');
+  const settings = page.getByRole('dialog', { name: 'Cài đặt' });
+  await expect(settings).toHaveAttribute('aria-modal', 'true');
+  await expect(settings.getByRole('button', { name: 'Đóng' })).toBeFocused();
+  await expectTouchTargets(settings, 'settings');
+  await expectNoSideScroll(page, 'settings');
+  await page.keyboard.press('Escape');
+  await expect(settings).toHaveCount(0);
+  await expect(menuButton(page)).toBeFocused();
+  await openFromMenu(page, 'Cài đặt');
+  await settings.getByRole('button', { name: 'Đăng xuất' }).click();
+  await expect(page.getByRole('tab', { name: 'Đăng nhập' })).toBeVisible();
+});
 
 test('extractor: the tile claims the chosen element; the quest panel collapses and opens with its count', async ({ page }) => {
   await newPlayer(page, DESKTOP, 'hudext');
@@ -172,8 +288,8 @@ test('extractor: the tile claims the chosen element; the quest panel collapses a
   await expectFocusRing(toggle, 'quest toggle');
 });
 
-for (const size of [DESKTOP, PHONE]) {
-  test(`running sessions at ${size.name}: the ready row harvests from the island; the running one waits; rows clear the extractor and the dock`, async ({ page }) => {
+for (const size of [DESKTOP]) {
+  test(`running sessions at ${size.name}: the ready row harvests from the island; the running one waits`, async ({ page }) => {
     const brd = await mockBreeding(page);
     brd.sessions = sessionsMix;
     await newPlayer(page, size, 'hudses');
@@ -184,14 +300,6 @@ for (const size of [DESKTOP, PHONE]) {
     await expect(rows.nth(0).getByRole('button', { name: 'Thu hoạch' })).toBeDisabled();
     await expect(rows.nth(1)).toHaveAttribute('data-state', 'done');
     await expect(rows.nth(1)).toContainText('Xong');
-    if (size === PHONE) {
-      const dock = await box(banner(page).getByRole('navigation'));
-      const l = await box(list);
-      const ext = await box(extractorOf(page));
-      // Phone, bottom up: the dock, the extractor, then the running lists.
-      expect(ext.y + ext.height, 'the extractor ends above the dock').toBeLessThanOrEqual(dock.y);
-      expect(l.y + l.height, 'the list ends above the extractor').toBeLessThanOrEqual(ext.y);
-    }
     await expectNoSideScroll(page, `sessions ${size.name}`);
     await rows.nth(1).getByRole('button', { name: 'Thu hoạch' }).click();
     const result = page.getByRole('dialog', { name: 'Kết quả' });
@@ -201,7 +309,7 @@ for (const size of [DESKTOP, PHONE]) {
   });
 }
 
-for (const size of [DESKTOP, PHONE]) {
+for (const size of [DESKTOP, WIDE]) {
   test(`start view at ${size.name}, quests loading late: the quest slot already has its size; no HUD plate covers a building; the island drags from a gap between HUD plates`, async ({ page }) => {
     test.setTimeout(120_000);
     await newPlayer(page, size, 'hudcam');
@@ -211,16 +319,13 @@ for (const size of [DESKTOP, PHONE]) {
     await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
     const slot = page.locator('.hud-slot-quests');
     await expect(slot).toHaveAttribute('data-pending', 'true');
-    expect((await box(slot)).height, 'quest slot height while the quests load').toBeGreaterThanOrEqual(size === PHONE ? 56 : 280);
+    expect((await box(slot)).height, 'quest slot height while the quests load').toBeGreaterThanOrEqual(280);
     await openIsland(page, 6, true);
     await expect(slot).not.toHaveAttribute('data-pending');
-    // The panel's first state: open from 640 px, closed on a phone.
-    await expect(questsOf(page).getByRole('button', { name: /Nhiệm vụ/ })).toHaveAttribute('aria-expanded', size === PHONE ? 'false' : 'true');
-    if (size === PHONE) {
-      const c = await coverage(page);
-      console.log(`HUD coverage at rest, ${size.name}: plates ${c.area} % of the screen, island band ${c.band} % of the height`);
-      expect(c.band, 'the island keeps at least 45 % of the screen height').toBeGreaterThanOrEqual(45);
-    }
+    // The panel's first state: open.
+    await expect(questsOf(page).getByRole('button', { name: /Nhiệm vụ/ })).toHaveAttribute('aria-expanded', 'true');
+    const c = await coverage(page);
+    console.log(`HUD coverage at rest, ${size.name}: plates ${c.area} % of the screen, island band ${c.band} % of the height`);
     const canvas = await box(page.getByTestId('island').locator('canvas'));
     for (const b of BUILDINGS) {
       const p = await islandProbe(page, (pr: Probe, n: string) => pr.screenOf(n, 1.5), `building-${b}`);
@@ -241,30 +346,6 @@ for (const size of [DESKTOP, PHONE]) {
     expect(Math.hypot(after.x - before.x, after.z - before.z), 'the drag moved the camera').toBeGreaterThan(0.5);
   });
 }
-
-test('390x844 with 3 running rows: one line each, the time whole, 48 px buttons; the HUD coverage is reported', async ({ page }) => {
-  const brd = await mockBreeding(page);
-  brd.sessions = sessionsMix;
-  const jobs = await mockJobs(page, jobsOne);
-  jobs.on = true;
-  await newPlayer(page, PHONE, 'hudcov');
-  const runs = page.locator('.hud-slot-runs');
-  const rows = runs.locator('[data-testid="session"], [data-testid="job"]');
-  await expect(rows).toHaveCount(3);
-  for (const row of await rows.all()) {
-    expect((await box(row)).height, 'one-line row').toBeLessThanOrEqual(60);
-    for (const b of await row.getByRole('button').all()) expect((await box(b)).height).toBeGreaterThanOrEqual(47.5);
-  }
-  // The job's time stays whole after the cut, and the row still reads the whole sentence.
-  const job = runs.getByTestId('job');
-  await expect(job).toContainText(/^Đang làm .+, còn 25 phút$/);
-  const left = job.getByText(/^còn /);
-  const lb = await box(left);
-  expect(lb.x + lb.width, 'the time is inside its row').toBeLessThanOrEqual((await box(job)).x + (await box(job)).width);
-  const c = await coverage(page);
-  console.log(`HUD coverage with 3 rows, 390x844: plates ${c.area} % of the screen, island band ${c.band} % of the height`);
-  await expectNoSideScroll(page, '3 rows');
-});
 
 /* ---------- Screenshots (@shots, `pnpm e2e:shots`) ---------- */
 
@@ -301,8 +382,13 @@ async function mockWait(page: Page) {
   return state;
 }
 
-/** At rest, quests closed, the running rows, a result and an error, the extractor waiting, keyboard focus on the bar. */
+/**
+ * At rest (the fan closed), the fan open, an item hovered, the settings panel, quests closed, the running rows, a result
+ * and an error, the extractor waiting, keyboard focus on the command button.
+ */
 async function shootHud(page: Page, size: Size) {
+  // About 13 shots on the island under the software renderer: twice the usual screenshot budget.
+  test.setTimeout(240_000);
   const brd = await mockBreeding(page);
   const ws = await mockJobs(page);
   const trips = await mockTrips(page);
@@ -311,9 +397,9 @@ async function shootHud(page: Page, size: Size) {
   await openIsland(page, 6);
   await shot(page, `hud-${size.name}-rest`);
   const toggle = questsOf(page).getByRole('button', { name: /Nhiệm vụ/ });
-  // The other state of the quest panel: closed from 640 px, open on a phone (where it starts closed).
+  // The other state of the quest panel: closed.
   await toggle.click();
-  await shot(page, `hud-${size.name}-quests-${size === PHONE ? 'open' : 'closed'}`);
+  await shot(page, `hud-${size.name}-quests-closed`);
   await toggle.click();
 
   // Running: two sessions (one ready), two jobs (one done), two trips (one back).
@@ -344,10 +430,26 @@ async function shootHud(page: Page, size: Size) {
   await shot(page, `hud-${size.name}-extractor-wait`, page.locator('.hud-slot-ext'));
   wait.on = false;
 
-  // Keyboard focus on a top-bar button: the lime ring.
-  const codex = banner(page).getByRole('button', { name: 'Codex', exact: true });
-  await keyboardFocus(page, codex);
-  await shot(page, `hud-${size.name}-focus`, size === PHONE ? banner(page).getByRole('navigation') : banner(page));
+  // The fan: closed with the ready total, open, an item hovered (pips on Lai tạo and Xưởng), then the settings panel.
+  brd.sessions = sessionsMix;
+  ws.on = true;
+  await openIsland(page, 6, true);
+  await expect(menuButton(page)).toHaveAccessibleDescription('2');
+  await shot(page, `hud-${size.name}-fan-closed`);
+  await menuButton(page).click();
+  await page.mouse.move(size.width / 2, size.height / 2);
+  await shot(page, `hud-${size.name}-fan-open`);
+  await page.locator('.hud-fan').getByRole('button', { name: 'Xưởng', exact: true }).hover();
+  await shot(page, `hud-${size.name}-fan-hover`);
+  await page.locator('.hud-fan').getByRole('button', { name: 'Cài đặt', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Cài đặt' });
+  await expect(settings).toBeVisible();
+  await shot(page, `hud-${size.name}-settings`);
+  await settings.getByRole('button', { name: 'Đóng' }).click();
+
+  // Keyboard focus on the command button: the lime ring.
+  await keyboardFocus(page, menuButton(page));
+  await shot(page, `hud-${size.name}-focus`, page.locator('.hud-cmd-slot'));
 }
 
 test('HUD at 1280x720: also the trip rows inside the old Bến khai thác dialog', SHOTS, async ({ page }) => {
@@ -355,20 +457,12 @@ test('HUD at 1280x720: also the trip rows inside the old Bến khai thác dialog
   const trips = await mockTrips(page);
   trips.on = true;
   await openIsland(page, 6, true);
-  await banner(page).getByRole('button', { name: 'Khai thác', exact: true }).click();
+  await openFromMenu(page, 'Khai thác');
   const dock = page.getByRole('dialog', { name: 'Bến khai thác' });
   await expect(dock.getByTestId('trip')).toHaveCount(2);
   await shot(page, 'hud-1280x720-dock');
 });
 
-test('HUD at 1280x600', SHOTS, async ({ page }) => {
-  await shootHud(page, SHORT);
-});
-
 test('HUD at 1920x1080', SHOTS, async ({ page }) => {
   await shootHud(page, WIDE);
-});
-
-test('HUD at 390x844', SHOTS, async ({ page }) => {
-  await shootHud(page, PHONE);
 });

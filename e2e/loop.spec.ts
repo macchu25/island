@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { E2E_WEB_URL } from './env';
-import { gameUrl } from './helpers/game';
+import { gameUrl, openFromMenu } from './helpers/game';
 
 const OUT = fileURLToPath(new URL('../test-results/', import.meta.url));
 
@@ -60,7 +60,7 @@ test.describe.serial('breeding loop', () => {
     );
     await expect(quests.getByTestId('quest-extract-first')).toContainText('Nhận quái từ Máy chiết');
 
-    await page.getByRole('banner').getByRole('button', { name: 'Lai tạo' }).click();
+    await openFromMenu(page, 'Lai tạo');
     const panel = page.getByRole('dialog', { name: 'Phòng lai tạo' });
     await expect(panel.getByTestId('pick-h2').locator('img')).toHaveJSProperty('complete', true);
     expect(await panel.getByTestId('pick-h2').locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
@@ -110,7 +110,7 @@ test.describe.serial('breeding loop', () => {
     const economy = (await (await page.request.get('/api/economy')).json()) as { floorPrices: Record<string, number> };
     const floor = economy.floorPrices.h2o!;
     expect(floor, 'h2o floor price from /api/economy').toBeGreaterThanOrEqual(1);
-    await page.getByRole('banner').getByRole('button', { name: 'Chợ' }).click();
+    await openFromMenu(page, 'Chợ');
     const market = page.getByRole('dialog', { name: 'Chợ' });
     await expect(market).toBeVisible();
     await market.getByTestId('sell-h2o').click();
@@ -120,7 +120,7 @@ test.describe.serial('breeding loop', () => {
     await expect(market).toHaveCount(0);
     await expect(quests.getByLabel('Đã xong')).toHaveText('5/19');
 
-    await page.getByRole('banner').getByRole('button', { name: 'Codex' }).click();
+    await openFromMenu(page, 'Codex');
     await expect(waterCard()).toBeVisible();
     await expect(waterCard()).toContainText('H₂O');
     await expect(waterCard()).toContainText('×1'); // 2 made, 1 sold
@@ -130,7 +130,7 @@ test.describe.serial('breeding loop', () => {
     await page.reload();
     await expect(page.getByRole('banner').getByText(user.displayName)).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Đăng nhập' })).toHaveCount(0);
-    await page.getByRole('banner').getByRole('button', { name: 'Codex' }).click();
+    await openFromMenu(page, 'Codex');
     await expect(waterCard()).toBeVisible();
     await expect(waterCard()).toContainText('×1'); // 2 made, 1 sold
     await expect(waterCard()).toContainText(`Khám phá bởi ${user.displayName}`);
@@ -146,7 +146,7 @@ test.describe.serial('breeding loop', () => {
     // The previous test left the Codex open.
     await codexPanel().getByRole('button', { name: 'Đóng' }).click();
     await expect(codexPanel()).toHaveCount(0);
-    await page.getByRole('banner').getByRole('button', { name: 'Khai thác' }).click();
+    await openFromMenu(page, 'Khai thác');
     const dock = page.getByRole('dialog', { name: 'Bến khai thác' });
     await expect(dock).toBeVisible();
     const sand = dock.getByTestId('place').filter({ hasText: 'Bãi cát' });
@@ -172,7 +172,7 @@ test.describe.serial('breeding loop', () => {
     // SiO2 is now known: the Codex shows it (not "???") and the market sells it.
     const economy = (await (await page.request.get('/api/economy')).json()) as { floorPrices: Record<string, number> };
     const floor = economy.floorPrices.sio2!;
-    await page.getByRole('banner').getByRole('button', { name: 'Chợ' }).click();
+    await openFromMenu(page, 'Chợ');
     const market = page.getByRole('dialog', { name: 'Chợ' });
     await market.getByTestId('sell-sio2').click();
     await expect(market.getByText(/Đã bán 1 .*: \+\d+ Xu/)).toBeVisible();
@@ -180,7 +180,7 @@ test.describe.serial('breeding loop', () => {
     await market.getByRole('button', { name: 'Đóng' }).click();
     await expect(market).toHaveCount(0);
 
-    await page.getByRole('banner').getByRole('button', { name: 'Codex' }).click();
+    await openFromMenu(page, 'Codex');
     const codex = codexPanel();
     const sioName = (await (await page.request.get('/api/catalog')).json() as { chemicals: { id: string; name: string }[] })
       .chemicals.find((c) => c.id === 'sio2')!.name;
@@ -197,7 +197,7 @@ test.describe.serial('breeding loop', () => {
     const price = air.places.find((p) => p.id === 'air')!.permitPrice;
     expect(price).toBe(60);
     const start = await balance();
-    await page.getByRole('banner').getByRole('button', { name: 'Khai thác' }).click();
+    await openFromMenu(page, 'Khai thác');
     await expect(dock).toBeVisible();
     const tower = dock.getByTestId('place').filter({ hasText: 'Tháp tách khí' });
     await tower.getByRole('button', { name: `Mua giấy phép · ${price} Xu` }).click();
@@ -217,7 +217,7 @@ test('deliver a market order: Giao pays 15 Xu, the stall cools down', async ({ p
   const coins = page.getByRole('banner').getByLabel('Số Xu');
   await expect(coins).toHaveText('200 Xu');
 
-  await page.getByRole('banner').getByRole('button', { name: 'Chợ' }).click();
+  await openFromMenu(page, 'Chợ');
   const market = page.getByRole('dialog', { name: 'Chợ' });
   await market.getByRole('tab', { name: 'Đơn hàng' }).click();
   const orders = market.getByRole('region', { name: 'Đơn hàng' });
@@ -264,7 +264,7 @@ test('craft a can: extract 2 Al, craft, collect, sell for 5 Xu, buy the Bình ch
     }).toBe(n);
   }
 
-  await page.getByRole('banner').getByRole('button', { name: 'Xưởng', exact: true }).click();
+  await openFromMenu(page, 'Xưởng');
   const shop = page.getByRole('dialog', { name: 'Xưởng chế tạo' });
   await expect(shop).toBeVisible();
   const can = shop.getByRole('group', { name: 'Lon nhôm' });
@@ -282,7 +282,7 @@ test('craft a can: extract 2 Al, craft, collect, sell for 5 Xu, buy the Bình ch
   await shop.getByRole('button', { name: 'Đóng' }).click();
   await expect(shop).toHaveCount(0);
 
-  await page.getByRole('banner').getByRole('button', { name: 'Chợ' }).click();
+  await openFromMenu(page, 'Chợ');
   const market = page.getByRole('dialog', { name: 'Chợ' });
   await market.getByTestId('sell-can').click();
   await expect(market.getByText(/Đã bán 1 .*: \+5 Xu/)).toBeVisible();
@@ -304,8 +304,7 @@ test('buy the furnace: Lò cao unlocks the 1000 °C breeding option', async ({ p
   const coins = page.getByRole('banner').getByLabel('Số Xu');
   await expect(coins).toHaveText('200 Xu');
 
-  const header = page.getByRole('banner');
-  await header.getByRole('button', { name: 'Lai tạo' }).click();
+  await openFromMenu(page, 'Lai tạo');
   const breeding = page.getByRole('dialog', { name: 'Phòng lai tạo' });
   const hot = () => breeding.getByRole('group', { name: 'Nhiệt độ' }).getByRole('button', { name: /1000 °C/ });
   await expect(hot()).toBeDisabled();
@@ -315,7 +314,7 @@ test('buy the furnace: Lò cao unlocks the 1000 °C breeding option', async ({ p
   await breeding.getByRole('button', { name: 'Đóng' }).click();
   await expect(breeding).toHaveCount(0);
 
-  await header.getByRole('button', { name: 'Thí nghiệm' }).click();
+  await openFromMenu(page, 'Thí nghiệm');
   const labs = page.getByRole('dialog', { name: 'Phòng thí nghiệm' });
   await expect(labs).toBeVisible();
   const item = (name: string) => labs.getByTestId('lab-item').filter({ hasText: name });
@@ -327,7 +326,7 @@ test('buy the furnace: Lò cao unlocks the 1000 °C breeding option', async ({ p
   await labs.getByRole('button', { name: 'Đóng' }).click();
   await expect(labs).toHaveCount(0);
 
-  await header.getByRole('button', { name: 'Lai tạo' }).click();
+  await openFromMenu(page, 'Lai tạo');
   await expect(hot()).toBeEnabled();
   await expect(hot()).not.toContainText('Cần Lò cao');
 

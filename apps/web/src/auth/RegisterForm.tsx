@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
 import { useRegister } from '../api/queries';
-import { Field } from './fields';
+import { Button } from '../ui';
+import { Field, FormError } from './fields';
 
 export function RegisterForm() {
   const reg = useRegister();
@@ -25,11 +26,11 @@ export function RegisterForm() {
       <Field label="Mật khẩu" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
         minLength={8} maxLength={128} />
       {reg.error && err?.code !== 'EMAIL_TAKEN' && err?.code !== 'DISPLAY_NAME_TAKEN' && (
-        <p role="alert" className="text-sm text-red-600">Đăng ký thất bại, thử lại</p>
+        <FormError message="Đăng ký thất bại, thử lại" />
       )}
-      <button type="submit" disabled={reg.isPending} className="rounded bg-black px-3 py-1 text-white">
+      <Button variant="primary" type="submit" block className="auth-submit" disabled={reg.isPending}>
         Đăng ký
-      </button>
+      </Button>
     </form>
   );
 }

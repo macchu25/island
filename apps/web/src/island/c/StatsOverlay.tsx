@@ -163,10 +163,11 @@ export function IslandStatsProbe({
 
 // Development readout, not player text: opaque plate, bottom left; only the copy button takes pointer input.
 /**
- * Top of the plate (css px): at the left edge just below the HUD's top bar, so it covers no HUD piece (the running
- * rows sit bottom left, the extractor and the quests in the right column).
+ * Top of the plate (css px): at the left edge just below the HUD's player plate (top left, about 120 px tall with its
+ * margin), so it covers no HUD piece (the running rows sit bottom left, the extractor and the quests in the right
+ * column, the command button bottom right).
  */
-export const PLATE_TOP = 84;
+export const PLATE_TOP = 136;
 
 const PLATE: CSSProperties = {
   position: 'fixed',

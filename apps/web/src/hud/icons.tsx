@@ -104,6 +104,32 @@ export const ExitIcon = ({ size }: IconProps) => (
   </Line>
 );
 
+/** Cài đặt: three sliders (the gear is Xưởng's). */
+export const SlidersIcon = ({ size }: IconProps) => (
+  <Line size={size}>
+    <path d="M4 6h10M18 6h2M4 12h3M11 12h9M4 18h12" />
+    <circle cx="16" cy="6" r="2" />
+    <circle cx="9" cy="12" r="2" />
+    <circle cx="18" cy="18" r="2" />
+  </Line>
+);
+
+/** A speaker with two sound waves (the volume rows). */
+export const SpeakerIcon = ({ size }: IconProps) => (
+  <Line size={size}>
+    <path d="M3.5 9.5H7L11.5 5.5v13L7 14.5H3.5z" />
+    <path d="M15 9a4 4 0 010 6" />
+    <path d="M17.8 6.4a7.6 7.6 0 010 11.2" />
+  </Line>
+);
+
+/** Close: an X (the open command button, "Đóng"). */
+export const CloseIcon = ({ size }: IconProps) => (
+  <Line size={size}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Line>
+);
+
 /** The extractor: a housing with a gauge, a probe going down into a sample. Drawn on a 32-unit grid. */
 export function ExtractorIcon({ size = 32 }: IconProps) {
   return (

@@ -1,7 +1,7 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { gameUrl } from './game';
+import { gameUrl, openFromMenu } from './game';
 
 /**
  * Shared steps of the room specs (rooms-market.spec.ts, rooms-workshop.spec.ts, rooms-labs.spec.ts,
@@ -47,7 +47,7 @@ export const HOUR = 3_600_000;
 export const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
 
 export type Room = 'market' | 'workshop' | 'labs' | 'breeding' | 'codex' | 'table';
-/** Each room's dialog name, its top-bar button and the folder of its scene pictures (the two archive rooms share one). */
+/** Each room's dialog name, its button in the fan and the folder of its scene pictures (the two archive rooms share one). */
 const ROOMS = {
   market: { dialog: 'Chợ', opener: 'Chợ', scene: 'market' },
   workshop: { dialog: 'Xưởng chế tạo', opener: 'Xưởng', scene: 'workshop' },
@@ -77,10 +77,10 @@ export async function newPlayer(page: Page, size: Size, prefix: string) {
 
 export const roomDialog = (page: Page, room: Room) => page.getByRole('dialog', { name: ROOMS[room].dialog });
 
-/** Open the room from the top bar (it stays open if it already is). */
+/** Open the room from the command button's fan (it stays open if it already is). */
 export async function openRoom(page: Page, room: Room): Promise<Locator> {
   const dialog = roomDialog(page, room);
-  if (await dialog.count() === 0) await page.getByRole('banner').getByRole('button', { name: ROOMS[room].opener, exact: true }).click();
+  if (await dialog.count() === 0) await openFromMenu(page, ROOMS[room].opener);
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -272,6 +272,21 @@ export async function keyboardFocus(page: Page, el: Locator) {
 
 /* ---------- Mocked API states (page.route, room specs only) ---------- */
 
+/**
+ * A route handler that answers from the real response (route.fetch). The page may end (the test finished, the context
+ * closed) while it waits; the response is then disposed, and there is nothing left to answer: that is not a failure.
+ */
+function ended(handler: (route: Route) => Promise<unknown>) {
+  return async (route: Route) => {
+    try {
+      await handler(route);
+    } catch (e) {
+      if (/has been disposed|Target page, context or browser has been closed|Test ended/.test(String(e))) return;
+      throw e;
+    }
+  };
+}
+
 const chemOrder = (id: string, buyer: string, chemicalId: string, count: number, reward: number, line: string, ms = 3 * HOUR + 12 * MIN) =>
   ({ id, templateId: id, buyer, chemicalId, count, reward, line, expiresAt: iso(ms) });
 
@@ -301,14 +316,14 @@ export interface MarketMock {
 export async function mockMarket(page: Page): Promise<MarketMock> {
   const state: MarketMock = { stalls: null, stock: false };
   await page.route('**/api/market/orders', (route) => (state.stalls ? route.fulfill({ json: { stalls: state.stalls() } }) : route.fallback()));
-  await page.route('**/api/me', async (route) => {
+  await page.route('**/api/me', ended(async (route) => {
     if (!state.stock) return route.fallback();
     const res = await route.fetch();
     const me = (await res.json()) as { inventory: { chemicalId: string; count: number }[]; products: unknown[] };
     me.inventory = me.inventory.map((s) => (s.chemicalId === 'h2' ? { ...s, count: 99 } : s));
     me.products = [{ productId: 'solar', count: 2 }, { productId: 'extinguisher', count: 12 }];
     await route.fulfill({ response: res, json: me });
-  });
+  }));
   return state;
 }
 
@@ -333,21 +348,21 @@ export interface WorkshopMock {
 /** Install the workshop mocks (the collect call is always mocked: 1 Thanh thép). Change the state, then reopen. */
 export async function mockWorkshop(page: Page): Promise<WorkshopMock> {
   const state: WorkshopMock = { jobs: null };
-  await page.route('**/api/workshop', async (route) => {
+  await page.route('**/api/workshop', ended(async (route) => {
     if (!state.jobs || route.request().method() !== 'GET') return route.fallback();
     const res = await route.fetch();
     const body = (await res.json()) as { products: { id: string; unlocked: boolean }[]; jobs: unknown[] };
     body.products = body.products.map((p) => ({ ...p, unlocked: UNLOCKED.has(p.id) }));
     body.jobs = state.jobs();
     await route.fulfill({ response: res, json: body });
-  });
-  await page.route('**/api/me', async (route) => {
+  }));
+  await page.route('**/api/me', ended(async (route) => {
     if (!state.jobs) return route.fallback();
     const res = await route.fetch();
     const me = (await res.json()) as { inventory: { chemicalId: string; count: number }[] };
     me.inventory = [...me.inventory.filter((s) => !(s.chemicalId in STOCK)), ...Object.entries(STOCK).map(([chemicalId, count]) => ({ chemicalId, count }))];
     await route.fulfill({ response: res, json: me });
-  });
+  }));
   await page.route('**/api/workshop/jobs/*/collect', (route) => route.fulfill({ json: { product: { productId: 'steel', count: 1 } } }));
   return state;
 }
@@ -374,13 +389,13 @@ export interface LabsMock {
 /** Install the labs mocks. Change the returned state, then reopen the room to show it. */
 export async function mockLabs(page: Page): Promise<LabsMock> {
   const state: LabsMock = { mix: false, refuse: false };
-  await page.route('**/api/labs', async (route) => {
+  await page.route('**/api/labs', ended(async (route) => {
     if (!state.mix || route.request().method() !== 'GET') return route.fallback();
     const res = await route.fetch();
     const body = (await res.json()) as { items: { id: string; owned: boolean; useful: boolean }[] };
     body.items = body.items.map((i) => (LABS_MIX[i.id] ? { ...i, owned: LABS_MIX[i.id]![0], useful: LABS_MIX[i.id]![1] } : i));
     await route.fulfill({ response: res, json: body });
-  });
+  }));
   await page.route('**/api/labs/buy', (route) => (state.refuse
     ? route.fulfill({ status: 409, json: { error: { code: 'INSUFFICIENT_COINS', message: 'Not enough Xu: need 150, have 20', details: { needed: 150, have: 20 } } } })
     : route.fallback()));
@@ -418,7 +433,7 @@ export async function mockBreeding(page: Page): Promise<BreedingMock> {
   const state: BreedingMock = { sessions: null, coins: null, all: false };
   const collected = new Set<string>();
   let everySpecies: { chemicalId: string; count: number }[] | null = null;
-  await page.route('**/api/me', async (route) => {
+  await page.route('**/api/me', ended(async (route) => {
     if (!state.sessions && state.coins === null && !state.all) return route.fallback();
     const res = await route.fetch();
     const me = (await res.json()) as { coins: number; inventory: unknown[]; sessions: { id: string }[] };
@@ -430,7 +445,7 @@ export async function mockBreeding(page: Page): Promise<BreedingMock> {
       me.inventory = everySpecies;
     }
     await route.fulfill({ response: res, json: me });
-  });
+  }));
   await page.route('**/api/breeding/*/collect', (route) => {
     collected.add(decodeURIComponent(route.request().url().split('/').at(-2) ?? ''));
     return route.fulfill({ json: HARVEST });
@@ -454,7 +469,7 @@ export interface CodexMock {
 export async function mockCodex(page: Page): Promise<CodexMock> {
   const state: CodexMock = { mix: false };
   let kinds: Map<string, string> | null = null;
-  await page.route('**/api/codex', async (route) => {
+  await page.route('**/api/codex', ended(async (route) => {
     if (!state.mix) return route.fallback();
     const res = await route.fetch();
     const body = (await res.json()) as { entries: { chemicalId: string }[] };
@@ -467,6 +482,6 @@ export async function mockCodex(page: Page): Promise<CodexMock> {
       return { ...e, state: 'owned', count: 1 + (i % 5), bred: true, firstDiscoverer: first };
     });
     await route.fulfill({ response: res, json: body });
-  });
+  }));
   return state;
 }
