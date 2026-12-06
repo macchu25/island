@@ -1,11 +1,12 @@
 import { useThree, type ThreeEvent } from '@react-three/fiber';
 import type { ExpeditionsResponse, ExpeditionView } from '@chemimon/shared';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { CylinderGeometry, MeshBasicMaterial } from 'three';
 import { useExpeditions } from '../api/queries';
 import { CLICK_SLOP_PX, useHoverCursor } from '../island/Buildings';
 import { Sign } from '../island/Sign';
 import { useUi } from '../state/ui';
+import { LandContext } from './land';
 import { MINING_LAYOUT, type Site } from './layout';
 import { useMiningManifest } from './manifest';
 import { MineModel } from './MineModels';
@@ -42,16 +43,33 @@ function Shape({ id, r }: { id: string; r: number }) {
   );
 }
 
-/** A mine without a model (yet): the pale floor disc and the stand-in shape. A loaded model brings its own yards. */
+/**
+ * A mine without a model (yet): the stand-in shape, and on the flat stand-in ground a pale floor disc. On the
+ * terrain the ground itself is the site's floor. A loaded model brings its own yards.
+ */
 function Standin({ id, r }: { id: string; r: number }) {
+  const land = useContext(LandContext);
   return (
     <>
-      <mesh name={`floor-${id}`} position={[0, 0.0125, 0]} receiveShadow>
-        <cylinderGeometry args={[r, r * 1.03, 0.025, 40]} />
-        <meshStandardMaterial color="#8f8a7c" roughness={0.95} />
-      </mesh>
+      {!land && (
+        <mesh name={`floor-${id}`} position={[0, 0.0125, 0]} receiveShadow>
+          <cylinderGeometry args={[r, r * 1.03, 0.025, 40]} />
+          <meshStandardMaterial color="#8f8a7c" roughness={0.95} />
+        </mesh>
+      )}
       <Shape id={id} r={r} />
     </>
+  );
+}
+
+/** Without the terrain the ground is flat at 0: a plain plinth carries a site up to its own height, so nothing floats. */
+function Plinth({ id, site }: { id: string; site: Site }) {
+  if (site.y <= 0) return <group name={`plinth-${id}`} />;
+  return (
+    <mesh name={`plinth-${id}`} position={[0, -site.y / 2, 0]} castShadow receiveShadow>
+      <cylinderGeometry args={[site.r * 1.02, site.r * 1.06, site.y, 40]} />
+      <meshStandardMaterial color="#7d776b" roughness={0.95} />
+    </mesh>
   );
 }
 
@@ -109,12 +127,14 @@ export function Sites() {
   const places = data?.places;
   const trips = data?.trips ?? NO_TRIPS;
   const models = useMiningManifest();
+  const land = useContext(LandContext);
   return (
     <group name="mining-sites">
       {Object.entries(MINING_LAYOUT.sites).map(([id, site]) => {
         const place = places?.find((p) => p.id === id);
         return (
           <group key={id} name={`site-${id}`} position={[site.x, site.y, site.z]}>
+            {!land && <Plinth id={id} site={site} />}
             {models[id] ? <MineModel id={id} file={models[id]} fallback={<Standin id={id} r={site.r} />} /> : <Standin id={id} r={site.r} />}
             {place && <SiteLive id={id} site={site} place={place} trips={trips} crates={models[id]?.crates ?? null} />}
           </group>

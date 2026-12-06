@@ -1,5 +1,5 @@
-// Mining island pack: meshopt-compresses the mine files written by `build.py -- --mine ID --out DIR` and writes
-// DIR/manifest.json with the measured numbers.
+// Mining island pack: meshopt-compresses the mine files written by `build.py -- --mine ID --out DIR` and the
+// terrain written by `terrain.py -- --out DIR`, and writes DIR/manifest.json with the measured numbers.
 //
 //   node art/blender/mining/pack.mjs [DIR]        (pnpm mining:pack)
 //
@@ -17,6 +17,10 @@ import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 const DIR = resolve(process.argv[2] ?? 'apps/web/public/assets/mining');
 const BUDGET = { tris: 20000, bytes: 500_000, drawCalls: 6, yardTop: 0.1 };
 const GLOW_KINDS = ['lantern', 'fire'];
+// The island's ground (design 6.5): one file in island space.
+const TERRAIN_BUDGET = { tris: 40000, bytes: 1_500_000, drawCalls: 8 };
+const MINE_MATERIAL = /^(slot:[a-z-]+|glow:(lantern|fire))$/;
+const TERRAIN_MATERIAL = /^(look:terrain|water|slot:[a-z-]+)$/;
 // The crates of a finished trip (apps/web/src/mining/Sites.tsx: a stack 1.3 wide, 0.7 deep) stand around the crate
 // point: half sizes of the rectangle that must be flat, and the highest vertex allowed inside it.
 const CRATE_HALF = { x: 0.75, z: 0.45 };
@@ -40,7 +44,7 @@ const io = new NodeIO()
   .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 
 /** Triangles stored, primitives (draw calls) and the per-primitive checks of one document. */
-function measure(doc, file) {
+function measure(doc, file, allowed = MINE_MATERIAL) {
   const root = doc.getRoot();
   if (root.listTextures().length) fail(`${file} holds ${root.listTextures().length} images`);
   let tris = 0;
@@ -51,7 +55,8 @@ function measure(doc, file) {
       const idx = prim.getIndices();
       tris += (idx ? idx.getCount() : prim.getAttribute('POSITION').getCount()) / 3;
       const name = prim.getMaterial()?.getName() ?? '';
-      if (!/^(slot:[a-z-]+|glow:(lantern|fire))$/.test(name)) fail(`${file}: material "${name}" is not a slot or a lantern/fire glow`);
+      if (!allowed.test(name)) fail(`${file}: material "${name}" is not allowed in this file (${allowed})`);
+      if (name === 'look:terrain' && !prim.getAttribute('TEXCOORD_1')) fail(`${file}: the ground lost TEXCOORD_1 (its ground kind weights)`);
       if (name.startsWith('slot:') && !prim.getAttribute('TEXCOORD_0')) fail(`${file}: ${name} lost TEXCOORD_0`);
       if (!prim.getAttribute('COLOR_0')) fail(`${file}: ${name} lost COLOR_0 (tint)`);
     }
@@ -84,7 +89,69 @@ function topInside(doc, x0, x1, z0, z1) {
   return top;
 }
 
+/** Every vertex of the file within `r` of (x, z), as heights (site space or island space: the file's own). */
+function heightsNear(doc, x, z, r) {
+  const out = [];
+  const p = [0, 0, 0];
+  for (const node of doc.getRoot().listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    const m = node.getWorldMatrix();
+    for (const prim of mesh.listPrimitives()) {
+      if (prim.getMaterial()?.getName() !== 'look:terrain') continue;
+      const pos = prim.getAttribute('POSITION');
+      for (let i = 0; i < pos.getCount(); i++) {
+        pos.getElement(i, p);
+        const wx = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12];
+        const wy = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+        const wz = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
+        if (Math.hypot(wx - x, wz - z) <= r) out.push(wy);
+      }
+    }
+  }
+  return out;
+}
+
+/** The island's ground: flat where the recipe says monsters and mines stand (checked on the exported file), in budget. */
+async function packTerrain(info) {
+  const file = info.file;
+  const path = join(DIR, file);
+  if (!existsSync(path)) fail(`${path} is missing`);
+  const doc = await io.read(path);
+  doc.setLogger(new Logger(Logger.Verbosity.ERROR));
+  if (doc.getRoot().listExtensionsUsed().some((e) => e.extensionName === 'EXT_meshopt_compression')) fail(`${file} is already compressed: run the Blender export again`);
+  const before = statSync(path).size;
+  for (const [x, y, z, r] of info.flat) {
+    const hs = heightsNear(doc, x, z, r);
+    const off = hs.reduce((worst, h) => Math.max(worst, Math.abs(h - y)), 0);
+    if (off > info.flatTol) fail(`${file}: the ground is ${off.toFixed(3)} off height ${y} within ${r} of (${x.toFixed(2)}, ${z.toFixed(2)})`);
+  }
+  const siteY = {};
+  for (const [id, [x, y, z]] of Object.entries(info.sites)) {
+    const hs = heightsNear(doc, x, z, 1.0);
+    if (hs.length === 0) fail(`${file}: no ground at site ${id}`);
+    siteY[id] = Math.round((hs.reduce((a, b) => a + b, 0) / hs.length) * 1000) / 1000;
+    if (Math.abs(siteY[id] - y) > info.flatTol) fail(`${file}: site ${id} is at ${siteY[id]}, the layout says ${y}`);
+  }
+  const raw = measure(doc, file, TERRAIN_MATERIAL);
+  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high' }));
+  await io.write(path, doc);
+  const bytes = statSync(path).size;
+  const back = measure(await io.read(path), file, TERRAIN_MATERIAL);
+  if (back.tris !== raw.tris || back.drawCalls !== raw.drawCalls || back.nodes.join() !== raw.nodes.join()) {
+    fail(`${file}: compression changed the file: ${JSON.stringify(raw)} -> ${JSON.stringify(back)}`);
+  }
+  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: [], siteY };
+  for (const [k, max] of Object.entries(TERRAIN_BUDGET)) if (entry[k] > max) fail(`${file} ${k} ${entry[k]} > ${max}`);
+  manifest.terrain = entry;
+  console.log(`${file}: ${back.tris} triangles, ${back.drawCalls} draw calls, ${before} -> ${bytes} bytes, flat at ${info.flat.length} places`);
+}
+
 for (const [id, info] of Object.entries(sidecar)) {
+  if (id === '@terrain') {
+    await packTerrain(info);
+    continue;
+  }
   const file = `${id}.glb`;
   const path = join(DIR, file);
   if (!existsSync(path)) fail(`${path} is missing`);
@@ -118,4 +185,4 @@ for (const [id, info] of Object.entries(sidecar)) {
 
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 unlinkSync(sidecarPath);
-console.log(`wrote ${manifestPath}: ${Object.keys(manifest.files).join(', ')}`);
+console.log(`wrote ${manifestPath}: ${Object.keys(manifest.files).join(', ')}${manifest.terrain ? ' + terrain' : ''}`);

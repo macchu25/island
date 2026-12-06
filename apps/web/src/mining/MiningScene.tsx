@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber';
-import { useLayoutEffect, useMemo } from 'react';
+import { useLayoutEffect, useMemo, useState } from 'react';
 import type { NdcRect } from '../island/camera';
 import { Atmosphere, FillLights, SunLight } from '../island/c/IslandCScene';
 import { FLAT_SEA, lin } from '../island/c/look';
@@ -7,9 +7,12 @@ import { E2EProbe, e2eProbeEnabled } from '../island/E2EProbe';
 import { IslandControls, type CameraFocus } from '../island/IslandControls';
 import { useUi } from '../state/ui';
 import { MINING_CENTRE, MINING_SHADOW_BOX, miningFrame } from './frame';
+import { LandContext } from './land';
 import { MINING_LAYOUT } from './layout';
+import { useMiningTerrain } from './manifest';
 import { Sites } from './Sites';
 import { MineModelsProvider } from './MineModels';
+import { Terrain } from './Terrain';
 import { STANDIN_TOPS } from './standins';
 import { Workers } from './Workers';
 
@@ -21,9 +24,9 @@ export const MINING_DPR = 1;
 const MINING_LEVEL = 3;
 const FRAME = miningFrame(MINING_LAYOUT, STANDIN_TOPS);
 
-/** Stand-in ground until the terrain exists: a flat rock-and-sand ellipse, the flat sea of the home island, a plank pier. */
-function Ground() {
-  const { cx, cz, rx, rz } = MINING_LAYOUT.island;
+/** The flat sea of the home island, and a plank pier until the pier is modelled. */
+function SeaAndPier() {
+  const { cx, cz } = MINING_LAYOUT.island;
   const { pier } = MINING_LAYOUT;
   const sea = useMemo(() => lin(FLAT_SEA.color), []);
   return (
@@ -32,16 +35,6 @@ function Ground() {
         <circleGeometry args={[FLAT_SEA.radius, FLAT_SEA.segments]} />
         <meshBasicMaterial name="flat-sea" color={sea} fog />
       </mesh>
-      <group name="mining-ground">
-        <mesh position={[cx, -0.6, cz]} scale={[rx, 1, rz]} receiveShadow>
-          <cylinderGeometry args={[1, 1.04, 1.2, 64]} />
-          <meshStandardMaterial color="#7d776b" roughness={0.95} />
-        </mesh>
-        <mesh position={[cx, -0.75, cz]} scale={[rx + 1.6, 1, rz + 1.6]} receiveShadow>
-          <cylinderGeometry args={[1, 1.03, 1.2, 64]} />
-          <meshStandardMaterial color="#d9c9a0" roughness={1} />
-        </mesh>
-      </group>
       <group name="pier" position={[pier.x, pier.y, pier.z]}>
         <mesh position={[0, 0.1, pier.r]} castShadow receiveShadow>
           <boxGeometry args={[2, 0.2, pier.r * 2]} />
@@ -52,14 +45,39 @@ function Ground() {
   );
 }
 
+/** The ground when the terrain file is not drawn (not listed, still loading, failed): a flat rock-and-sand ellipse at height 0. */
+function FlatGround() {
+  const { cx, cz, rx, rz } = MINING_LAYOUT.island;
+  return (
+    <>
+      <group name="mining-ground">
+        <mesh position={[cx, -0.6, cz]} scale={[rx, 1, rz]} receiveShadow>
+          <cylinderGeometry args={[1, 1.04, 1.2, 64]} />
+          <meshStandardMaterial color="#7d776b" roughness={0.95} />
+        </mesh>
+        <mesh position={[cx, -0.75, cz]} scale={[rx + 1.6, 1, rz + 1.6]} receiveShadow>
+          <cylinderGeometry args={[1, 1.03, 1.2, 64]} />
+          <meshStandardMaterial color="#d9c9a0" roughness={1} />
+        </mesh>
+      </group>
+    </>
+  );
+}
+
 /** Everything of the mining island that stands in the world: ground, sea, pier, sites and the working monsters. */
 export function MiningWorld() {
+  const terrain = useMiningTerrain();
+  // True while the terrain file is drawn: the sites then stand on it, without plinths and floor discs.
+  const [land, setLand] = useState(false);
   return (
     <>
       <group name="mining-island">
-        <Ground />
+        <SeaAndPier />
         <MineModelsProvider>
-          <Sites />
+          {terrain ? <Terrain file={terrain} fallback={<FlatGround />} onLand={setLand} /> : <FlatGround />}
+          <LandContext.Provider value={land}>
+            <Sites />
+          </LandContext.Provider>
         </MineModelsProvider>
       </group>
       <Workers />

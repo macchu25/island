@@ -1,0 +1,113 @@
+import { loadCatalog, loadEconomy } from '@chemimon/content';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import ReactThreeTestRenderer from '@react-three/test-renderer';
+import type { ReactNode } from 'react';
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Object3D } from 'three';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+
+vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
+// The real material library with a texture loader that needs no network.
+vi.mock('../src/island/c/materials', async (orig) => {
+  const { Texture } = await import('three');
+  return { ...(await orig<typeof import('../src/island/c/materials')>()), defaultTextureLoad: () => async () => new Texture() };
+});
+
+const load = vi.hoisted(() => ({ fail: false, urls: [] as string[] }));
+function tri(name: string, material: string): Mesh {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+  const m = new Mesh(g, new MeshStandardMaterial({ name: material }));
+  m.name = name;
+  return m;
+}
+vi.mock('@react-three/drei', async (orig) => ({
+  ...(await orig<typeof import('@react-three/drei')>()),
+  useGLTF: (url: string) => {
+    load.urls.push(url);
+    if (load.fail) throw new Error('file did not load');
+    return { scene: new Group().add(tri('terrain', 'look:terrain')) };
+  },
+}));
+
+import { dropLibraryNow } from '../src/island/c/sharedLibrary';
+import { MiningWorld } from '../src/mining/MiningScene';
+import { MINING_LAYOUT } from '../src/mining/layout';
+import { useUi } from '../src/state/ui';
+
+const TERRAIN = { file: 'terrain.glb', tris: 28000, bytes: 500_000, drawCalls: 1, glows: [] };
+
+function world(manifest: unknown) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  qc.setQueryData(['expeditions'], { places: loadEconomy().places.map((p) => ({ ...p, unlocked: true })), trips: [] });
+  qc.setQueryData(['catalog'], loadCatalog());
+  qc.setQueryData(['me'], { player: { id: 'p', email: 'e', displayName: 'a' }, coins: 0, inventory: [], products: [], sessions: [], extractor: { nextClaimAt: null } });
+  qc.setQueryData(['mining-manifest'], manifest);
+  const wrap = (children: ReactNode) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+  return ReactThreeTestRenderer.create(wrap(<MiningWorld />));
+}
+type Root = Awaited<ReturnType<typeof world>>['scene'];
+const byName = (root: Root, name: string) => root.findAll((x) => (x.instance as Object3D).name === name);
+const has = (root: Root, name: string) => byName(root, name).length > 0;
+const SITES = Object.keys(MINING_LAYOUT.sites);
+
+beforeEach(() => {
+  load.fail = false;
+  load.urls.length = 0;
+  useUi.setState({ panel: 'none', behind: 'none', selectedChemicalId: null, pulse: null, scene: 'mining', mineId: null, sailing: null, focus: null });
+});
+afterEach(() => {
+  dropLibraryNow();
+  vi.restoreAllMocks();
+});
+
+/** The flat stand-in ground, with a plain plinth under every site so nothing floats above it. */
+function expectFlatGround(root: Root) {
+  expect(has(root, 'mining-terrain')).toBe(false);
+  expect(has(root, 'mining-ground')).toBe(true);
+  for (const id of SITES) {
+    const plinth = byName(root, `plinth-${id}`)[0]!.instance as Mesh;
+    const box = (plinth.geometry.computeBoundingBox(), plinth.geometry.boundingBox!);
+    // from the flat ground (0) up to the site's height, in the site's own space (the site group stands at its y)
+    expect(plinth.position.y + box.max.y * plinth.scale.y, id).toBeCloseTo(0, 5);
+    expect(plinth.position.y + box.min.y * plinth.scale.y, id).toBeLessThanOrEqual(-MINING_LAYOUT.sites[id]!.y + 1e-6);
+  }
+  expect(has(root, 'floor-sand')).toBe(true);
+}
+
+describe('the ground of the mining island', () => {
+  it('with a terrain in the manifest the island stands on it: no flat ground, no plinths, no stand-in floor discs', async () => {
+    const r = await world({ version: 1, files: {}, terrain: TERRAIN });
+    expect(load.urls).toContain('/assets/mining/terrain.glb');
+    expect(has(r.scene, 'mining-terrain')).toBe(true);
+    expect(has(r.scene, 'mining-ground')).toBe(false);
+    for (const id of SITES) {
+      expect(has(r.scene, `plinth-${id}`), id).toBe(false);
+      expect(has(r.scene, `floor-${id}`), id).toBe(false);
+      expect(has(r.scene, `shape-${id}`), id).toBe(true);
+    }
+    const ground = byName(r.scene, 'terrain')[0]!.instance as Mesh;
+    const material = ground.material as MeshStandardMaterial;
+    expect(material.name).toBe('look:terrain');
+    expect(material.vertexColors).toBe(true);
+    expect(typeof material.userData.sync).toBe('function');
+    expect(ground.receiveShadow).toBe(true);
+    expect(has(r.scene, 'sea')).toBe(true);
+  });
+
+  it('without a terrain in the manifest the island is on the flat ground, each site on a plinth', async () => {
+    const r = await world({ version: 1, files: {} });
+    expect(load.urls).toEqual([]);
+    expectFlatGround(r.scene);
+    expect(has(r.scene, 'sea')).toBe(true);
+  });
+
+  it('a terrain file that fails to load leaves the flat ground and the plinths', async () => {
+    load.fail = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const swallow = (e: ErrorEvent) => e.preventDefault();
+    window.addEventListener('error', swallow);
+    onTestFinished(() => window.removeEventListener('error', swallow));
+    const r = await world({ version: 1, files: {}, terrain: TERRAIN });
+    expectFlatGround(r.scene);
+  });
+});

@@ -1,5 +1,5 @@
 {
-  "_doc": "The mining island. Units are three.js world units, Y up, the start camera looks from +Z towards -Z. `scale` is the island's size: the island radii, the pier position and every site position below are BASE numbers and are multiplied by it (apps/web/src/mining/layout.ts scaleLayout, art/blender/mining/terrain.py); site radii, heights and yards are not. x and z are ground coordinates, y is the ground height of the site, r is the site radius. A yard is a flat working area, as an offset from the site centre; two monsters stand side by side in it. A choice place has one yard per option id (in option order); any other place has the yard `main`. Site ids are the place ids of packages/content/data/economy.yaml.",
+  "_doc": "The mining island. Units are three.js world units, Y up, the start camera looks from +Z towards -Z. `scale` is the island's size: the island radii, the pier position and every site position below are BASE numbers and are multiplied by it (apps/web/src/mining/layout.ts scaleLayout, art/blender/mining/terrain.py); site radii, heights and yards are not. x and z are ground coordinates, y is the ground height of the site, r is the site radius. `rise` (a mine with its own hill) lifts the land behind the site by that much, so the mine reads as cut into a slope. A yard is a flat working area, as an offset from the site centre; two monsters stand side by side in it. A choice place has one yard per option id (in option order); any other place has the yard `main`. Site ids are the place ids of packages/content/data/economy.yaml.",
   "scale": 1.5,
   "island": {"cx": 0, "cz": 0, "rx": 30, "rz": 24},
   "pier": {"x": 0, "y": 0, "z": 21, "r": 3},
@@ -8,7 +8,7 @@
     "sand": {"x": 11, "y": 0.3, "z": 14, "r": 4.5, "yards": {"main": {"x": 0, "z": 2.48}}},
     "well": {"x": -19, "y": 1.0, "z": 5, "r": 4, "yards": {"main": {"x": 0, "z": 2.2}}},
     "gold": {"x": 3, "y": 0.8, "z": 6, "r": 4, "yards": {"main": {"x": 0, "z": 2.2}}},
-    "iron": {"x": 14, "y": 2.0, "z": 2, "r": 5, "yards": {"red": {"x": -2.4, "z": 2.5}, "black": {"x": 2.4, "z": 2.5}}},
+    "iron": {"x": 14, "y": 2.0, "z": 2, "r": 5, "rise": 2.2, "yards": {"red": {"x": -2.4, "z": 2.5}, "black": {"x": 2.4, "z": 2.5}}},
     "air": {"x": -17, "y": 3.0, "z": -6, "r": 4, "yards": {"main": {"x": 0, "z": 2.2}}},
     "copper": {"x": -6, "y": 3.6, "z": -10, "r": 4.5, "yards": {"shallow": {"x": -2.16, "z": 2.25}, "deep": {"x": 2.16, "z": 2.25}}},
     "volcano": {"x": 7, "y": 4.6, "z": -13, "r": 6, "yards": {"main": {"x": 0, "z": 3.3}}}

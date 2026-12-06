@@ -178,12 +178,7 @@ def pad(x0, x1, y0, y1, r_max, mkey):
 def build_iron(site):
     rects = yard_rects(site)
     build_iron_hill()
-    # the mine's own ground: two half discs of trodden ore dust under everything, so the pit floor is not the
-    # island's bare ground and the hill's lower edge (cut along the grid) does not show against it
-    for mk, a0 in (('dust_red', math.pi / 2), ('dust_black', -math.pi / 2)):
-        arc = [(IRON['rim'] * math.cos(a0 + math.pi * i / 40), IRON['rim'] * math.sin(a0 + math.pi * i / 40), 0.012)
-               for i in range(41)]
-        C.mesh('apron', arc, [tuple(range(41))], mk, 'iron', smooth=False)
+    # The ground under and around the mine is the island's terrain (terrain.py): it carries the ore dust colours.
     # the two yards: packed earth pads, the left one stained red, the right one black
     for key, (x0, x1, y0, y1) in rects.items():
         mk = 'pad_red' if (x0 + x1) / 2 < 0 else 'pad_black'
@@ -256,8 +251,6 @@ def add_materials():
     C.tm('ore_red_dark', 'rock', tint=(0.5, 0.15, 0.09), label='t_ore_red_dark')
     C.tm('ore_black', 'rock', tint=(0.21, 0.22, 0.28), label='t_ore_black')
     C.tm('ore_black_dark', 'rock', tint=(0.07, 0.07, 0.1), label='t_ore_black_dark')
-    C.tm('dust_red', 'rock', tint=(0.5, 0.29, 0.22), label='t_dust_red')
-    C.tm('dust_black', 'rock', tint=(0.23, 0.23, 0.27), label='t_dust_black')
     C.tm('pad_red', 'rock', tint=(0.66, 0.44, 0.33), label='t_pad_red')
     C.tm('pad_black', 'rock', tint=(0.3, 0.3, 0.34), label='t_pad_black')
 

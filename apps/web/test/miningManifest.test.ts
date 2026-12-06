@@ -5,6 +5,20 @@ import { MINING_DIR, parseMiningManifest } from '../src/mining/manifest';
 
 const file = (over: Record<string, unknown> = {}) => ({ file: 'iron.glb', tris: 9000, bytes: 120_000, drawCalls: 5, yardTop: 0.025, glows: [{ kind: 'lantern', x: -3.8, y: 1.6, z: 1.4 }], ...over });
 
+describe('the terrain entry of the mining manifest', () => {
+  const terrain = { file: 'terrain.glb', tris: 28000, bytes: 500_000, drawCalls: 1, glows: [] };
+  it('is read beside the mine files', () => {
+    const m = parseMiningManifest({ version: 1, files: {}, terrain })!;
+    expect(m.terrain).toMatchObject({ file: 'terrain.glb', tris: 28000, drawCalls: 1 });
+    expect(m.files).toEqual({});
+  });
+  it('is null when missing or broken; the mine files stay', () => {
+    for (const t of [undefined, null, 'terrain.glb', { file: 'terrain.txt' }, { tris: 5 }]) {
+      expect(parseMiningManifest({ version: 1, files: {}, terrain: t })!.terrain, JSON.stringify(t)).toBeNull();
+    }
+  });
+});
+
 describe('the crate point of a mine file', () => {
   const entry = (extra: object) => ({ version: 1, files: { iron: { file: 'iron.glb', tris: 10, bytes: 10, drawCalls: 1, glows: [], yardTop: 0.02, ...extra } } });
   it('is read when it is two finite numbers', () => {

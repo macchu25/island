@@ -11,8 +11,10 @@ import { LOAD_TIMEOUT_MS } from '../island/c/tier';
 import { MINING_DIR, type MineFile } from './manifest';
 import { cartOffset, prefersReducedMotion } from './motion';
 
-interface Shared { library: MaterialLibrary; looks: Looks }
+export interface Shared { library: MaterialLibrary; looks: Looks }
 const SharedContext = createContext<Shared | null>(null);
+/** The library and looks of the mining scene; null until the provider's first effect has run. */
+export const useMineShared = (): Shared | null => useContext(SharedContext);
 
 /**
  * Holds what the mine models of the mining island share: the slot material library (the same object the home
@@ -44,7 +46,7 @@ export function MineModelsProvider({ children }: { children: ReactNode }) {
   return <SharedContext.Provider value={own}>{children}</SharedContext.Provider>;
 }
 
-class Boundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+export class Boundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };

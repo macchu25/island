@@ -3,8 +3,8 @@
   "files": {
     "iron": {
       "file": "iron.glb",
-      "tris": 9444,
-      "bytes": 123344,
+      "tris": 9366,
+      "bytes": 122156,
       "drawCalls": 5,
       "glows": [
         {
@@ -25,6 +25,23 @@
         "x": 0,
         "z": 4.2
       }
+    }
+  },
+  "terrain": {
+    "file": "terrain.glb",
+    "tris": 28886,
+    "bytes": 211336,
+    "drawCalls": 1,
+    "glows": [],
+    "siteY": {
+      "salt": 0.3,
+      "sand": 0.3,
+      "well": 1,
+      "gold": 0.8,
+      "iron": 2,
+      "air": 3,
+      "copper": 3.6,
+      "volcano": 4.6
     }
   }
 }
