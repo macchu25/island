@@ -48,6 +48,11 @@
   --map-edge: #e8cf9f;
   --map-parch: radial-gradient(circle at 50% 30%, #fff6e0, #efd9ae 75%);
   --map-ink: #5a3a1e;
+  --map-ring: #6e4627;
+  --map-hi: rgb(255 236 200 / 0.22);
+  --map-xu-rim: #b07a14;
+  --map-xu-face: linear-gradient(180deg, #ffe08a, #f4bd3f);
+  --map-hover-ink: #3a2208;
   --map-shadow: 0 4px 10px rgb(40 22 8 / 0.45);
   --font-display: var(--map-font);
   --font-body: var(--map-font);
@@ -85,7 +90,7 @@
   clip-path: none;
   border-radius: 13px;
   background: var(--map-wood);
-  box-shadow: inset 0 1px 0 rgb(255 236 200 / 0.22);
+  box-shadow: inset 0 1px 0 var(--map-hi);
 }
 .map-ui .hud-panel[data-pulse]::before {
   background: var(--hud-bright);
@@ -126,12 +131,12 @@
 .map-ui .hud-xu-cap::before {
   clip-path: none;
   border-radius: 9999px;
-  background: #b07a14;
+  background: var(--map-xu-rim);
 }
 .map-ui .hud-xu-cap::after {
   clip-path: none;
   border-radius: 9999px;
-  background: linear-gradient(180deg, #ffe08a, #f4bd3f);
+  background: var(--map-xu-face);
 }
 
 /* Pips: a leaf-green badge with a parchment ring. */
@@ -152,12 +157,12 @@
 .map-ui .hud-cmd-face {
   color: var(--map-ink);
   background: var(--map-parch);
-  box-shadow: inset 0 0 0 5px #6e4627, inset 0 0 0 8px var(--map-edge), inset 0 0 0 10px rgb(110 70 39 / 0.5), 0 6px 16px rgb(40 22 8 / 0.5);
+  box-shadow: inset 0 0 0 5px var(--map-ring), inset 0 0 0 8px var(--map-edge), inset 0 0 0 10px rgb(110 70 39 / 0.5), 0 6px 16px rgb(40 22 8 / 0.5);
 }
 .map-ui .hud-fan-face {
   color: var(--map-ink);
   background: var(--map-parch);
-  box-shadow: inset 0 0 0 4px #6e4627, inset 0 0 0 6px var(--map-edge), 0 4px 10px rgb(40 22 8 / 0.45);
+  box-shadow: inset 0 0 0 4px var(--map-ring), inset 0 0 0 6px var(--map-edge), 0 4px 10px rgb(40 22 8 / 0.45);
 }
 .map-ui .hud-fan-btn--quiet > .hud-fan-face {
   color: var(--map-ink);
@@ -180,7 +185,7 @@
 }
 @media (hover: hover) {
   .map-ui .hud-fan-btn:hover > .hud-fan-face {
-    color: #3a2208;
+    color: var(--map-hover-ink);
   }
   .map-ui .hud-fan-btn:hover > .hud-fan-label::after {
     background: var(--map-wood-hi);
@@ -279,7 +284,7 @@
   clip-path: none;
   border-radius: 50%;
   background: var(--map-parch);
-  box-shadow: inset 0 0 0 3px #6e4627;
+  box-shadow: inset 0 0 0 3px var(--map-ring);
 }
 .map-ui .set-range::-moz-range-track {
   border-radius: 9999px;
@@ -293,8 +298,8 @@
   height: 26px;
   clip-path: none;
   border-radius: 50%;
-  background: #f6e7c8;
-  box-shadow: inset 0 0 0 3px #6e4627;
+  background: var(--map-edge);
+  box-shadow: inset 0 0 0 3px var(--map-ring);
 }
 .map-ui .set-seg-opt {
   font-weight: 700;
@@ -373,4 +378,69 @@
 }
 .map-ui .auth-well--err::before {
   box-shadow: inset 0 0 0 1.5px rgb(var(--alert-rgb) / 0.85);
+}
+
+/* ---------- Two trial looks for the owner to compare in the real game (?skin=muted, ?skin=light). The default above is
+   "dark wood". Both take their colours from the island C render: sign brown #855837, stone #b7ac9b, moss #3f4e2c,
+   sky #8095a0. ---------- */
+
+/* Muted: the island's own sign brown, a little see-through, stone rims, brass instead of bright amber. Cream text
+   #f6efe4 on #68442a: 8.0:1. */
+:root[data-skin='muted'] .map-ui {
+  --abyss-rgb: 96 64 40;
+  --well-rgb: 70 47 30;
+  --steel-rgb: 196 182 160;
+  --hud-rgb: 205 172 118;
+  --hud-bright-rgb: 226 200 152;
+  --hud-pale-rgb: 236 220 190;
+  --hud-ink: #2e2012;
+  --title: #f3e6cc;
+  --xu-rgb: 226 194 120;
+  --ok-rgb: 160 200 128;
+  --fg: #f6efe4;
+  --fg-soft: #ddd0bd;
+  --focus: #f3e6cc;
+  --map-wood: linear-gradient(180deg, rgb(133 88 55 / 0.9), rgb(104 68 42 / 0.9));
+  --map-wood-hi: linear-gradient(180deg, rgb(150 102 66 / 0.94), rgb(118 78 49 / 0.94));
+  --map-edge: #c9bca8;
+  --map-parch: radial-gradient(circle at 50% 30%, #f1ebe1, #d3c7b4 75%);
+  --map-ink: #5a4330;
+  --map-ring: #855837;
+  --map-hi: rgb(255 245 230 / 0.16);
+  --map-xu-rim: #a58a5a;
+  --map-xu-face: linear-gradient(180deg, #eedcaa, #d8bb7c);
+  --map-shadow: 0 2px 8px rgb(30 20 10 / 0.3);
+}
+
+/* Light: stone and parchment boards with dark brown letters, the sign brown as the accent: reads like a map legend.
+   Text #33261a on #e6ddcd: 12.2:1; brown accent #855837 as text: 5.0:1; cream ink on the brown button: 5.6:1. */
+:root[data-skin='light'] .map-ui {
+  --abyss-rgb: 230 222 207;
+  --well-rgb: 214 203 184;
+  --steel-rgb: 120 104 86;
+  --hud-rgb: 133 88 55;
+  --hud-bright-rgb: 160 110 70;
+  --hud-pale-rgb: 200 160 120;
+  --hud-ink: #fbf4e8;
+  --hud-ok-ink: #ffffff;
+  --title: #4a2f18;
+  --xu-rgb: 150 110 30;
+  --xu-ink: #2e2012;
+  --ok-rgb: 62 112 44;
+  --alert-rgb: 170 52 40;
+  --alert-text: #8a2a1f;
+  --fg: #33261a;
+  --fg-soft: #5e4a36;
+  --focus: #855837;
+  --flash: #f3e6cc;
+  --map-wood: linear-gradient(180deg, rgb(240 234 223 / 0.93), rgb(222 212 195 / 0.93));
+  --map-wood-hi: linear-gradient(180deg, rgb(250 244 234 / 0.96), rgb(232 222 205 / 0.96));
+  --map-edge: #855837;
+  --map-parch: radial-gradient(circle at 50% 30%, #fbf6ec, #e3d7c2 75%);
+  --map-ink: #5a3a1e;
+  --map-ring: #855837;
+  --map-hi: rgb(255 255 255 / 0.5);
+  --map-xu-rim: #a07a2c;
+  --map-xu-face: linear-gradient(180deg, #f3dc9a, #e0bf6a);
+  --map-shadow: 0 2px 8px rgb(30 20 10 / 0.28);
 }
