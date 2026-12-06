@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MINING_DIR, parseMiningManifest } from '../src/mining/manifest';
+import { groundHeight, MINING_DIR, parseMiningManifest } from '../src/mining/manifest';
 
 const file = (over: Record<string, unknown> = {}) => ({ file: 'iron.glb', tris: 9000, bytes: 120_000, drawCalls: 5, yardTop: 0.025, glows: [{ kind: 'lantern', x: -3.8, y: 1.6, z: 1.4 }], ...over });
 
@@ -16,6 +16,31 @@ describe('the terrain entry of the mining manifest', () => {
     for (const t of [undefined, null, 'terrain.glb', { file: 'terrain.txt' }, { tris: 5 }]) {
       expect(parseMiningManifest({ version: 1, files: {}, terrain: t })!.terrain, JSON.stringify(t)).toBeNull();
     }
+  });
+});
+
+describe('the height grid of the terrain entry', () => {
+  const terrain = { file: 'terrain.glb', tris: 1, bytes: 1, drawCalls: 1, glows: [] };
+  const grid = { x0: -4, z0: -2, step: 2, nx: 3, nz: 2, y: [0, 1, 2, 3, 4, 5] };
+  it('is read when its numbers fit together', () => {
+    expect(parseMiningManifest({ version: 1, files: {}, terrain: { ...terrain, heights: grid } })!.terrain!.heights).toEqual(grid);
+  });
+  it('is null when missing or broken; the terrain entry stays', () => {
+    for (const heights of [undefined, null, { ...grid, y: [0, 1] }, { ...grid, step: 0 }, { ...grid, y: [0, 1, 2, 3, 4, 'x'] }]) {
+      const t = parseMiningManifest({ version: 1, files: {}, terrain: { ...terrain, heights } })!.terrain!;
+      expect(t.file).toBe('terrain.glb');
+      expect(t.heights, JSON.stringify(heights)).toBeNull();
+    }
+  });
+  it('gives the ground height between its points, and 0 outside the grid, without a grid, and under the sea', () => {
+    const at = groundHeight(grid);
+    expect(at(-4, -2)).toBe(0);
+    expect(at(0, 0)).toBe(5);
+    expect(at(-3, -2)).toBeCloseTo(0.5, 6);
+    expect(at(-2, -1)).toBeCloseTo(2.5, 6);
+    expect(at(100, 0)).toBe(0);
+    expect(groundHeight(null)(0, 0)).toBe(0);
+    expect(groundHeight({ ...grid, y: [-2, -2, -2, -2, -2, -2] })(-3, -1)).toBe(0);
   });
 });
 

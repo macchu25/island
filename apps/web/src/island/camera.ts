@@ -31,6 +31,8 @@ export interface CameraFrame {
    * start target then runs around their centre, and the zoom-out limit still shows all of `points`.
    */
   start?: Vector3[];
+  /** An island with heights: the ground height at (x, z). The camera's target rests on it. Absent: the ground is at 0. */
+  groundY?: (x: number, z: number) => number;
 }
 
 /** Nearest point inside the clamp ellipse of `island` (radial projection, exact enough for a pan limit). Writes into `out`. */

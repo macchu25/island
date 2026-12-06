@@ -17,9 +17,54 @@ export interface MiningManifest {
   /** Keyed by place id. A mine without an entry is drawn as its stand-in shape. */
   files: Record<string, MineFile>;
   /** The ground of the whole island, in island space. Null: the flat stand-in ground. */
-  terrain: IslandCFile | null;
+  terrain: MiningTerrain | null;
   /** Plants and stones on the terrain: one GPU-instanced node per kind. Null: none. */
   scatter: MiningScatter | null;
+}
+
+/** Ground heights on a coarse grid (row by row along x, rows along z), written by the terrain recipe: what the camera looks at. */
+export interface HeightGrid {
+  x0: number;
+  z0: number;
+  step: number;
+  nx: number;
+  nz: number;
+  y: number[];
+}
+
+export interface MiningTerrain extends IslandCFile {
+  heights: HeightGrid | null;
+}
+
+/** The ground height at (x, z): between the grid's points, never below 0 (the sea bed is no place to look at); 0 outside the grid or without one. */
+export function groundHeight(grid: HeightGrid | null): (x: number, z: number) => number {
+  if (!grid) return () => 0;
+  const { x0, z0, step, nx, nz, y } = grid;
+  return (x, z) => {
+    const fx = (x - x0) / step;
+    const fz = (z - z0) / step;
+    if (fx < 0 || fz < 0 || fx > nx - 1 || fz > nz - 1) return 0;
+    const i = Math.min(Math.floor(fx), nx - 2);
+    const j = Math.min(Math.floor(fz), nz - 2);
+    const u = fx - i;
+    const v = fz - j;
+    const at = (a: number, b: number) => y[b * nx + a]!;
+    const h = (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+    return Math.max(0, h);
+  };
+}
+
+function parseHeights(v: unknown): HeightGrid | null {
+  if (!isObj(v) || !Array.isArray(v.y)) return null;
+  const { x0, z0, step, nx, nz } = v;
+  if (![x0, z0, step, nx, nz].every(isNum) || (step as number) <= 0 || (nx as number) < 2 || (nz as number) < 2) return null;
+  if (v.y.length !== (nx as number) * (nz as number) || !v.y.every(isNum)) return null;
+  return { x0: x0 as number, z0: z0 as number, step: step as number, nx: nx as number, nz: nz as number, y: v.y as number[] };
+}
+
+function parseTerrain(v: unknown): MiningTerrain | null {
+  const f = parseFile(v);
+  return f ? { ...f, heights: parseHeights((v as Record<string, unknown>).heights) } : null;
 }
 
 export interface MiningScatter {
@@ -41,7 +86,7 @@ export function parseMiningManifest(body: unknown): MiningManifest | null {
     const { yardTop: top, crates: c } = v as Record<string, unknown>;
     files[id] = { ...f, yardTop: isNum(top) ? top : 0, crates: isObj(c) && isNum(c.x) && isNum(c.z) ? { x: c.x, z: c.z } : null };
   }
-  return { version: 1, files, terrain: body.terrain === undefined ? null : parseFile(body.terrain), scatter: parseScatter(body.scatter) };
+  return { version: 1, files, terrain: body.terrain === undefined ? null : parseTerrain(body.terrain), scatter: parseScatter(body.scatter) };
 }
 
 function parseScatter(v: unknown): MiningScatter | null {
@@ -68,8 +113,11 @@ export function useMiningManifest(): MiningManifest['files'] {
   return q.data?.files ?? NONE;
 }
 
-/** The island's terrain and scatter files, from the same manifest. Null while loading, on any failure, and when none is listed. */
-export function useMiningLand(): { terrain: IslandCFile | null; scatter: MiningScatter | null } {
+/**
+ * The island's terrain and scatter files, from the same manifest. Null on any failure and when none is listed.
+ * `pending`: the manifest is not answered yet, so it is not known what the island stands on.
+ */
+export function useMiningLand(): { terrain: MiningTerrain | null; scatter: MiningScatter | null; pending: boolean } {
   const q = useQuery<MiningManifest | null>({ queryKey: ['mining-manifest'], queryFn: fetchMiningManifest, staleTime: Infinity, retry: false });
-  return { terrain: q.data?.terrain ?? null, scatter: q.data?.scatter ?? null };
+  return { terrain: q.data?.terrain ?? null, scatter: q.data?.scatter ?? null, pending: q.isPending };
 }

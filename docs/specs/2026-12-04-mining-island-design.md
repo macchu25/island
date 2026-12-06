@@ -308,6 +308,7 @@ Quyết định của builder (không phải của anh, đổi được):
 - **Bờ.** Đường bờ không đều. Bãi cát ở bờ thấp, đá ở bờ cao.
 - **Thứ nối các khu.** Đường mòn từ bến tới từng mỏ, dòng sông của 6.2, và cây cỏ đá rải với mật độ theo loại đất, nên rừng thưa dần khi sang vùng đá hay cát.
 - **Thứ tự.** (a) bố cục mới và độ cao; (b) nền trong game với Mỏ sắt đặt vào sườn đồi, chụp ảnh gửi anh; (c) sông, đường mòn, đá bờ, bến thuyền; (d) cây cỏ rải. Tới (b) là có thứ để anh xem; (c) và (d) làm tiếp, không chờ.
+- **Đã làm khác kế hoạch:** bờ không có dãy khối đá xếp như đảo chính; vách sau là sườn đá liền, đá tảng do phần rải cây đá đặt. Camera nhìn vào mặt đất tại chỗ nó đang nhìn (lưới độ cao thưa, bước 2, nằm trong bảng kê), nên phóng gần ở vùng cao không chui vào đất.
 - **Chưa làm ở lát này:** thang chất lượng 5 mức trên đảo mỏ (vẫn một mức cố định), 7 mô hình mỏ còn lại.
 
 ### 6.7 Kiểm thử Lát B

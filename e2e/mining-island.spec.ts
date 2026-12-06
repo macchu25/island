@@ -261,7 +261,7 @@ test('when the mining manifest cannot be fetched, all eight mines are stand-ins 
 });
 
 test('ten trips between the islands keep the GPU memory level', async ({ page }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(360_000);
   await register(page, 'mswap');
   // Island C as the home island: the two scenes then share slot textures.
   await openIsland(page, STARTERS, false, '&mining=1', 'c');
@@ -278,7 +278,8 @@ test('ten trips between the islands keep the GPU memory level', async ({ page })
   const out = async () => {
     await clickNode(page, 'hit-dock');
     await skip();
-    await expect.poll(() => has(page, 'model-iron'), { timeout: 30_000 }).toBe(true);
+    // The mines are drawn once the terrain is: under the software renderer a late swap can take long.
+    await expect.poll(() => has(page, 'model-iron'), { timeout: 60_000 }).toBe(true);
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(1_500);
   };
@@ -319,6 +320,29 @@ test('a reload on the mining island, with island C as the home island: Mỏ sắ
   await expect.poll(() => page.evaluate(() => (window as unknown as { __island?: Probe }).__island?.hasNode('model-iron') ?? false), { timeout: 30_000 }).toBe(true);
   await expect.poll(() => answered, { timeout: 30_000 }).toEqual(expect.arrayContaining(['rock.webp', 'rock_n.webp', 'timber.webp', 'timber_n.webp']));
   expect(answered.filter((f) => f.includes('@512'))).toEqual([]);
+});
+
+test('the island stands on its terrain: ground, plants, river and pier are drawn, and the camera looks at the raised ground', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  await register(page, 'mland');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await sail(page);
+  await expect.poll(() => has(page, 'mining-terrain'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => has(page, 'mining-scatter'), { timeout: 30_000 }).toBe(true);
+  for (const name of ['terrain', 'river', 'pier']) expect(await has(page, name), name).toBe(true);
+  // Nothing of the failure state: no flat ground, no plinth, no stand-in floor disc.
+  for (const name of ['mining-ground', 'plank-pier', 'plinth-volcano', 'floor-sand']) expect(await has(page, name), name).toBe(false);
+  // Miệng núi lửa stands 4.6 above the sea: opening it puts the camera's target on that ground, not at height 0.
+  await wholeIsland(page);
+  await clickNode(page, 'hit-site-volcano', 1.5);
+  await expect(page.getByTestId('mine-card')).toBeVisible();
+  const target = (await islandProbe(page, (pr: Probe) => pr.camera())).target;
+  expect(target.y).toBeGreaterThan(4);
+  // A ground shader that does not compile would fall back without a failing test: its error is caught here.
+  expect(errors.filter((e) => /WebGLProgram|shader|GLSL/i.test(e))).toEqual([]);
 });
 
 test('the home island never asks for a mining file, with or without the switch', async ({ page }) => {

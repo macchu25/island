@@ -41,6 +41,8 @@ const trip = (placeId: string, readyInS: number, extra: Partial<ExpeditionView> 
 function client(trips: ExpeditionView[], places: unknown[] = PLACES) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(['expeditions'], { places, trips });
+  // The mining manifest is answered and lists nothing: the island is on the flat stand-in ground.
+  qc.setQueryData(['mining-manifest'], null);
   qc.setQueryData(['catalog'], catalog);
   qc.setQueryData(['me'], { player: { id: 'p', email: 'e', displayName: 'a' }, coins: 0, inventory: [], products: [], sessions: [], extractor: { nextClaimAt: null } });
   return (children: ReactNode) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;

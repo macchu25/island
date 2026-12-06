@@ -41,7 +41,7 @@ describe('island camera controls', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
-  type Orbit = { target: { x: number; y: number; z: number }; maxDistance: number };
+  type Orbit = { target: { x: number; y: number; z: number }; maxDistance: number; enableDamping: boolean; update(): void };
   async function mount(node: (focus: CameraFocus | null) => React.ReactNode) {
     let orbit: Orbit | null = null;
     let cam: { position: { x: number; y: number; z: number; distanceTo(v: unknown): number } } | null = null;
@@ -90,6 +90,39 @@ describe('island camera controls', () => {
     // The same key again does nothing; a new key moves again.
     await m.focus({ x: -6, z: -10, key: 2 });
     expect([m.orbit().target.x, m.orbit().target.z]).toEqual([-6, -10]);
+  });
+
+  it('on an island with heights the camera looks at the ground, not at height 0: a focus keeps its view and distance', async () => {
+    const { island, points } = miningFrame(MINING_LAYOUT);
+    const m = await mount((focus) => <IslandControls frame={{ island, points, groundY: (x) => (x < 0 ? 4 : 1) }} focus={focus} />);
+    const before = { ...m.cam().position };
+    const t0 = { ...m.orbit().target };
+    await m.focus({ x: -6, z: -10, key: 1, keepDistance: true });
+    expect([m.orbit().target.x, m.orbit().target.y, m.orbit().target.z]).toEqual([-6, 4, -10]);
+    // The camera keeps its offset from the target: it rises with the ground instead of sinking into it.
+    expect(m.cam().position.y - m.orbit().target.y).toBeCloseTo(before.y - t0.y, 5);
+    await m.focus({ x: 14, z: 2, key: 2, keepDistance: true });
+    expect(m.orbit().target.y).toBe(1);
+  });
+
+  it('a focus stops the glide a drag left behind: the camera rests on the focus point', async () => {
+    const { island, points } = miningFrame(MINING_LAYOUT);
+    const m = await mount((focus) => <IslandControls frame={{ island, points }} focus={focus} />);
+    // The controls keep the rest of a drag inside; an update with damping off applies and clears it. The focus must
+    // run one such update before it places the camera (the browser test "a trip row in the HUD" shows the effect).
+    const c = m.orbit();
+    const damping: boolean[] = [];
+    const update = c.update.bind(c);
+    c.update = () => {
+      damping.push(c.enableDamping);
+      update();
+    };
+    await m.focus({ x: -6, z: -10, key: 1, keepDistance: true });
+    expect(damping).toContain(false);
+    expect(c.enableDamping).toBe(true);
+    for (let i = 0; i < 30; i++) c.update();
+    expect(c.target.x).toBeCloseTo(-6, 5);
+    expect(c.target.z).toBeCloseTo(-10, 5);
   });
 
   it('a focus that keeps the distance only pans: the player keeps their zoom', async () => {

@@ -1,5 +1,5 @@
 import { useThree } from '@react-three/fiber';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { NdcRect } from '../island/camera';
 import { Atmosphere, FillLights, SunLight } from '../island/c/IslandCScene';
 import { FLAT_SEA, lin } from '../island/c/look';
@@ -7,12 +7,12 @@ import { E2EProbe, e2eProbeEnabled } from '../island/E2EProbe';
 import { IslandControls, type CameraFocus } from '../island/IslandControls';
 import { useUi } from '../state/ui';
 import { MINING_CENTRE, MINING_SHADOW_BOX, miningFrame } from './frame';
-import { LandContext } from './land';
+import { LandContext, type LandState } from './land';
 import { MINING_LAYOUT } from './layout';
-import { useMiningLand } from './manifest';
+import { groundHeight, useMiningLand } from './manifest';
 import { Sites } from './Sites';
 import { MineModelsProvider } from './MineModels';
-import { Scatter, Terrain } from './Terrain';
+import { preloadScatter, Scatter, Terrain } from './Terrain';
 import { STANDIN_TOPS } from './standins';
 import { Workers } from './Workers';
 
@@ -66,21 +66,24 @@ function FlatGround() {
 }
 
 /**
- * The ground and the sites. A component of its own: its state (is the terrain drawn) and the manifest query
+ * The ground and the sites. A component of its own: its state (what the island stands on) and the manifest query
  * re-render only this part, never the working monsters beside it.
  */
 function Land() {
-  const { terrain, scatter } = useMiningLand();
-  // True while the terrain file is drawn: the sites then stand on it, without plinths and floor discs.
-  const [land, setLand] = useState(false);
+  const { terrain, scatter, pending } = useMiningLand();
+  const [drawn, setDrawn] = useState<LandState>('pending');
+  const state: LandState = pending ? 'pending' : terrain ? drawn : 'flat';
+  useEffect(() => {
+    if (terrain && scatter) preloadScatter(scatter);
+  }, [terrain, scatter]);
   return (
     <MineModelsProvider>
-      {terrain ? <Terrain file={terrain} fallback={<FlatGround />} onLand={setLand} /> : <FlatGround />}
+      {state === 'flat' && <FlatGround />}
+      {terrain && <Terrain file={terrain} onState={setDrawn} />}
       {/* Plants stand on the terrain's heights: without it they would float over the flat ground. */}
-      {land && scatter && <Scatter file={scatter} />}
-      <LandContext.Provider value={land}>
-        <Sites />
-      </LandContext.Provider>
+      {state === 'terrain' && scatter && <Scatter file={scatter} />}
+      {/* Until it is known what the island stands on, no mine is drawn: nothing floats, no failure state flashes. */}
+      <LandContext.Provider value={state === 'terrain'}>{state !== 'pending' && <Sites />}</LandContext.Provider>
     </MineModelsProvider>
   );
 }
@@ -111,6 +114,9 @@ export function MiningScene({ hudRects, onDpr }: { hudRects?: () => NdcRect[]; o
     setDpr(MINING_DPR);
     gl.shadowMap.needsUpdate = true;
   }, [gl, setDpr, onDpr]);
+  // The camera's target rests on the terrain's heights (a coarse grid in the manifest); 0 without them.
+  const heights = useMiningLand().terrain?.heights ?? null;
+  const frame = useMemo(() => ({ ...FRAME, groundY: groundHeight(heights) }), [heights]);
   const request = useUi((s) => s.focus);
   const focus = useMemo<CameraFocus | null>(() => {
     const site = request ? MINING_LAYOUT.sites[request.placeId] : undefined;
@@ -122,7 +128,7 @@ export function MiningScene({ hudRects, onDpr }: { hudRects?: () => NdcRect[]; o
       <SunLight level={MINING_LEVEL} centre={MINING_CENTRE} box={MINING_SHADOW_BOX} />
       <FillLights centre={MINING_CENTRE} />
       <MiningWorld />
-      <IslandControls frame={FRAME} avoid={hudRects} focus={focus} />
+      <IslandControls frame={frame} avoid={hudRects} focus={focus} />
       {e2eProbeEnabled() && <E2EProbe island={MINING_LAYOUT.island} />}
     </>
   );

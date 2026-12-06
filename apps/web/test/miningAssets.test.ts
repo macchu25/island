@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MINING_LAYOUT } from '../src/mining/layout';
+import { groundHeight } from '../src/mining/manifest';
 
 /**
  * The shipped mining files (apps/web/public/assets/mining), written by art/blender/mining/build.py and pack.mjs:
@@ -11,7 +12,7 @@ const DIR = `${join(__dirname, '../public/assets/mining')}/`;
 
 interface Entry { file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number }[]; crates?: { x: number; z: number } }
 interface ScatterEntry { file: string; bytes: number; kinds: { name: string; count: number; tris: number }[]; clear: number; lowest: number }
-interface TerrainEntry { file: string; tris: number; bytes: number; drawCalls: number; siteY: Record<string, number>; river: { top: number; mouth: number } }
+interface TerrainEntry { file: string; tris: number; bytes: number; drawCalls: number; sites: Record<string, [number, number, number]>; river: { top: number; mouth: number }; heights: { x0: number; z0: number; step: number; nx: number; nz: number; y: number[] } }
 const manifest = (): { version: number; files: Record<string, Entry>; terrain?: TerrainEntry; scatter?: ScatterEntry } => JSON.parse(readFileSync(`${DIR}manifest.json`, 'utf8'));
 
 interface GltfNode { name?: string; translation?: [number, number, number] }
@@ -71,9 +72,20 @@ describe('shipped mining files', () => {
     expect(t.tris).toBeLessThanOrEqual(40_000);
     expect(t.bytes).toBeLessThanOrEqual(1_500_000);
     expect(t.drawCalls).toBeLessThanOrEqual(8);
-    // Measured by the pack on the exported file, not taken from the recipe.
-    expect(Object.keys(t.siteY).sort()).toEqual(Object.keys(MINING_LAYOUT.sites).sort());
-    for (const [id, y] of Object.entries(t.siteY)) expect(Math.abs(y - MINING_LAYOUT.sites[id]!.y), id).toBeLessThanOrEqual(0.02);
+    // Where the terrain was built for each site (x, z) and the height the pack measured there on the exported file:
+    // a site moved in the layout without a terrain rebuild fails here.
+    expect(Object.keys(t.sites).sort()).toEqual(Object.keys(MINING_LAYOUT.sites).sort());
+    for (const [id, [x, y, z]] of Object.entries(t.sites)) {
+      const s = MINING_LAYOUT.sites[id]!;
+      expect(x, id).toBeCloseTo(s.x, 3);
+      expect(z, id).toBeCloseTo(s.z, 3);
+      expect(Math.abs(y - s.y), id).toBeLessThanOrEqual(0.02);
+    }
+    // The coarse height grid the camera uses: it covers the island and agrees with the site heights.
+    const at = groundHeight(t.heights);
+    for (const [id, s] of Object.entries(MINING_LAYOUT.sites)) expect(at(s.x, s.z), id).toBeCloseTo(s.y, 1);
+    expect(t.heights.x0).toBeLessThanOrEqual(-MINING_LAYOUT.island.rx);
+    expect(t.heights.x0 + (t.heights.nx - 1) * t.heights.step).toBeGreaterThanOrEqual(MINING_LAYOUT.island.rx);
   });
 
   it('plants and stones: at most 14 kinds, none on a site, none under water; the whole island stays inside 300,000 triangles and 8 MB', () => {

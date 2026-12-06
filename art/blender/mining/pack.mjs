@@ -126,15 +126,18 @@ async function packTerrain(info) {
   const before = statSync(path).size;
   for (const [x, y, z, r] of info.flat) {
     const hs = heightsNear(doc, x, z, r);
+    if (hs.length === 0) fail(`${file}: no ground vertex within ${r} of (${x.toFixed(2)}, ${z.toFixed(2)}): the check would pass on nothing`);
     const off = hs.reduce((worst, h) => Math.max(worst, Math.abs(h - y)), 0);
     if (off > info.flatTol) fail(`${file}: the ground is ${off.toFixed(3)} off height ${y} within ${r} of (${x.toFixed(2)}, ${z.toFixed(2)})`);
   }
-  const siteY = {};
+  // Where each site was built (x, z from the recipe's layout) and the height measured there on the exported file.
+  const sites = {};
   for (const [id, [x, y, z]] of Object.entries(info.sites)) {
     const hs = heightsNear(doc, x, z, 1.0);
     if (hs.length === 0) fail(`${file}: no ground at site ${id}`);
-    siteY[id] = Math.round((hs.reduce((a, b) => a + b, 0) / hs.length) * 1000) / 1000;
-    if (Math.abs(siteY[id] - y) > info.flatTol) fail(`${file}: site ${id} is at ${siteY[id]}, the layout says ${y}`);
+    const measured = Math.round((hs.reduce((a, b) => a + b, 0) / hs.length) * 1000) / 1000;
+    if (Math.abs(measured - y) > info.flatTol) fail(`${file}: site ${id} is at ${measured}, the layout says ${y}`);
+    sites[id] = [x, measured, z];
   }
   const raw = measure(doc, file, TERRAIN_MATERIAL);
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high' }));
@@ -160,7 +163,7 @@ async function packTerrain(info) {
       }
     }
   }
-  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: [], siteY };
+  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: [], sites, heights: info.heights };
   if (Number.isFinite(river.top)) entry.river = { top: Math.round(river.top * 100) / 100, mouth: Math.round(river.mouth * 100) / 100 };
   for (const [k, max] of Object.entries(TERRAIN_BUDGET)) if (entry[k] > max) fail(`${file} ${k} ${entry[k]} > ${max}`);
   manifest.terrain = entry;

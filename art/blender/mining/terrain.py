@@ -152,14 +152,15 @@ def height_dry(x, z):
 
 # The river (design 6.2): from the foot of the volcano past Sông đãi vàng into the sea, east of the paths' main
 # trunk. Way points in three.js ground axes, set on the 1.5 island.
-RIVER_BED, RIVER_FLAT, RIVER_BANK, RIVER_HALF = 0.35, 0.8, 2.4, 1.05
+RIVER_BED, RIVER_FLAT, RIVER_BANK, RIVER_HALF = 0.35, 0.8, 2.4, 1.75    # the water's edge lies inside the bank
 
 
 def plan_river():
     """Samples (x, z, water surface) every 0.5 along the course. The surface only ever goes down: where the land
     would rise in front of the water, the bed is cut through it."""
     k = L['scale'] / 1.5
-    pts = [(16, -14), (17, -7), (13, 1), (10.5, 7), (9.8, 10.5), (10.5, 15), (10, 20.5), (8.8, 25.5), (8.2, 31), (8, 37)]
+    # every point is at least RIVER_BANK outside every site's radius: the cut never reaches a site's flat ground
+    pts = [(17.5, -13.5), (17.5, -7), (13, 1), (11.6, 7), (11.2, 10.5), (10.8, 15), (9.3, 20.5), (8.6, 25.5), (8.2, 31), (8, 37)]
     run = C.resample(C.chaikin([(x * k, z * k) for x, z in pts], 3), 0.5)
     out, level = [], 1e9
     for x, z in run:
@@ -187,8 +188,13 @@ def river_at(x, z):
 def height(x, z):
     h = height_dry(x, z)
     d, level = river_at(x, z)
-    if d < RIVER_BANK and level - RIVER_BED < h:
-        h = lerp(level - RIVER_BED, h, smoothstep(RIVER_FLAT, RIVER_BANK, d))
+    if d < RIVER_BANK:
+        if level - RIVER_BED < h:
+            h = lerp(level - RIVER_BED, h, smoothstep(RIVER_FLAT, RIVER_BANK, d))
+        # Where the land beside the river is lower than the water (a river along a slope), a low levee holds it:
+        # from 1.5 out, the ground is at least just above the water, easing off toward the bank's end.
+        if d > 1.5 and level > SEA + 0.05:
+            h = max(h, level + 0.04 - 2.0 * max(0.0, d - 2.0))
     return h
 
 
@@ -456,7 +462,7 @@ def build_river():
         bx, bz, _ = RIVER[min(i + 1, n - 1)]
         tl = math.hypot(bx - ax, bz - az)
         nx, nz = -(bz - az) / tl, (bx - ax) / tl
-        half = RIVER_HALF * (0.55 + 0.45 * smoothstep(0, 8, i))         # a narrow spring that widens
+        half = RIVER_HALF
         verts += [(x + nx * half, -(z + nz * half), level), (x - nx * half, -(z - nz * half), level)]
         if i:
             a = 2 * (i - 1)
@@ -579,11 +585,11 @@ def build_terrain():
 
 
 def flat_points():
-    """Where the exported ground must be flat, in three.js axes: [x, y, z, radius]. A site's centre disc (inside
-    the part a `rise` lifts) and every standing point of its yards."""
+    """Where the exported ground must be flat, in three.js axes: [x, y, z, radius]. A site's whole disc (for a site
+    with `rise`, the part its hill does not lift) and every standing point of its yards."""
     out = []
     for key, s in SITES.items():
-        out.append([s['x'], s['y'], s['z'], min(s['r'] - 0.4, 2.6)])
+        out.append([s['x'], s['y'], s['z'], 2.6 if s.get('rise') else s['r'] - 0.05])
         for yd in s['yards'].values():
             for dx in (-1.05, 1.05):                # apps/web/src/mining/layout.ts STAND_GAP / 2
                 # as much room around the monster as the site's flat ground has there, at most 0.9
@@ -603,9 +609,21 @@ def main():
     river = build_river()
     pier = build_woodwork()
     for x, y, z, r in flat_points():            # the functions themselves, before the export
-        for dx, dz in ((0, 0), (r, 0), (-r, 0), (0, r), (0, -r)):
-            if abs(height(x + dx, z + dz) - y) > 1e-6:
+        ring = [(0.0, 0.0)] + [(r * math.cos(a * math.pi / 12), r * math.sin(a * math.pi / 12)) for a in range(24)]
+        for dx, dz in ring:
+            if abs(height(x + dx, z + dz) - y) > FLAT_TOL / 2:      # half of what the pack allows on the exported file
                 raise RuntimeError('the ground is not flat at (%.2f, %.2f): %.3f, wanted %.3f' % (x + dx, z + dz, height(x + dx, z + dz), y))
+    for i, (x, z, level) in enumerate(RIVER):   # the water's edge is in the bank, never in the air
+        if level <= SEA + 0.05:                 # the sea covers the mouth
+            break
+        ax, az, _ = RIVER[max(i - 1, 0)]
+        bx, bz, _ = RIVER[min(i + 1, len(RIVER) - 1)]
+        tl = math.hypot(bx - ax, bz - az)
+        half = RIVER_HALF
+        for side in (-1, 1):
+            ex, ez = x - side * (bz - az) / tl * half, z + side * (bx - ax) / tl * half
+            if height(ex, ez) < level - 0.05:
+                raise RuntimeError('the river edge hangs %.2f above the ground at (%.1f, %.1f)' % (level - height(ex, ez), ex, ez))
     path = os.path.join(out_dir, 'terrain.glb')
     C.set_sides(set())
     C.export_selected(path, [o, river, pier])
@@ -616,7 +634,13 @@ def main():
         raise RuntimeError('terrain.glb is %d bytes before compression' % stats['bytes'])
     side_path = os.path.join(out_dir, 'sidecar.json')
     sidecar = json.load(open(side_path)) if os.path.exists(side_path) else {}
-    sidecar['@terrain'] = dict(file='terrain.glb', flat=flat_points(), flatTol=FLAT_TOL,
+    # Heights on a coarse grid for the game's camera (its target rests on the ground): the recipe's own function.
+    gstep = 2.0
+    gx0, gz0 = ISL['cx'] - math.ceil(ISL['rx'] * 1.13 / gstep) * gstep, ISL['cz'] - math.ceil(ISL['rz'] * 1.13 / gstep) * gstep
+    gnx, gnz = int(round(2 * (ISL['cx'] - gx0) / gstep)) + 1, int(round(2 * (ISL['cz'] - gz0) / gstep)) + 1
+    grid = dict(x0=gx0, z0=gz0, step=gstep, nx=gnx, nz=gnz,
+                y=[round(height(gx0 + i * gstep, gz0 + j * gstep), 2) for j in range(gnz) for i in range(gnx)])
+    sidecar['@terrain'] = dict(file='terrain.glb', flat=flat_points(), flatTol=FLAT_TOL, heights=grid,
                                sites={k: [s['x'], s['y'], s['z']] for k, s in SITES.items()})
     build_scatter()
     kinds, sstats = export_scatter(os.path.join(out_dir, 'scatter.glb'))

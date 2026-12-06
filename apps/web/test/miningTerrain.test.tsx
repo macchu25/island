@@ -12,7 +12,8 @@ vi.mock('../src/island/c/materials', async (orig) => {
   return { ...(await orig<typeof import('../src/island/c/materials')>()), defaultTextureLoad: () => async () => new Texture() };
 });
 
-const load = vi.hoisted(() => ({ fail: false, failScatter: false, urls: [] as string[] }));
+const load = vi.hoisted(() => ({ fail: false, failScatter: false, pending: false, urls: [] as string[] }));
+const NEVER = new Promise<never>(() => {});
 function tri(name: string, material: string): Mesh {
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
@@ -29,6 +30,7 @@ vi.mock('@react-three/drei', async (orig) => ({
       return { scene: new Group().add(tri('pine-a', 'slot:grass')) };
     }
     if (load.fail) throw new Error('file did not load');
+    if (load.pending) throw NEVER; // still loading: React suspends
     return { scene: new Group().add(tri('terrain', 'look:terrain')) };
   },
 }));
@@ -58,6 +60,7 @@ const SITES = Object.keys(MINING_LAYOUT.sites);
 beforeEach(() => {
   load.fail = false;
   load.failScatter = false;
+  load.pending = false;
   load.urls.length = 0;
   useUi.setState({ panel: 'none', behind: 'none', selectedChemicalId: null, pulse: null, scene: 'mining', mineId: null, sailing: null, focus: null });
 });
@@ -100,6 +103,18 @@ describe('the ground of the mining island', () => {
     expect(material.vertexColors).toBe(true);
     expect(typeof material.userData.sync).toBe('function');
     expect(ground.receiveShadow).toBe(true);
+    expect(has(r.scene, 'sea')).toBe(true);
+  });
+
+  it('while the terrain is still loading nothing of the failure state shows: no flat ground, no plinths, no mines yet', async () => {
+    load.pending = true;
+    const r = await world({ version: 1, files: {}, terrain: TERRAIN, scatter: SCATTER });
+    expect(has(r.scene, 'mining-ground')).toBe(false);
+    expect(has(r.scene, 'plank-pier')).toBe(false);
+    for (const id of SITES) {
+      expect(has(r.scene, `plinth-${id}`), id).toBe(false);
+      expect(has(r.scene, `shape-${id}`), id).toBe(false);
+    }
     expect(has(r.scene, 'sea')).toBe(true);
   });
 

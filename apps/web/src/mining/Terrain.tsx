@@ -1,11 +1,12 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { InstancedMesh, Material, Mesh, Object3D } from 'three';
 import type { IslandCFile } from '../island/c/manifest';
 import type { MaterialLibrary } from '../island/c/materials';
 import { prepare } from '../island/c/Modules';
 import { LOAD_TIMEOUT_MS } from '../island/c/tier';
+import type { LandState } from './land';
 import { MINING_DIR, type MiningScatter } from './manifest';
 import { Boundary, useMineShared, type Shared } from './MineModels';
 import { terrainMaterial } from './terrainMaterial';
@@ -91,12 +92,17 @@ export function Scatter({ file }: { file: MiningScatter }) {
   );
 }
 
+/** Starts the scatter download before the terrain is drawn, so the plants do not arrive a file later. */
+export function preloadScatter(file: MiningScatter): void {
+  (useGLTF as unknown as { preload?: (url: string, draco: boolean, meshopt: boolean) => void }).preload?.(`${MINING_DIR}/${file.file}`, false, true);
+}
+
 /**
- * The ground of the mining island from its file. `fallback` (the flat stand-in ground) shows until the file is
- * ready, and stays when it fails or is still not there after LOAD_TIMEOUT_MS. `onLand` tells whether the terrain is
- * drawn, so the sites know what they stand on. Must be inside MineModelsProvider.
+ * The ground of the mining island from its file. Draws nothing until the file is ready. `onState` reports `terrain`
+ * once it is drawn and `flat` when it failed or is still not there after LOAD_TIMEOUT_MS (the caller then draws the
+ * flat stand-in ground). Must be inside MineModelsProvider.
  */
-export function Terrain({ file, fallback, onLand }: { file: IslandCFile; fallback: ReactNode; onLand: (drawn: boolean) => void }) {
+export function Terrain({ file, onState }: { file: IslandCFile; onState: (state: LandState) => void }) {
   const shared = useMineShared();
   const [failed, setFailed] = useState(false);
   const ready = useRef(false);
@@ -104,11 +110,11 @@ export function Terrain({ file, fallback, onLand }: { file: IslandCFile; fallbac
     () => [
       (drawn: boolean) => {
         if (drawn) ready.current = true;
-        onLand(drawn);
+        onState(drawn ? 'terrain' : 'pending');
       },
       () => setFailed(true),
     ],
-    [onLand],
+    [onState],
   );
   useEffect(() => {
     const t = setTimeout(() => {
@@ -116,10 +122,13 @@ export function Terrain({ file, fallback, onLand }: { file: IslandCFile; fallbac
     }, LOAD_TIMEOUT_MS);
     return () => clearTimeout(t);
   }, []);
-  if (!shared || failed) return <>{fallback}</>;
+  useEffect(() => {
+    if (failed) onState('flat');
+  }, [failed, onState]);
+  if (!shared || failed) return null;
   return (
     <Boundary onError={onError}>
-      <Suspense fallback={fallback}>
+      <Suspense fallback={null}>
         <Loaded file={file} shared={shared} onLand={onDrawn} />
       </Suspense>
     </Boundary>

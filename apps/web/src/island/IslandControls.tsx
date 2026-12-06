@@ -51,9 +51,14 @@ export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, foc
   useEffect(() => {
     const c = ref.current;
     if (!c || !focus) return;
+    // A drag leaves the camera gliding (damping). One update without damping applies what is left of the glide
+    // and clears it, so it cannot carry the camera off the focus point afterwards.
+    c.enableDamping = false;
+    c.update();
+    c.enableDamping = true;
     const offset = camera.position.clone().sub(c.target);
     if (!focus.keepDistance) offset.setLength(Math.min(offset.length(), FOCUS_DISTANCE));
-    c.target.set(focus.x, 0, focus.z);
+    c.target.set(focus.x, frame.groundY?.(focus.x, focus.z) ?? 0, focus.z);
     camera.position.copy(c.target).add(offset);
     userMoved.current = true;
     c.update();
@@ -75,12 +80,15 @@ export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, foc
     const k = clampTargetInto(t.x, t.z, scratch, frame.island);
     const dx = k.x - t.x;
     const dz = k.z - t.z;
-    if (dx !== 0 || dz !== 0 || t.y !== 0) {
+    // The target rests on the ground (0 on a flat island): at the closest zoom the camera then stays above the
+    // land it looks at, also where the land is high.
+    const y = frame.groundY?.(k.x, k.z) ?? 0;
+    if (dx !== 0 || dz !== 0 || t.y !== y) {
       // Move the camera by the same offset so the view angle and distance do not change.
       camera.position.x += dx;
       camera.position.z += dz;
-      camera.position.y -= t.y;
-      t.set(k.x, 0, k.z);
+      camera.position.y += y - t.y;
+      t.set(k.x, y, k.z);
     }
   }, [camera, scratch, frame]);
 
