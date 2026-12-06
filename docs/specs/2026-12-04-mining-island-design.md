@@ -289,6 +289,27 @@ Số tham chiếu: đảo chính, bản diễn tập, vẽ 354.902 tam giác đ�
 
 Trong lúc xây, người chơi vẫn dùng bảng danh sách (đã có luật từ Lát A). Đảo khai thác chỉ hiện với công tắc URL cho tới bước 5.
 
+### 6.8 Ngoại cảnh nối các khu (bổ sung 2026-12-06)
+
+Phản hồi của anh sau khi xem Mỏ sắt trong game: "nó chưa tự nhiên lắm và có vẻ đảo hơi nhỏ, ngoài ra tôi muốn tập trung ngoại cảnh hơn nữa dù các khu khác nhau nhưng cũng mix nhau tự nhiên nhờ phần ngoại cảnh". Hình Mỏ sắt chưa được duyệt. Cổng trước 7 mỏ còn lại vẫn đóng.
+
+Yêu cầu của anh:
+
+- Đảo trông tự nhiên.
+- Đảo rộng hơn.
+- Ngoại cảnh là thứ nối các khu: mỗi khu khác nhau, nhưng chuyển sang nhau tự nhiên.
+
+Quyết định của builder (không phải của anh, đổi được):
+
+- **Kích thước là một con số.** Tệp bố cục có `scale`. Bán kính đảo, bến thuyền và vị trí các mỏ nhân với số đó; bán kính mỏ và bãi đứng giữ nguyên. Giá trị đầu: 1,5 (đảo 45 x 36, trước là 30 x 24). Đổi số này chỉ tốn một lần dựng lại nền.
+- **Mỏ không nhỏ đi trên màn hình.** Khung nhìn đầu chỉ lấy phần đảo gần bến; mỏ ở khung nhìn đầu phải rộng ít nhất bằng trước (mốc: Mỏ sắt rộng 205 điểm ảnh trên màn 1600). Thu nhỏ hết cỡ thì thấy cả đảo.
+- **Một nền liền, không còn đĩa tròn.** Nền là một lưới độ cao phủ cả đảo. Ba loại mặt đất có sẵn (cỏ, đá, cát) được trộn theo trọng số ở từng đỉnh, nên ranh giới giữa hai loại là một dải chuyển, không phải một đường. Mỗi mỏ nhuộm màu đất của nó ra nền xung quanh, mép loang không đều. Đĩa nền của khối tạm và đĩa bụi quặng của Mỏ sắt bị bỏ.
+- **Độ cao.** Bờ gần bến thấp, đất cao dần về phía sau, sau cùng là vách. Mỗi mỏ là một khoảng phẳng. Mỏ có phần núi (Mỏ sắt) được nền nâng lên ở phía sau, để trông như khoét vào sườn đồi.
+- **Bờ.** Đường bờ không đều. Bãi cát ở bờ thấp, đá ở bờ cao.
+- **Thứ nối các khu.** Đường mòn từ bến tới từng mỏ, dòng sông của 6.2, và cây cỏ đá rải với mật độ theo loại đất, nên rừng thưa dần khi sang vùng đá hay cát.
+- **Thứ tự.** (a) bố cục mới và độ cao; (b) nền trong game với Mỏ sắt đặt vào sườn đồi, chụp ảnh gửi anh; (c) sông, đường mòn, đá bờ, bến thuyền; (d) cây cỏ rải. Tới (b) là có thứ để anh xem; (c) và (d) làm tiếp, không chờ.
+- **Chưa làm ở lát này:** thang chất lượng 5 mức trên đảo mỏ (vẫn một mức cố định), 7 mô hình mỏ còn lại.
+
 ### 6.7 Kiểm thử Lát B
 
 - Đơn vị: tệp bố cục (mỏ không chồng nhau, sân làm việc nằm trong mỏ), bảng kê và ngân sách, sân làm việc phẳng (kiểm tra từ tệp xuất), trạng thái biển theo dữ liệu chuyến, chọn sân theo phương án.
