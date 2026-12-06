@@ -308,13 +308,21 @@
    button's centre, each label on a plate under its button. Closed, the items wait folded toward the button,
    transparent and out of reach (inert, no pointer events). CommandFan.tsx sets --d, the stagger. ---------- */
 
+/* The row is anchored by its foot: the round faces of its lowest line sit level with the command button's centre
+   (--fan-under is the space under a face: the 8 px gap plus the 20 px label line). A window too narrow for one row
+   wraps the row upward (wrap-reverse), so no button ever leaves the screen. */
 .hud-fan {
+  --fan-under: 28px;
   position: absolute;
   right: calc(100% + 16px);
-  top: calc(50% - var(--hud-fan-btn) / 2);
+  bottom: calc(50% - var(--hud-fan-btn) / 2 - var(--fan-under));
   display: flex;
+  width: max-content;
+  max-width: calc(100vw - var(--hud-cmd) - 2 * var(--hud-cmd-gap) - 16px);
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
   align-items: flex-start;
-  gap: 6px;
+  gap: 14px 6px;
   margin: 0;
   padding: 0;
   list-style: none;
