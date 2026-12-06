@@ -38,7 +38,7 @@ function Pedestal() {
 export function AuthScreen() {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   return (
-    <main className="auth-screen font-body text-fg" style={{ backgroundImage: `url("${LOGIN_BACKDROP}")` }}>
+    <main className="map-ui auth-screen font-body text-fg" style={{ backgroundImage: `url("${LOGIN_BACKDROP}")` }}>
       <div aria-hidden="true" className="auth-shade" />
       <div className="auth-mark">
         <Emblem />

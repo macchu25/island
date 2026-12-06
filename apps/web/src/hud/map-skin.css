@@ -303,3 +303,74 @@
   clip-path: none;
   border-radius: 12px;
 }
+
+/* ---------- The title screen (AuthScreen.tsx puts .map-ui on it): warm dusk shade, a carved wordmark, wooden pedestals
+   lit by lantern light, the card as a wood board. Rules repeat the auth selector so they win over auth.css, which loads
+   after this file. ---------- */
+
+.map-ui.auth-screen .auth-shade {
+  background:
+    radial-gradient(ellipse 75% 70% at 45% 50%, transparent 55%, rgb(24 12 4 / 0.7) 100%),
+    linear-gradient(270deg, rgb(40 24 12 / 0.88) 0, rgb(40 24 12 / 0.7) 30%, rgb(40 24 12 / 0.15) 56%, transparent 70%),
+    linear-gradient(180deg, rgb(40 24 12 / 0.7) 0, rgb(40 24 12 / 0.25) 22%, transparent 38%),
+    linear-gradient(0deg, rgb(40 24 12 / 0.5) 0, transparent 30%);
+}
+.map-ui.auth-screen .auth-title {
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fff1cf;
+  text-shadow: 0 3px 0 #6e4627, 0 6px 0 #3a2208, 0 0 24px rgb(var(--hud-rgb) / 0.45);
+}
+.map-ui .auth-emblem path:nth-child(1) {
+  fill: #f6e7c8;
+  stroke: #6e4627;
+  stroke-width: 4;
+}
+.map-ui .auth-emblem path:nth-child(2) {
+  stroke: #b07a14;
+  stroke-opacity: 0.6;
+}
+.map-ui .auth-emblem path:nth-child(3) {
+  stroke: #5a3a1e;
+}
+.map-ui .auth-beam {
+  background: linear-gradient(0deg, rgb(var(--hud-rgb) / 0.3), rgb(var(--hud-rgb) / 0));
+}
+.map-ui .auth-base ellipse:nth-child(1) {
+  fill: #3a2410;
+  stroke: #e8cf9f;
+  stroke-opacity: 0.7;
+}
+.map-ui .auth-base ellipse:nth-child(2) {
+  fill: #7a4e2d;
+  stroke: #e8cf9f;
+}
+.map-ui .auth-base ellipse:nth-child(3) {
+  fill: #ffd27a;
+  fill-opacity: 0.4;
+}
+.map-ui .auth-tab {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.map-ui .auth-tab::before {
+  clip-path: none;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--hud-rgb) / 0.5);
+}
+.map-ui .auth-label {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--fg-soft);
+}
+.map-ui .auth-well::before {
+  clip-path: none;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--hud-rgb) / 0.45);
+}
+.map-ui .auth-submit .hud-btn {
+  letter-spacing: 0.01em;
+}
+.map-ui .auth-well--err::before {
+  box-shadow: inset 0 0 0 1.5px rgb(var(--alert-rgb) / 0.85);
+}
