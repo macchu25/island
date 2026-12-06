@@ -104,7 +104,7 @@ export function CommandFan({ onSettings, onOpenChange }: { onSettings(): void; o
           const pid = `${fanId}-pip-${i}`;
           const style = { '--d': `${(entries.length - 1 - i) * STAGGER_MS}ms` } as CSSProperties;
           return (
-            <li key={it.key} className="hud-fan-item" style={style}>
+            <li key={it.key} data-room={it.key} className="hud-fan-item" style={style}>
               <button
                 ref={(el) => { items.current[i] = el; }}
                 type="button"
