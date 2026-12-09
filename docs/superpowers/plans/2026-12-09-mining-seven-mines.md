@@ -22,7 +22,7 @@
 - Every mine names a crate point: flat (at most 0.1 high inside a 1.5 x 0.9 box), inside the site, outside the yards.
 - Reduced motion: every mover stays at rest, vapour does not move.
 - Desktop only. No phone layouts. Player-facing text is not added or changed.
-- Heavy jobs run one at a time on this machine, across sessions. Before Blender, vitest or Playwright: `pgrep -af '[b]lender|[v]itest|[p]laywright'` must print nothing; wait and retry if it does.
+- Heavy jobs run one at a time on this machine, across sessions. Before Blender, vitest or Playwright: `pgrep -af '[b]lender|[v]itest|[p]laywright test|[s]hot.mjs' | grep -v 'playwright/mcp'` must print nothing; wait and retry if it does (idle `@playwright/mcp` helpers are not heavy jobs).
 - E2E for this branch uses a private database and its own ports (the controller supplies the config). Never `chemimon_test`, never ports 3111/5183/3131/5283.
 - Commits use the repo-local identity (`macchu25 <macchu25@users.noreply.github.com>`). No push, no merge.
 
