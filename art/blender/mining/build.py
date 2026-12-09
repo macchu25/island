@@ -16,6 +16,7 @@ open side of a mine faces Blender -y.
 """
 import json
 import math
+import random
 import os
 import sys
 import types
@@ -214,6 +215,89 @@ def build_iron(site):
         C.box((lx, py, 1.6), (0.2, 0.2, 0.26), 'lamp', 'iron')
         C.box((lx, py, 1.76), (0.26, 0.26, 0.05), 'iron', 'iron')
         glow('lantern', lx, py, 1.6)
+    build_iron_detail(site)
+
+
+def chunk(x, y, r, mkey, seed):
+    """A loose lump of ore lying on the hill or the pit floor."""
+    o = C.sphere((x, y, iron_height(x, y) + r * 0.22), r, mkey, 'iron', segs=7, rings=5, scale=(1.0, 0.85, 0.7))
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    C.lumpy(o, 0.22 * r, 4.0 / r * 0.2, seed)
+
+
+def ladder(x0, y0, x1, y1, z1):
+    """A ladder from the ground at (x0, y0) up to height z1 at (x1, y1): two rails and rungs."""
+    d = math.hypot(x1 - x0, y1 - y0)
+    yaw, pitch, ln = math.atan2(y1 - y0, x1 - x0), -math.atan2(z1, d), math.hypot(d, z1)
+    px, py = -math.sin(yaw), math.cos(yaw)
+    for side in (-0.17, 0.17):
+        C.box(((x0 + x1) / 2 + px * side, (y0 + y1) / 2 + py * side, z1 / 2 + 0.03), (ln + 0.3, 0.05, 0.06), 'timber', 'iron', rot=(0, pitch, yaw))
+    for i in range(1, 6):
+        t = i / 6
+        C.box((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z1 * t + 0.04), (0.04, 0.4, 0.04), 'timber_dark', 'iron', rot=(0, 0, yaw))
+
+
+def tool(x, y, yaw, kind):
+    """A pick or a shovel leaning on the rack at (x, y)."""
+    C.box((x, y - 0.1, 0.44), (0.04, 0.04, 0.95), 'timber', 'iron', rot=(0.2, 0, 0))
+    if kind == 'pick':
+        C.box((x, y - 0.02, 0.84), (0.5, 0.05, 0.06), 'iron', 'iron', rot=(0, 0.12, yaw))
+    else:
+        C.box((x, y - 0.2, 0.09), (0.2, 0.05, 0.26), 'iron', 'iron', rot=(0.2, 0, 0))
+
+
+def build_iron_detail(site):
+    """The small things of a working mine: loose ore, shoring in the trench, a winding wheel, ladders, tools, timber."""
+    rr = random.Random(907)
+    placed = 0
+    while placed < 22:                                              # loose ore on the terraces, in its seam's colour
+        a, rho = rr.uniform(0.0, 2 * math.pi), rr.uniform(1.95, 4.2)
+        x, y = rho * math.cos(a), rho * math.sin(a)
+        if y < -0.9 or abs(x) < 1.0 or iron_height(x, y) < 0.3:
+            continue
+        key = ('ore_red' if x < 0 else 'ore_black') + rr.choice(('', '_dark'))
+        chunk(x, y, rr.uniform(0.1, 0.2), key, 300 + placed)
+        placed += 1
+    for x, y, r, key in ((-0.72, 0.95, 0.13, 'ore_red'), (-1.4, -0.2, 0.11, 'ore_red_dark'), (0.75, 0.9, 0.12, 'ore_black'),
+                         (1.42, -0.15, 0.1, 'ore_black_dark'), (-0.62, -0.95, 0.09, 'ore_red'), (0.66, -1.0, 0.09, 'ore_black')):
+        chunk(x, y, r, key, int(1000 * r) + int(10 * x))
+    for yy in (2.38, 2.84):                                         # shoring sets in the trench: the cart runs under them
+        for sx in (-0.53, 0.53):
+            C.box((sx, yy, 0.74), (0.11, 0.12, 1.48), 'timber_dark', 'iron')
+        C.box((0.0, yy, 1.52), (1.24, 0.14, 0.13), 'timber', 'iron')
+    # the winding wheel on the head frame, on two cheeks
+    C.cyl((0.0, 1.82, 3.44), 0.34, 0.07, 'iron', 'iron', verts=14, rot=(0, math.pi / 2, 0))
+    C.cyl((0.0, 1.82, 3.44), 0.05, 0.5, 'iron', 'iron', verts=6, rot=(0, math.pi / 2, 0))
+    for sx in (-0.2, 0.2):
+        C.box((sx, 1.82, 3.3), (0.07, 0.16, 0.5), 'timber_dark', 'iron')
+    # a ladder up the first step of each seam
+    for sgn in (-1, 1):
+        a = math.radians(90 + sgn * 62)
+        ladder(1.5 * math.cos(a), 1.5 * math.sin(a), 2.2 * math.cos(a), 2.2 * math.sin(a), IRON['step_h'] + 0.12)
+    # a tool rack behind each yard, with a pick and a shovel
+    for sgn in (-1, 1):
+        x = sgn * 2.5
+        for dx in (-0.55, 0.55):
+            C.box((x + dx, -1.25, 0.42), (0.08, 0.08, 0.84), 'timber_dark', 'iron')
+        C.box((x, -1.25, 0.78), (1.24, 0.06, 0.07), 'timber', 'iron')
+        tool(x - 0.28, -1.25, 0.0, 'pick')
+        tool(x + 0.26, -1.25, 0.0, 'shovel')
+    # in front of the yards, low: pit props stacked on the left, a cask and ore baskets on the right
+    for dy, dz in ((0.0, 0.0), (0.2, 0.0), (0.4, 0.0), (0.1, 0.17), (0.3, 0.17)):
+        C.cyl((-2.1, -4.0 + dy, 0.09 + dz), 0.085, 1.3, 'timber', 'iron', verts=7, rot=(0, math.pi / 2, 0))
+    o = C.cyl((2.2, -4.0, 0.36), 0.27, 0.72, 'timber', 'iron', verts=12)
+    for v in o.data.vertices:
+        k = 1 + 0.14 * (1 - (v.co.z / 0.36) ** 2)
+        v.co.x *= k
+        v.co.y *= k
+    o.data.update()
+    for up in (0.14, 0.58):
+        C.cyl((2.2, -4.0, up), 0.3, 0.05, 'iron', 'iron', verts=12)
+    for x, y, key, seed in ((1.55, -4.1, 'ore_black_dark', 41), (2.8, -3.75, 'ore_red_dark', 42)):
+        C.cyl((x, y, 0.13), 0.24, 0.26, 'timber_dark', 'iron', verts=10, r_top=0.29)
+        o = C.sphere((x, y, 0.25), 0.24, key, 'iron', segs=8, rings=5, scale=(1.0, 1.0, 0.55))
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        C.lumpy(o, 0.05, 4.0, seed)
 
 
 CART_A, CART_B = (0.0, 2.0), (0.0, -0.9)       # Blender (x, y): the two ends of the cart's run

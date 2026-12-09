@@ -3,8 +3,8 @@
   "files": {
     "iron": {
       "file": "iron.glb",
-      "tris": 9366,
-      "bytes": 122156,
+      "tris": 11890,
+      "bytes": 164532,
       "drawCalls": 5,
       "glows": [
         {
