@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  EXPEDITION_SLOTS, ExpeditionCollectResponseSchema, expeditionYield, habitatFor, StackCountSchema,
+  EXPEDITION_SLOTS, ExpeditionCollectResponseSchema, placeOption, StackCountSchema, tripPlan,
   type ExpeditionCollectResponse, type ExpeditionsResponse, type ExpeditionStartRequest, type ExpeditionView,
   type Place, type StackCount,
 } from '@chemimon/shared';
@@ -14,7 +14,9 @@ import { applyCoins } from '../wallet/ledger';
 export type SendOutcome =
   | { kind: 'UNKNOWN_PLACE' }
   | { kind: 'PLACE_LOCKED' }
+  | { kind: 'UNKNOWN_OPTION' }
   | { kind: 'INSUFFICIENT_MONSTERS' }
+  | { kind: 'SENDER_NOT_ALLOWED' }
   | { kind: 'SLOTS_FULL' }
   | { kind: 'INSUFFICIENT_COINS'; needed: number; have: number }
   | { kind: 'SENT'; trip: ExpeditionView; coins: number };
@@ -39,7 +41,7 @@ const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 type TripRow = {
   id: string; placeId: string; monsterChemicalId: string; status: 'running' | 'collected';
-  startedAt: Date; readyAt: Date; result: Prisma.JsonValue;
+  startedAt: Date; readyAt: Date; result: Prisma.JsonValue; optionId: string | null;
 };
 const toView = (t: TripRow): ExpeditionView => ({
   id: t.id,
@@ -49,6 +51,7 @@ const toView = (t: TripRow): ExpeditionView => ({
   startedAt: t.startedAt.toISOString(),
   readyAt: t.readyAt.toISOString(),
   result: StoredResultSchema.parse(t.result),
+  optionId: t.optionId,
 });
 
 const findPlace = (deps: AppDeps, placeId: string): Place | undefined => deps.economy.places.find((p) => p.id === placeId);
@@ -70,7 +73,10 @@ export async function listExpeditions(deps: AppDeps, playerId: string): Promise<
   };
 }
 
-/** Check order (Global Constraints): place, unlocked, owns 1, free slot, Xu >= fee. Then remove 1 monster, charge, create. */
+/**
+ * Check order: place, unlocked, option, owns 1, gate, free slot, Xu >= fee. Then remove 1 monster, charge, create.
+ * What the trip costs and brings back is fixed here (tripPlan) and stored: collect only replays it.
+ */
 export async function sendExpedition(deps: AppDeps, playerId: string, req: ExpeditionStartRequest): Promise<SendOutcome> {
   const place = findPlace(deps, req.placeId);
   if (!place) return { kind: 'UNKNOWN_PLACE' };
@@ -79,6 +85,7 @@ export async function sendExpedition(deps: AppDeps, playerId: string, req: Exped
     const now = deps.now();
 
     if (!(await isUnlocked(tx, playerId, place))) return { kind: 'PLACE_LOCKED' } as const;
+    if (placeOption(place, req.optionId) === 'UNKNOWN') return { kind: 'UNKNOWN_OPTION' } as const;
 
     // Rows at count 0 are kept (breeding and selling decrement to 0), so ownership is count >= 1.
     const row = await tx.playerMonster.findUnique({
@@ -88,15 +95,22 @@ export async function sendExpedition(deps: AppDeps, playerId: string, req: Exped
     const chem = deps.catalog.chemicals.find((c) => c.id === req.chemicalId);
     if (!chem || (row?.count ?? 0) < 1) return { kind: 'INSUFFICIENT_MONSTERS' } as const;
 
+    // Labs are read under the player lock: a lab bought a moment ago counts, and a running trip never changes.
+    const labs = place.rule.kind === 'lab'
+      ? await tx.playerLab.findMany({ where: { playerId, itemId: place.rule.labId }, select: { itemId: true } })
+      : [];
+    const plan = tripPlan(place, chem, req.optionId, new Set(labs.map((l) => l.itemId)));
+    if (!plan.ok) return { kind: plan.error } as const;
+
     const running = await tx.expedition.count({ where: { playerId, status: 'running' } });
     if (running >= EXPEDITION_SLOTS) return { kind: 'SLOTS_FULL' } as const;
 
     // The id is made here so the ledger ref_id is the trip id. A 0 Xu fee writes no ledger row.
     const tripId = randomUUID();
     let coins: number;
-    if (place.fee > 0) {
-      const paid = await applyCoins(tx, playerId, -place.fee, 'expedition_fee', tripId);
-      if (!paid.ok) return { kind: 'INSUFFICIENT_COINS', needed: place.fee, have: paid.balance } as const;
+    if (plan.fee > 0) {
+      const paid = await applyCoins(tx, playerId, -plan.fee, 'expedition_fee', tripId);
+      if (!paid.ok) return { kind: 'INSUFFICIENT_COINS', needed: plan.fee, have: paid.balance } as const;
       coins = paid.balance;
     } else {
       coins = (await tx.user.findUniqueOrThrow({ where: { id: playerId }, select: { coins: true } })).coins;
@@ -118,8 +132,9 @@ export async function sendExpedition(deps: AppDeps, playerId: string, req: Exped
         monsterChemicalId: req.chemicalId,
         status: 'running',
         startedAt: now,
-        readyAt: new Date(now.getTime() + place.durationS * 1000 * deps.timeScale.expedition),
-        result: expeditionYield(place, habitatFor(chem)),
+        readyAt: new Date(now.getTime() + plan.durationS * 1000 * deps.timeScale.expedition),
+        result: plan.drops,
+        optionId: plan.optionId,
       },
     });
     return { kind: 'SENT', trip: toView(trip), coins } as const;

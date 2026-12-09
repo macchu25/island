@@ -24,6 +24,10 @@ export function expeditionRoutes(deps: AppDeps): Hono<AppEnv> {
         return apiError(c, 400, 'UNKNOWN_PLACE', `Unknown place: ${parsed.data.placeId}`);
       case 'PLACE_LOCKED':
         return apiError(c, 409, 'PLACE_LOCKED', 'This place needs a permit');
+      case 'UNKNOWN_OPTION':
+        return apiError(c, 400, 'UNKNOWN_OPTION', `Unknown option for ${parsed.data.placeId}: ${parsed.data.optionId}`);
+      case 'SENDER_NOT_ALLOWED':
+        return apiError(c, 409, 'SENDER_NOT_ALLOWED', `${parsed.data.chemicalId} may not enter ${parsed.data.placeId}`);
       case 'INSUFFICIENT_MONSTERS':
         return apiError(c, 409, 'INSUFFICIENT_MONSTERS', `Not enough ${parsed.data.chemicalId}`);
       case 'SLOTS_FULL':

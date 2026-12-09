@@ -16,7 +16,8 @@ import { e2eProbeEnabled } from '../E2EProbe';
 import { LAYOUT, type BuildingId } from '../layout';
 import { FLAT_SEA, GLOW_MATERIAL, lin, WATER } from './look';
 import { ISLAND_C_DIR, type GlowKind, type IslandCManifest } from './manifest';
-import { defaultTextureLoad, MaterialLibrary } from './materials';
+import type { MaterialLibrary } from './materials';
+import { acquireLibrary, releaseLibrary } from './sharedLibrary';
 import { LEVELS, tierOf, type Level } from './quality';
 import { FallbackIsland } from '../Terrain';
 import { LOAD_TIMEOUT_MS } from './tier';
@@ -65,7 +66,7 @@ const urlOf = (manifest: IslandCManifest, key: ModuleKey) =>
  * Code-defined looks for the non-slot materials. One derived material per exported material, so the
  * loader's cached original stays untouched.
  */
-class Looks {
+export class Looks {
   private made = new Map<Material, Material>();
   private waters: MeshStandardMaterial[] = [];
   get(orig: Material): Material {
@@ -145,7 +146,7 @@ export function stripWater(root: Object3D): void {
  * Shadow flags, code-defined looks, then the shared slot materials. Works on a clone of the cached scene.
  * Without `water` the detailed water is taken out first (the flat sea replaces it).
  */
-function prepare(root: Object3D, library: MaterialLibrary, looks: Looks, water: boolean): Object3D {
+export function prepare(root: Object3D, library: MaterialLibrary, looks: Looks, water: boolean): Object3D {
   if (!water) stripWater(root);
   root.traverse((o) => {
     const mesh = o as Mesh;
@@ -235,10 +236,11 @@ export function ModuleLoader({
   // Created in an effect so StrictMode's mount, unmount, mount ends with one live library.
   const [own, setOwn] = useState<{ library: MaterialLibrary; looks: Looks } | null>(null);
   useEffect(() => {
-    const o = { library: new MaterialLibrary(defaultTextureLoad()), looks: new Looks() };
+    // The library is shared with the mining island and outlives the trip between the two (sharedLibrary.ts).
+    const o = { library: acquireLibrary(), looks: new Looks() };
     setOwn(o);
     return () => {
-      o.library.dispose();
+      releaseLibrary();
       o.looks.dispose();
     };
   }, []);

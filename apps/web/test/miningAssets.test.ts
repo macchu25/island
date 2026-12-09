@@ -1,0 +1,191 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { MINING_LAYOUT } from '../src/mining/layout';
+import { groundHeight } from '../src/mining/manifest';
+
+/**
+ * The shipped mining files (apps/web/public/assets/mining), written by art/blender/mining/build.py and pack.mjs:
+ * the manifest's numbers, the budget of design 6.5, and the contract the game reads from a mine's file.
+ */
+const DIR = `${join(__dirname, '../public/assets/mining')}/`;
+
+interface Entry { file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number }[]; crates?: { x: number; z: number } }
+interface ScatterEntry { file: string; bytes: number; kinds: { name: string; count: number; tris: number }[]; clear: number; lowest: number }
+interface TerrainEntry { file: string; tris: number; bytes: number; drawCalls: number; sites: Record<string, [number, number, number]>; river: { top: number; mouth: number }; heights: { x0: number; z0: number; step: number; nx: number; nz: number; y: number[] } }
+const manifest = (): { version: number; files: Record<string, Entry>; terrain?: TerrainEntry; scatter?: ScatterEntry } => JSON.parse(readFileSync(`${DIR}manifest.json`, 'utf8'));
+
+interface GltfNode { name?: string; translation?: [number, number, number] }
+/** The JSON chunk of a .glb. */
+function gltf(file: string): { nodes: GltfNode[]; materials: { name: string }[]; images?: unknown[]; extensionsUsed?: string[]; meshes: { primitives: { attributes: Record<string, number>; material: number }[] }[] } {
+  const data = readFileSync(`${DIR}${file}`);
+  return JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)).toString('utf8'));
+}
+
+describe('shipped mining files', () => {
+  it('the manifest lists Mỏ sắt, and every listed mine is a site of the layout with its file on disk', () => {
+    const m = manifest();
+    expect(m.version).toBe(1);
+    expect(Object.keys(m.files)).toContain('iron');
+    for (const [id, f] of Object.entries(m.files)) {
+      expect(MINING_LAYOUT.sites[id], id).toBeDefined();
+      expect(f.file).toBe(`${id}.glb`);
+      expect(existsSync(`${DIR}${f.file}`), f.file).toBe(true);
+      expect(statSync(`${DIR}${f.file}`).size, f.file).toBe(f.bytes);
+    }
+  });
+
+  it('every mine is inside the budget: 20,000 triangles, 500 KB, 6 draw calls, a flat yard', () => {
+    for (const [id, f] of Object.entries(manifest().files)) {
+      expect(f.tris, id).toBeGreaterThan(0);
+      expect(f.tris, id).toBeLessThanOrEqual(20_000);
+      expect(f.bytes, id).toBeLessThanOrEqual(500_000);
+      expect(f.drawCalls, id).toBeLessThanOrEqual(6);
+      expect(f.yardTop, id).toBeLessThanOrEqual(0.1);
+    }
+  });
+
+  it('glows are lanterns or fires only; Mỏ sắt has one lantern per yard, both on the camera side', () => {
+    const m = manifest();
+    for (const f of Object.values(m.files)) for (const g of f.glows) expect(['lantern', 'fire']).toContain(g.kind);
+    const g = m.files.iron!.glows;
+    expect(g).toHaveLength(2);
+    expect(g.filter((p) => p.x < 0)).toHaveLength(1);
+    expect(g.filter((p) => p.x > 0)).toHaveLength(1);
+    for (const p of g) expect(p.z).toBeGreaterThan(0);
+  });
+
+  it('Mỏ sắt names a crate point on its own ground, in front of the standing monsters and behind the sign', () => {
+    const c = manifest().files.iron!.crates!;
+    expect(c).toBeDefined();
+    const site = MINING_LAYOUT.sites.iron!;
+    // The stack is 1.3 wide and 0.7 deep around the point (Sites.tsx).
+    expect(Math.hypot(Math.abs(c.x) + 0.65, c.z + 0.35)).toBeLessThan(site.r);
+    for (const y of Object.values(site.yards)) expect(c.z - 0.35, 'in front of the standing areas').toBeGreaterThan(y.z + 0.9);
+  });
+
+  it('the terrain is inside its budget (40,000 triangles, 1.5 MB) and flat at every site, at the height the layout gives', () => {
+    const t = manifest().terrain!;
+    expect(t).toBeDefined();
+    expect(statSync(`${DIR}${t.file}`).size).toBe(t.bytes);
+    expect(t.tris).toBeGreaterThan(10_000);
+    expect(t.tris).toBeLessThanOrEqual(40_000);
+    expect(t.bytes).toBeLessThanOrEqual(1_500_000);
+    expect(t.drawCalls).toBeLessThanOrEqual(8);
+    // Where the terrain was built for each site (x, z) and the height the pack measured there on the exported file:
+    // a site moved in the layout without a terrain rebuild fails here.
+    expect(Object.keys(t.sites).sort()).toEqual(Object.keys(MINING_LAYOUT.sites).sort());
+    for (const [id, [x, y, z]] of Object.entries(t.sites)) {
+      const s = MINING_LAYOUT.sites[id]!;
+      expect(x, id).toBeCloseTo(s.x, 3);
+      expect(z, id).toBeCloseTo(s.z, 3);
+      expect(Math.abs(y - s.y), id).toBeLessThanOrEqual(0.02);
+    }
+    // The coarse height grid the camera uses: it covers the island and agrees with the site heights.
+    const at = groundHeight(t.heights);
+    for (const [id, s] of Object.entries(MINING_LAYOUT.sites)) expect(at(s.x, s.z), id).toBeCloseTo(s.y, 1);
+    expect(t.heights.x0).toBeLessThanOrEqual(-MINING_LAYOUT.island.rx);
+    expect(t.heights.x0 + (t.heights.nx - 1) * t.heights.step).toBeGreaterThanOrEqual(MINING_LAYOUT.island.rx);
+  });
+
+  it('plants and stones: at most 14 kinds, none on a site, none under water; the whole island stays inside 300,000 triangles and 8 MB', () => {
+    const m = manifest();
+    const s = m.scatter!;
+    expect(s).toBeDefined();
+    expect(statSync(`${DIR}${s.file}`).size).toBe(s.bytes);
+    expect(s.kinds.length).toBeGreaterThanOrEqual(6);
+    expect(s.kinds.length).toBeLessThanOrEqual(14);
+    for (const k of s.kinds) expect(k.count, k.name).toBeGreaterThanOrEqual(2);
+    expect(s.kinds.reduce((n, k) => n + k.count, 0)).toBeGreaterThan(1000);
+    // Measured by the pack on the exported file: the nearest instance to a site edge (negative: inside a site)
+    // and the lowest instance (the sea is at -1.25).
+    expect(s.clear).toBeGreaterThanOrEqual(0);
+    expect(s.lowest).toBeGreaterThan(-1.0);
+    const drawn = s.kinds.reduce((n, k) => n + k.count * k.tris, 0) + m.terrain!.tris + Object.values(m.files).reduce((n, f) => n + f.tris, 0);
+    expect(drawn).toBeLessThanOrEqual(300_000);
+    const bytes = s.bytes + m.terrain!.bytes + Object.values(m.files).reduce((n, f) => n + f.bytes, 0);
+    expect(bytes).toBeLessThanOrEqual(8_000_000);
+  });
+
+  it('the river runs from the high ground at the volcano down into the sea; a timber pier and bridges come with the ground', () => {
+    const t = manifest().terrain!;
+    // Measured by the pack on the exported river surface: its highest and lowest point.
+    expect(t.river.top).toBeGreaterThan(MINING_LAYOUT.sites.volcano!.y - 1.5);
+    expect(t.river.mouth).toBeLessThanOrEqual(-1.2);
+    expect(t.river.top).toBeGreaterThan(t.river.mouth + 3);
+    const G = gltf('terrain.glb');
+    for (const name of ['terrain', 'river', 'pier']) expect(G.nodes.find((n) => n.name === name), name).toBeDefined();
+    for (const mat of G.materials) expect(mat.name).toMatch(/^(look:terrain|water|slot:(timber|rock)|glow:lantern)$/);
+  });
+
+  it('each bridge is built from parts: planks on an arched deck, rail posts along it, piles in the river, stone footings', () => {
+    // Counted and measured by the recipe where it builds them (it refuses a deck end that hangs or a deck under water).
+    const bridges = (manifest().terrain as unknown as { bridges: Record<string, number> }).bridges;
+    expect(bridges).toBeDefined();
+    const count = 2;                             // one per river crossing
+    expect(bridges.count).toBe(count);
+    expect(bridges.planks).toBeGreaterThanOrEqual(15 * count);
+    expect(bridges.posts).toBeGreaterThanOrEqual(8 * count);
+    expect(bridges.piles).toBeGreaterThanOrEqual(2 * count);
+    expect(bridges.footings).toBe(2 * count);
+    // The deck rises in the middle, meets the ground at both ends, and clears the water.
+    expect(bridges.rise).toBeGreaterThanOrEqual(0.15);
+    expect(bridges.endGap).toBeLessThanOrEqual(0.12);
+    expect(bridges.overWater).toBeGreaterThanOrEqual(0.3);
+    expect(manifest().terrain!.tris).toBeLessThanOrEqual(40_000);
+  });
+
+  it('the land is dressed: lanterns, signposts and fences along the paths, cargo and a boat at the pier, stumps and logs at the woods', () => {
+    // Counted by the recipe where it places them; every one keeps off the sites (the recipe refuses otherwise).
+    const props = (manifest().terrain as unknown as { props: Record<string, number> }).props;
+    expect(props).toBeDefined();
+    expect(props.lanterns).toBeGreaterThanOrEqual(8);
+    expect(props.signposts).toBeGreaterThanOrEqual(3);
+    expect(props.fences).toBeGreaterThanOrEqual(20);
+    expect(props.crates).toBeGreaterThanOrEqual(3);
+    expect(props.barrels).toBeGreaterThanOrEqual(2);
+    expect(props.boats).toBe(1);
+    expect(props.stumps).toBeGreaterThanOrEqual(8);
+    expect(props.logs).toBeGreaterThanOrEqual(4);
+    expect(props.clear, 'nearest prop to a site edge').toBeGreaterThanOrEqual(0.4);
+    // The boat's inside floor is above the sea plane (-1.25): the sea is not drawn inside the hull.
+    expect(props.boatFloor).toBeGreaterThan(-1.25);
+    expect(props.boatFloor).toBeLessThan(-1.1);
+  });
+
+  it('paths have edging stones and the river has reeds and stones; ground and plants leave room for the mines to come', () => {
+    const m = manifest();
+    const placed = (m.scatter as unknown as { placed: Record<string, number> }).placed;
+    expect(placed).toBeDefined();
+    expect(placed.edging).toBeGreaterThanOrEqual(400);
+    expect(placed.reeds).toBeGreaterThanOrEqual(150);
+    expect(placed.riverStones).toBeGreaterThanOrEqual(20);
+    // 8 mines of up to 15,000 triangles fit under the island's 300,000 beside the ground and the plants.
+    const land = m.scatter!.kinds.reduce((n, k) => n + k.count * k.tris, 0) + m.terrain!.tris;
+    expect(land).toBeLessThanOrEqual(180_000);
+  });
+
+  it('terrain.glb: compressed, no images, the ground mesh carries the tint and the weights of its ground kinds', () => {
+    const G = gltf('terrain.glb');
+    expect(G.extensionsUsed).toContain('EXT_meshopt_compression');
+    expect(G.images ?? []).toHaveLength(0);
+    const ground = G.meshes.flatMap((m) => m.primitives).find((p) => G.materials[p.material]!.name === 'look:terrain')!;
+    expect(ground).toBeDefined();
+    for (const a of ['POSITION', 'NORMAL', 'COLOR_0', 'TEXCOORD_1']) expect(ground.attributes[a], a).toBeDefined();
+  });
+
+  it('iron.glb: compressed, no images, slot and glow materials only, and the cart with the two ends of its run', () => {
+    const G = gltf('iron.glb');
+    expect(G.extensionsUsed).toContain('EXT_meshopt_compression');
+    expect(G.images ?? []).toHaveLength(0);
+    for (const mat of G.materials) expect(mat.name).toMatch(/^(slot:(rock|timber|brass|sandstone)|glow:(lantern|fire))$/);
+    const node = (name: string) => G.nodes.find((n) => n.name === name);
+    for (const name of ['iron', 'cart', 'cart-a', 'cart-b']) expect(node(name), name).toBeDefined();
+    const a = node('cart-a')!.translation ?? [0, 0, 0];
+    const b = node('cart-b')!.translation ?? [0, 0, 0];
+    expect(b[0]).toBeCloseTo(a[0], 4);
+    expect(b[1]).toBeCloseTo(a[1], 4);
+    // The cart runs toward the camera (+z): a model exported with a flipped axis fails here.
+    expect(b[2] - a[2]).toBeGreaterThan(2.5);
+  });
+});

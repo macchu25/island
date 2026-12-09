@@ -1,6 +1,9 @@
 import { create } from 'zustand';
+import { rememberScene, storedScene } from '../mining/variant';
 
-export type Panel = 'none' | 'codex' | 'table' | 'monster' | 'breeding' | 'market' | 'expedition' | 'workshop' | 'labs';
+export type Panel = 'none' | 'codex' | 'table' | 'monster' | 'breeding' | 'market' | 'expedition' | 'workshop' | 'labs' | 'mine';
+/** The island on screen: the home island, or the mining island (only one is mounted at a time). */
+export type SceneId = 'home' | 'mining';
 /** HUD widgets a building on the island can point at (the breeding building opens its own panel instead). */
 export type HudTarget = 'extractor';
 /** How long a HUD widget pulses after its building is clicked. */
@@ -14,35 +17,72 @@ interface UiState {
   selectedChemicalId: string | null;
   /** HUD widget currently pulsing, if any. */
   pulse: HudTarget | null;
+  scene: SceneId;
+  /** The mine whose card is open (panel 'mine'). */
+  mineId: string | null;
+  /** While the ship transition runs: where it goes. The scene itself changes at `arrive`. */
+  sailing: SceneId | null;
+  /** A mine the camera should fly to; a new key on every request. */
+  /** A camera move asked of the mining island: `zoom` comes close to the mine, without it the camera only pans. */
+  focus: { placeId: string; key: number; zoom: boolean } | null;
   open(panel: Panel, id?: string): void;
   /** Close the top surface: the monster detail goes back to the panel behind it; any other panel to the island. */
   close(): void;
   /** Close everything, the detail and the panel behind it (a change of player). */
   closeAll(): void;
   pulseHud(target: HudTarget): void;
+  /** Start the ship transition to another island. Ignored when already there or already sailing. Closes any panel. */
+  sail(to: SceneId): void;
+  /** Mid-transition: the destination island becomes the scene (and is remembered for a reload of this tab). */
+  arrive(): void;
+  /** The transition is over. */
+  landed(): void;
+  openMine(placeId: string): void;
+  focusMine(placeId: string): void;
 }
 
 let pulseTimer: ReturnType<typeof setTimeout> | undefined;
+let focusKey = 0;
+const startScene = (): SceneId => (typeof window === 'undefined' ? 'home' : storedScene(window.location.search));
 
 export const useUi = create<UiState>((set) => ({
   panel: 'none',
   behind: 'none',
   selectedChemicalId: null,
   pulse: null,
+  scene: startScene(),
+  mineId: null,
+  sailing: null,
+  focus: null,
   // The monster detail is a card over the panel it was opened from (the Codex, the periodic table or the island).
   open: (panel, id) => set((s) => ({
     panel,
     behind: panel === 'monster' ? (s.panel === 'monster' ? s.behind : s.panel) : 'none',
     selectedChemicalId: id ?? null,
+    mineId: null,
   })),
-  close: () => set((s) => ({ panel: s.panel === 'monster' ? s.behind : 'none', behind: 'none', selectedChemicalId: null })),
-  closeAll: () => set({ panel: 'none', behind: 'none', selectedChemicalId: null }),
+  close: () => set((s) => ({ panel: s.panel === 'monster' ? s.behind : 'none', behind: 'none', selectedChemicalId: null, mineId: null })),
+  // A change of player also goes back to the home island: the next player must not start where the last one was.
+  closeAll: () => {
+    rememberScene('home');
+    set({ panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null, scene: 'home', sailing: null, focus: null });
+  },
   pulseHud: (target) => {
     // A second click restarts the pulse instead of being cut short by the first timer.
     clearTimeout(pulseTimer);
     set({ pulse: target });
     pulseTimer = setTimeout(() => set({ pulse: null }), HUD_PULSE_MS);
   },
+  sail: (to) => set((s) => (s.sailing || s.scene === to ? s : { sailing: to, panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null })),
+  arrive: () => set((s) => {
+    if (!s.sailing) return s;
+    rememberScene(s.sailing);
+    return { scene: s.sailing, focus: null };
+  }),
+  landed: () => set({ sailing: null }),
+  // The camera pans to the mine too (the player keeps their zoom), so the card on the right does not cover the mine it is about.
+  openMine: (placeId) => set({ panel: 'mine', behind: 'none', selectedChemicalId: null, mineId: placeId, focus: { placeId, key: ++focusKey, zoom: false } }),
+  focusMine: (placeId) => set({ focus: { placeId, key: ++focusKey, zoom: true } }),
 }));
 
 /** Tailwind classes for a pulsing HUD widget (hud.css also lights its whole edge). Still under reduced motion. */

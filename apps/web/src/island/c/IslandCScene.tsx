@@ -11,6 +11,7 @@ import {
   SphereGeometry,
   type DirectionalLight,
   type LightShadow,
+  type Vector3,
 } from 'three';
 import { Buildings } from '../Buildings';
 import type { NdcRect } from '../camera';
@@ -73,7 +74,7 @@ function skyMaterial(strength: number): ShaderMaterial {
  * refill after a restore (it would sample as black), so each new generation builds it again (new texture, so the
  * water's own envMap follows it too).
  */
-function Atmosphere({ generation = 0 }: { generation?: number }) {
+export function Atmosphere({ generation = 0 }: { generation?: number }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const sky = useMemo(() => {
@@ -131,6 +132,16 @@ function Atmosphere({ generation = 0 }: { generation?: number }) {
   return <primitive object={sky} />;
 }
 
+/** The sun's shadow camera box, in light space around the island centre. */
+export interface ShadowBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  near: number;
+  far: number;
+}
+
 /**
  * A new shadow map size: the old render target (and its depth texture, as three.js's WebGLShadowMap does) is disposed
  * and `shadow.map` set to null, so three.js allocates the new size at the next shadow render. Returns true when the
@@ -158,14 +169,16 @@ export function resizeShadowMap(shadow: LightShadow, size: number): boolean {
  * the scatter stage) sets the map size and asks for exactly one shadow re-render, also when the size stays (the
  * scatter share may have changed). A restored WebGL context (`generation`) asks for one re-render too: the static
  * map's contents are not kept by three.js. A layout effect: the change is in place at the stage's commit.
+ * `centre` and `box` are the island the sun serves (default: home): the light aims at the centre and the shadow
+ * camera box must cover that island. `mapSize` replaces the level's own map size (an island with a larger box).
  */
-export function SunLight({ level, generation = 0 }: { level: Level; generation?: number }) {
+export function SunLight({ level, generation = 0, centre = ISLAND_CENTRE, box = SUN.box, mapSize }: { level: Level; generation?: number; centre?: Vector3; box?: ShadowBox; mapSize?: number }) {
   const gl = useThree((s) => s.gl);
   const [light, setLight] = useState<DirectionalLight | null>(null);
   const target = useMemo(() => new Object3D(), []);
-  const position = useMemo(() => ISLAND_CENTRE.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), SUN.distance).toArray(), []);
+  const position = useMemo(() => centre.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), SUN.distance).toArray(), [centre]);
   const color = useMemo(() => lin(SUN.color), []);
-  const size = LEVELS[level].shadowMap;
+  const size = mapSize ?? LEVELS[level].shadowMap;
   useLayoutEffect(() => {
     if (!light) return;
     light.castShadow = true;
@@ -173,10 +186,10 @@ export function SunLight({ level, generation = 0 }: { level: Level; generation?:
     // Read on every run: three.js replaces gl.shadowMap when it restores a lost context.
     gl.shadowMap.needsUpdate = true;
   }, [light, level, size, gl, generation]);
-  const { left, right, top, bottom, near, far } = SUN.box;
+  const { left, right, top, bottom, near, far } = box;
   return (
     <>
-      <primitive object={target} position={ISLAND_CENTRE.toArray()} />
+      <primitive object={target} position={centre.toArray()} />
       <directionalLight
         ref={setLight}
         name="sun"
@@ -199,23 +212,23 @@ export function SunLight({ level, generation = 0 }: { level: Level; generation?:
   );
 }
 
-function FillLights() {
+export function FillLights({ centre = ISLAND_CENTRE }: { centre?: Vector3 }) {
   const target = useMemo(() => new Object3D(), []);
   const l = useMemo(
     () => ({
-      fillPos: ISLAND_CENTRE.clone().addScaledVector(dirFrom(FILL.azimuth, FILL.elevation), 60).toArray(),
+      fillPos: centre.clone().addScaledVector(dirFrom(FILL.azimuth, FILL.elevation), 60).toArray(),
       fillColor: lin(FILL.color),
       // From the start camera's side (+Z), high: lights the faces the player sees.
-      monsterPos: ISLAND_CENTRE.clone().addScaledVector(dirFrom(270, MONSTER_FILL.elevation), 60).toArray(),
+      monsterPos: centre.clone().addScaledVector(dirFrom(270, MONSTER_FILL.elevation), 60).toArray(),
       monsterColor: lin(MONSTER_FILL.color),
       hemiSky: lin(HEMI.sky),
       hemiGround: lin(HEMI.ground),
     }),
-    [],
+    [centre],
   );
   return (
     <>
-      <primitive object={target} position={ISLAND_CENTRE.toArray()} />
+      <primitive object={target} position={centre.toArray()} />
       <directionalLight name="fill" target={target} position={l.fillPos} intensity={FILL.intensity} color={l.fillColor} />
       <directionalLight name="monster-fill" target={target} position={l.monsterPos} intensity={MONSTER_FILL.intensity} color={l.monsterColor} />
       <hemisphereLight args={[l.hemiSky, l.hemiGround, HEMI.intensity]} />

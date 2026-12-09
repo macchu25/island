@@ -126,6 +126,8 @@ NO_REACTION miễn phí nghĩa là người chơi dò công thức không tốn 
 
 ## 7. Lát 2: Khai thác, bộ khởi đầu 6 nguyên tố
 
+> Từ 2026-12-04 mỗi nơi có thêm luật riêng (chọn chuyến, theo thiết bị, theo quái, chỉ nhận) và Mỏ sắt cho một loại quặng mỗi chuyến. Bảng dưới đây là số gốc; luật và số hiện hành ở `docs/specs/2026-12-04-mining-island-design.md`, mục 5.
+
 ### Người chơi thấy
 - Công trình mới **Bến khai thác** ở mép đảo. Bấm vào mở bảng các nơi:
 

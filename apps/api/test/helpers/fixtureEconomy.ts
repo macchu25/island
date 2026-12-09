@@ -1,4 +1,7 @@
-import type { Economy } from '@chemimon/shared';
+import { PlaceSchema, type Economy } from '@chemimon/shared';
+import type { z } from 'zod';
+
+const place = (p: z.input<typeof PlaceSchema>) => PlaceSchema.parse(p);
 
 /**
  * Fixture economy for API tests: Global Constraints condition prices, 200 starter Xu, a floor for every fixture chemical.
@@ -15,16 +18,35 @@ export const fixtureEconomy: Economy = {
     { id: 'electrolysis', name: 'Buồng điện phân', unlocks: { activation: ['electric'] }, price: 200 },
   ],
   places: [
-    { id: 'sand', name: 'Bãi cát', drops: [{ chemicalId: 'si', count: 4 }], durationS: 600, fee: 0, permitPrice: 0, bonusHabitat: 'quarry' },
-    {
+    place({ id: 'sand', name: 'Bãi cát', drops: [{ chemicalId: 'si', count: 4 }], durationS: 600, fee: 0, permitPrice: 0, bonusHabitat: 'quarry' }),
+    place({
       id: 'iron', name: 'Mỏ sắt', drops: [{ chemicalId: 'fe2o3', count: 3 }, { chemicalId: 'fe3o4', count: 2 }],
       durationS: 900, fee: 10, permitPrice: 0, bonusHabitat: 'metal',
-    },
-    {
+    }),
+    place({
       id: 'air', name: 'Tháp tách khí',
       drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'o2', count: 2 }, { chemicalId: 'ar', count: 1 }, { chemicalId: 'ne', count: 1 }],
       durationS: 1200, fee: 20, permitPrice: 60, bonusHabitat: 'gas',
-    },
+    }),
+    // One place per rule kind. No fixture chemical lives in metal, noble or quarry, so these never get the habitat bonus.
+    place({
+      id: 'seam', name: 'Mỏ hai vỉa', drops: [{ chemicalId: 'fe2o3', count: 5 }], durationS: 900, fee: 10, permitPrice: 0, bonusHabitat: 'metal',
+      rule: { kind: 'choice', options: [
+        { id: 'red', label: 'Vỉa đỏ', drops: [{ chemicalId: 'fe2o3', count: 5 }], durationS: 900, fee: 10 },
+        { id: 'black', label: 'Vỉa đen', drops: [{ chemicalId: 'fe3o4', count: 5 }], durationS: 600, fee: 12 },
+      ] },
+      ruleText: 'Chọn vỉa đỏ hoặc vỉa đen.', reason: 'Sắt có hai loại quặng.',
+    }),
+    place({
+      id: 'tower', name: 'Tháp lạnh', drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 1 }], durationS: 1200, fee: 20, permitPrice: 0, bonusHabitat: 'noble',
+      rule: { kind: 'lab', labId: 'furnace', drops: [{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 2 }] },
+      ruleText: 'Có Phòng lạnh: Ar gấp đôi.', reason: 'Không khí được làm lạnh.',
+    }),
+    place({
+      id: 'volcano', name: 'Miệng núi lửa', drops: [{ chemicalId: 's8', count: 4 }], durationS: 1800, fee: 30, permitPrice: 100, bonusHabitat: 'quarry',
+      rule: { kind: 'gate', match: { phase: 'solid' } },
+      ruleText: 'Chỉ quái thể rắn được vào.', reason: 'Miệng núi lửa rất nóng.',
+    }),
   ],
   conditionPrices: {
     temperatureC: { '-78': 20, '25': 0, '200': 5, '450': 15, '1000': 40, '2500': 120 },

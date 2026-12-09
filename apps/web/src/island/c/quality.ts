@@ -122,12 +122,15 @@ export interface LevelStore {
   clear(): void;
 }
 
-/** localStorage under STORAGE_KEY as `{"v":2,"level":N}`; private mode or disabled storage throws, which is caught. */
-export function localLevelStore(storage: () => Storage | undefined = () => (typeof window === 'undefined' ? undefined : window.localStorage)): LevelStore {
+/** localStorage under `key` (default STORAGE_KEY) as `{"v":2,"level":N}`; private mode or disabled storage throws, which is caught. */
+export function localLevelStore(
+  storage: () => Storage | undefined = () => (typeof window === 'undefined' ? undefined : window.localStorage),
+  key: string = STORAGE_KEY,
+): LevelStore {
   return {
     read() {
       try {
-        const raw = storage()?.getItem(STORAGE_KEY);
+        const raw = storage()?.getItem(key);
         if (!raw) return null;
         const v = JSON.parse(raw) as { v?: unknown; level?: unknown };
         return v && v.v === STORAGE_VERSION ? asLevel(v.level) : null;
@@ -137,14 +140,14 @@ export function localLevelStore(storage: () => Storage | undefined = () => (type
     },
     write(level) {
       try {
-        storage()?.setItem(STORAGE_KEY, JSON.stringify({ v: STORAGE_VERSION, level }));
+        storage()?.setItem(key, JSON.stringify({ v: STORAGE_VERSION, level }));
       } catch {
         // No storage: the next session starts from START_LEVEL again.
       }
     },
     clear() {
       try {
-        storage()?.removeItem(STORAGE_KEY);
+        storage()?.removeItem(key);
       } catch {
         // Nothing stored that could be read either.
       }

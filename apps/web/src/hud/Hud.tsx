@@ -6,6 +6,7 @@ import { TripList } from '../expeditions/TripList';
 import { ExtractorButton } from '../extractor/ExtractorButton';
 import { QuestPanel } from '../quests/QuestPanel';
 import type { Panel } from '../state/ui';
+import { HomeButton } from '../mining/HomeButton';
 import { JobList } from '../workshop/JobList';
 import { CommandFan } from './CommandFan';
 import { PlayerPlate } from './PlayerPlate';
@@ -38,6 +39,8 @@ export function Hud({ room, onCollected, onSettings = noop }: { room: Panel; onC
           {room !== 'expedition' && <TripList label="Chuyến khai thác đang chạy" />}
           {room !== 'workshop' && <JobList label="Việc đang làm ở xưởng" />}
         </div>
+        {/* Only on the mining island. */}
+        <HomeButton />
       </div>
       <CommandFan onSettings={onSettings} onOpenChange={setFanOpen} />
     </div>
