@@ -17,6 +17,7 @@ import { MINING_LAYOUT } from './layout';
 import { groundHeight, useMiningLand } from './manifest';
 import { Sites } from './Sites';
 import { MineModelsProvider } from './MineModels';
+import { MiningCat } from './MiningCat';
 import { miningQualityEnv } from './quality';
 import { preloadScatter, Scatter, Terrain } from './Terrain';
 import { STANDIN_TOPS } from './standins';
@@ -85,6 +86,8 @@ function Land({ level, onSettled }: { level: Level; onSettled?: () => void }) {
       {terrain && <Terrain file={terrain} onState={setDrawn} />}
       {/* Plants stand on the terrain's heights: without it they would float over the flat ground. */}
       {state === 'terrain' && scatter && <Scatter file={scatter} level={level} />}
+      {/* The cat walks on the terrain's heights too. */}
+      {state === 'terrain' && terrain && <MiningCat points={terrain.walk} />}
       {/* Until it is known what the island stands on, no mine is drawn: nothing floats, no failure state flashes. */}
       <LandContext.Provider value={state === 'terrain'}>{state !== 'pending' && <Sites />}</LandContext.Provider>
     </MineModelsProvider>

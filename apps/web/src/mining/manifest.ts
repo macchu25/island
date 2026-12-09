@@ -34,6 +34,8 @@ export interface HeightGrid {
 
 export interface MiningTerrain extends IslandCFile {
   heights: HeightGrid | null;
+  /** The route a small animal walks, as [x, y, z] points on the ground (and on the bridge deck); empty: none. */
+  walk: [number, number, number][];
 }
 
 /** The ground height at (x, z): between the grid's points, never below 0 (the sea bed is no place to look at); 0 outside the grid or without one. */
@@ -62,9 +64,17 @@ function parseHeights(v: unknown): HeightGrid | null {
   return { x0: x0 as number, z0: z0 as number, step: step as number, nx: nx as number, nz: nz as number, y: v.y as number[] };
 }
 
+/** The route's points; anything else than a list of number triples is no route. */
+function parseWalk(v: unknown): [number, number, number][] {
+  const points = isObj(v) ? v.points : null;
+  if (!Array.isArray(points)) return [];
+  const ok = points.every((p) => Array.isArray(p) && p.length === 3 && p.every(isNum));
+  return ok ? (points as [number, number, number][]) : [];
+}
+
 function parseTerrain(v: unknown): MiningTerrain | null {
   const f = parseFile(v);
-  return f ? { ...f, heights: parseHeights((v as Record<string, unknown>).heights) } : null;
+  return f ? { ...f, heights: parseHeights((v as Record<string, unknown>).heights), walk: parseWalk((v as Record<string, unknown>).walk) } : null;
 }
 
 export interface MiningScatter {
