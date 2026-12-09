@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openFromMenu } from './helpers/game';
 import { DESKTOP, newPlayer, shotTimeouts } from './helpers/rooms';
 
 /**
@@ -10,7 +11,7 @@ shotTimeouts();
 
 const coinsOf = (page: Page) => page.getByRole('banner').getByLabel('Số Xu');
 async function openDock(page: Page) {
-  await page.getByRole('banner').getByRole('button', { name: 'Khai thác' }).click();
+  await openFromMenu(page, 'Khai thác');
   const dock = page.getByRole('dialog', { name: 'Bến khai thác' });
   await expect(dock).toBeVisible();
   return dock;
