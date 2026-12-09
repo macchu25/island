@@ -14,7 +14,10 @@ export function miningLevelStore(storage?: () => Storage | undefined): LevelStor
   return { read: () => own.read() ?? home.read(), write: (level) => own.write(level), clear: () => own.clear() };
 }
 
-/** The quality controller's surroundings on the mining island: the page's query string and the mining store. */
+/**
+ * The quality controller's surroundings on the mining island: the home island's (the page's query string, the
+ * player's choice in "Cài đặt") with the mining store.
+ */
 export function miningQualityEnv(): QualityEnv {
-  return { search: readQualityEnv().search, store: miningLevelStore() };
+  return { ...readQualityEnv(), store: miningLevelStore() };
 }

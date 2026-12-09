@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { act, type ReactNode } from 'react';
+import { renderHook } from '@testing-library/react';
 import type { DirectionalLight, WebGLRenderer } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PointerGate } from '../src/island/c/pointer';
@@ -12,15 +13,15 @@ import type { Level, LevelStore } from '../src/island/c/quality';
 
 // The controller itself is tested in islandCLevel.test.tsx. Here: what the mining scene hands it and does with its level.
 const q = vi.hoisted(() => ({
-  calls: [] as { ready: boolean; gate: PointerGate | null; paused: boolean; store: LevelStore }[],
+  calls: [] as { ready: boolean; gate: PointerGate | null; paused: boolean; store: LevelStore; pref: unknown }[],
   level: 3 as Level,
   assetsReady: vi.fn<(level: Level) => void>(),
 }));
 vi.mock('../src/island/c/useQuality', async (orig) => ({
   ...(await orig<typeof import('../src/island/c/useQuality')>()),
   useIslandReady: (settled: boolean) => settled,
-  useQuality: (ready: boolean, gate: PointerGate | null, paused: boolean, surroundings: { store: LevelStore }) => {
-    q.calls.push({ ready, gate, paused, store: surroundings.store });
+  useQuality: (ready: boolean, gate: PointerGate | null, paused: boolean, surroundings: { store: LevelStore; pref?: unknown }) => {
+    q.calls.push({ ready, gate, paused, store: surroundings.store, pref: surroundings.pref });
     return { state: { level: q.level, generation: 0 }, assetsReady: q.assetsReady };
   },
 }));
@@ -32,6 +33,7 @@ vi.mock('../src/island/c/IslandCScene', async (orig) => ({
 }));
 
 import { STORAGE_KEY, STORAGE_VERSION } from '../src/island/c/quality';
+import { publishLevelInUse, resetQualityPrefForTests, useLevelInUse } from '../src/island/c/qualityPref';
 import { MiningScene } from '../src/mining/MiningScene';
 import { MINING_STORAGE_KEY, miningLevelStore } from '../src/mining/quality';
 import { enterRoom } from '../src/ui/roomPresence';
@@ -61,6 +63,8 @@ beforeEach(() => {
   q.level = 3;
   q.assetsReady.mockClear();
   window.localStorage.clear();
+  resetQualityPrefForTests(null);
+  publishLevelInUse(null);
   useUi.setState({ panel: 'none', behind: 'none', selectedChemicalId: null, pulse: null, scene: 'mining', mineId: null, sailing: null, focus: null });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ available: [] }))));
 });
@@ -96,6 +100,19 @@ describe('the quality controller in the mining scene', () => {
     q.level = 1;
     await act(async () => { await r.update(scene()); });
     expect(q.assetsReady).toHaveBeenLastCalledWith(1);
+  });
+
+  it(`starts from the player's choice in "Cài đặt", and shows there the level it draws at; nothing once it is gone`, async () => {
+    resetQualityPrefForTests(2);
+    const inUse = renderHook(() => useLevelInUse());
+    const r = await ReactThreeTestRenderer.create(scene());
+    expect(last().pref).toBe(2);
+    expect(inUse.result.current).toBe(3);
+    q.level = 1;
+    await act(async () => { await r.update(scene()); });
+    expect(inUse.result.current).toBe(1);
+    await act(async () => { await r.unmount(); });
+    expect(inUse.result.current).toBeNull();
   });
 
   it('holds changes while a pointer is down on the canvas, and is paused while a room covers the island', async () => {

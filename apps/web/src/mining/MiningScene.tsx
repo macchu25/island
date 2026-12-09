@@ -5,6 +5,7 @@ import { Atmosphere, FillLights, SunLight } from '../island/c/IslandCScene';
 import { FLAT_SEA, lin } from '../island/c/look';
 import { PointerGate } from '../island/c/pointer';
 import { pixelRatio, type Level } from '../island/c/quality';
+import { publishLevelInUse } from '../island/c/qualityPref';
 import { useIslandReady, useQuality, type QualityEnv } from '../island/c/useQuality';
 import { E2EProbe, e2eProbeEnabled } from '../island/E2EProbe';
 import { IslandControls, type CameraFocus } from '../island/IslandControls';
@@ -154,11 +155,14 @@ export function MiningScene({ hudRects, onDpr, quality: qualityEnv }: { hudRects
   const [env] = useState(() => qualityEnv ?? miningQualityEnv());
   const { state: quality, assetsReady } = useQuality(useIslandReady(settled), gate, useRoomOpen(), env);
   const level = quality.level;
-  // Nothing of a level waits for a download here: the level is in place at its commit.
+  // Nothing of a level waits for a download here: the level is in place at its commit. The controller hears it,
+  // and "Cài đặt" shows it as the level in use.
   useLayoutEffect(() => {
     assetsReady(level);
+    publishLevelInUse(level);
     gl.shadowMap.needsUpdate = true;
   }, [level, assetsReady, gl, quality.generation]);
+  useEffect(() => () => publishLevelInUse(null), []);
   // The camera's target rests on the terrain's heights (a coarse grid in the manifest); 0 without them.
   const heights = useMiningLand().terrain?.heights ?? null;
   const frame = useMemo(() => ({ ...FRAME, groundY: groundHeight(heights) }), [heights]);
