@@ -1,12 +1,16 @@
 import { useThree } from '@react-three/fiber';
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { NdcRect } from '../island/camera';
 import { Atmosphere, FillLights, SunLight } from '../island/c/IslandCScene';
 import { FLAT_SEA, lin } from '../island/c/look';
+import { PointerGate } from '../island/c/pointer';
+import { pixelRatio, type Level } from '../island/c/quality';
+import { useIslandReady, useQuality } from '../island/c/useQuality';
 import { E2EProbe, e2eProbeEnabled } from '../island/E2EProbe';
 import { IslandControls, type CameraFocus } from '../island/IslandControls';
 import { useUi } from '../state/ui';
-import { MINING_CENTRE, MINING_SHADOW_BOX, miningFrame } from './frame';
+import { useRoomOpen } from '../ui/roomPresence';
+import { MINING_CENTRE, MINING_SHADOW_BOX, miningFrame, miningShadowMap } from './frame';
 import { LandContext, type LandState } from './land';
 import { MINING_LAYOUT } from './layout';
 import { groundHeight, useMiningLand } from './manifest';
@@ -16,12 +20,6 @@ import { preloadScatter, Scatter, Terrain } from './Terrain';
 import { STANDIN_TOPS } from './standins';
 import { Workers } from './Workers';
 
-/**
- * The mining island runs at one fixed quality (the quality ladder is not mounted here yet): pixel ratio 1 and the
- * 2048 shadow map of level 3, because its shadow box is 1.5 times the box a 1024 map was chosen for.
- */
-export const MINING_DPR = 1;
-const MINING_LEVEL = 3;
 const FRAME = miningFrame(MINING_LAYOUT, STANDIN_TOPS);
 
 /** The flat sea of the home island. */
@@ -69,10 +67,13 @@ function FlatGround() {
  * The ground and the sites. A component of its own: its state (what the island stands on) and the manifest query
  * re-render only this part, never the working monsters beside it.
  */
-function Land() {
+function Land({ level, onSettled }: { level: Level; onSettled?: () => void }) {
   const { terrain, scatter, pending } = useMiningLand();
   const [drawn, setDrawn] = useState<LandState>('pending');
   const state: LandState = pending ? 'pending' : terrain ? drawn : 'flat';
+  useEffect(() => {
+    if (state !== 'pending') onSettled?.();
+  }, [state, onSettled]);
   useEffect(() => {
     if (terrain && scatter) preloadScatter(scatter);
   }, [terrain, scatter]);
@@ -81,39 +82,80 @@ function Land() {
       {state === 'flat' && <FlatGround />}
       {terrain && <Terrain file={terrain} onState={setDrawn} />}
       {/* Plants stand on the terrain's heights: without it they would float over the flat ground. */}
-      {state === 'terrain' && scatter && <Scatter file={scatter} />}
+      {state === 'terrain' && scatter && <Scatter file={scatter} level={level} />}
       {/* Until it is known what the island stands on, no mine is drawn: nothing floats, no failure state flashes. */}
       <LandContext.Provider value={state === 'terrain'}>{state !== 'pending' && <Sites />}</LandContext.Provider>
     </MineModelsProvider>
   );
 }
 
-/** Everything of the mining island that stands in the world: ground, sea, pier, sites and the working monsters. */
-export function MiningWorld() {
+/**
+ * Everything of the mining island that stands in the world: ground, sea, pier, sites and the working monsters.
+ * `level` is the quality level (the share of plants drawn); `onSettled` is called once it is known what the island
+ * stands on (the terrain is drawn, or the flat ground stands in for it).
+ */
+export function MiningWorld({ level = 4, onSettled }: { level?: Level; onSettled?: () => void }) {
   return (
     <>
       <group name="mining-island">
         <Sea />
-        <Land />
+        <Land level={level} onSettled={onSettled} />
       </group>
       <Workers />
     </>
   );
 }
 
+/** The sun of the mining island: the home island's sun over the mining box, with the mining shadow map of the level. */
+export function MiningSun({ level, generation = 0 }: { level: Level; generation?: number }) {
+  const gl = useThree((s) => s.gl);
+  const mapSize = miningShadowMap(level, gl.capabilities?.maxTextureSize ?? 4096);
+  return <SunLight level={level} generation={generation} centre={MINING_CENTRE} box={MINING_SHADOW_BOX} mapSize={mapSize} />;
+}
+
+/**
+ * Sets the canvas pixel ratio of the level (its cap and pixel budget for the canvas size, never above the screen's
+ * own) and reports it to the Canvas owner, as island C does. Recomputed on resize: browser zoom and a move to
+ * another monitor change devicePixelRatio and fire resize.
+ */
+export function MiningRatio({ level, onDpr }: { level: Level; onDpr?: (dpr: number) => void }) {
+  const size = useThree((s) => s.size);
+  const setDpr = useThree((s) => s.setDpr);
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
+    const update = () => {
+      const ratio = pixelRatio(level, window.devicePixelRatio || 1, size.width, size.height);
+      onDpr?.(ratio);
+      setDpr(ratio);
+    };
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, [level, size.width, size.height, onDpr, setDpr]);
+  return null;
+}
+
 /**
  * The mining island: its own scene, mounted instead of the home island (one island at a time). It shares the home
  * island's sky, lights, camera controls, signs, monster models and e2e probe; its layout is mining/layout.json.
- * `onDpr` reports its fixed pixel ratio to the Canvas owner, as island C does with its own.
+ * The home island's quality controller runs here too (useQuality: the same measurement, the same stored level).
+ * The level sets the canvas pixel ratio (reported through `onDpr`), the shadow map size and the share of plants
+ * drawn; the texture set is always the full one (MineModels), so no stage waits for textures and a level change
+ * lands in one commit, when the controller's pointer gate is quiet.
  */
 export function MiningScene({ hudRects, onDpr }: { hudRects?: () => NdcRect[]; onDpr?: (dpr: number) => void }) {
   const gl = useThree((s) => s.gl);
-  const setDpr = useThree((s) => s.setDpr);
+  const [gate] = useState(() => new PointerGate());
+  useEffect(() => gate.attach(gl.domElement), [gate, gl]);
+  const [settled, setSettled] = useState(false);
+  const onSettled = useCallback(() => setSettled(true), []);
+  const { state: quality, assetsReady } = useQuality(useIslandReady(settled), gate, useRoomOpen());
+  const level = quality.level;
+  // Nothing of a level waits for a download here: the level is in place at its commit.
   useLayoutEffect(() => {
-    onDpr?.(MINING_DPR);
-    setDpr(MINING_DPR);
+    assetsReady(level);
     gl.shadowMap.needsUpdate = true;
-  }, [gl, setDpr, onDpr]);
+  }, [level, assetsReady, gl, quality.generation]);
   // The camera's target rests on the terrain's heights (a coarse grid in the manifest); 0 without them.
   const heights = useMiningLand().terrain?.heights ?? null;
   const frame = useMemo(() => ({ ...FRAME, groundY: groundHeight(heights) }), [heights]);
@@ -124,12 +166,13 @@ export function MiningScene({ hudRects, onDpr }: { hudRects?: () => NdcRect[]; o
   }, [request]);
   return (
     <>
-      <Atmosphere />
-      <SunLight level={MINING_LEVEL} centre={MINING_CENTRE} box={MINING_SHADOW_BOX} />
+      <Atmosphere generation={quality.generation} />
+      <MiningSun level={level} generation={quality.generation} />
+      <MiningRatio level={level} onDpr={onDpr} />
       <FillLights centre={MINING_CENTRE} />
-      <MiningWorld />
+      <MiningWorld level={level} onSettled={onSettled} />
       <IslandControls frame={frame} avoid={hudRects} focus={focus} />
-      {e2eProbeEnabled() && <E2EProbe island={MINING_LAYOUT.island} />}
+      {e2eProbeEnabled() && <E2EProbe island={MINING_LAYOUT.island} level={level} />}
     </>
   );
 }

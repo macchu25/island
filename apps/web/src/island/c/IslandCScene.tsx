@@ -169,15 +169,15 @@ export function resizeShadowMap(shadow: LightShadow, size: number): boolean {
  * scatter share may have changed). A restored WebGL context (`generation`) asks for one re-render too: the static
  * map's contents are not kept by three.js. A layout effect: the change is in place at the stage's commit.
  * `centre` and `box` are the island the sun serves (default: home): the light aims at the centre and the shadow
- * camera box must cover that island.
+ * camera box must cover that island. `mapSize` replaces the level's own map size (an island with a larger box).
  */
-export function SunLight({ level, generation = 0, centre = ISLAND_CENTRE, box = SUN.box }: { level: Level; generation?: number; centre?: Vector3; box?: ShadowBox }) {
+export function SunLight({ level, generation = 0, centre = ISLAND_CENTRE, box = SUN.box, mapSize }: { level: Level; generation?: number; centre?: Vector3; box?: ShadowBox; mapSize?: number }) {
   const gl = useThree((s) => s.gl);
   const [light, setLight] = useState<DirectionalLight | null>(null);
   const target = useMemo(() => new Object3D(), []);
   const position = useMemo(() => centre.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), SUN.distance).toArray(), [centre]);
   const color = useMemo(() => lin(SUN.color), []);
-  const size = LEVELS[level].shadowMap;
+  const size = mapSize ?? LEVELS[level].shadowMap;
   useLayoutEffect(() => {
     if (!light) return;
     light.castShadow = true;

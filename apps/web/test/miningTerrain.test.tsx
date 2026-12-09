@@ -2,7 +2,7 @@ import { loadCatalog, loadEconomy } from '@chemimon/content';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ReactNode } from 'react';
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Object3D } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D } from 'three';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
@@ -27,7 +27,10 @@ vi.mock('@react-three/drei', async (orig) => ({
     load.urls.push(url);
     if (url.endsWith('scatter.glb')) {
       if (load.failScatter) throw new Error('file did not load');
-      return { scene: new Group().add(tri('pine-a', 'slot:grass')) };
+      // One kind as the file holds it: 100 instanced copies.
+      const tufts = new InstancedMesh(tri('t', 'slot:grass').geometry, new MeshStandardMaterial({ name: 'slot:grass' }), 100);
+      tufts.name = 'tuft-a';
+      return { scene: new Group().add(tri('pine-a', 'slot:grass'), tufts) };
     }
     if (load.fail) throw new Error('file did not load');
     if (load.pending) throw NEVER; // still loading: React suspends
@@ -35,6 +38,7 @@ vi.mock('@react-three/drei', async (orig) => ({
   },
 }));
 
+import type { Level } from '../src/island/c/quality';
 import { dropLibraryNow } from '../src/island/c/sharedLibrary';
 import { MiningWorld } from '../src/mining/MiningScene';
 import { MINING_LAYOUT } from '../src/mining/layout';
@@ -43,14 +47,14 @@ import { useUi } from '../src/state/ui';
 const TERRAIN = { file: 'terrain.glb', tris: 28000, bytes: 500_000, drawCalls: 1, glows: [] };
 const SCATTER = { file: 'scatter.glb', bytes: 200_000, kinds: [{ name: 'pine-a', count: 40, tris: 858 }] };
 
-function world(manifest: unknown) {
+function world(manifest: unknown, level?: Level, onSettled?: () => void) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(['expeditions'], { places: loadEconomy().places.map((p) => ({ ...p, unlocked: true })), trips: [] });
   qc.setQueryData(['catalog'], loadCatalog());
   qc.setQueryData(['me'], { player: { id: 'p', email: 'e', displayName: 'a' }, coins: 0, inventory: [], products: [], sessions: [], extractor: { nextClaimAt: null } });
   qc.setQueryData(['mining-manifest'], manifest);
   const wrap = (children: ReactNode) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
-  return ReactThreeTestRenderer.create(wrap(<MiningWorld />));
+  return ReactThreeTestRenderer.create(wrap(<MiningWorld level={level} onSettled={onSettled} />));
 }
 type Root = Awaited<ReturnType<typeof world>>['scene'];
 const byName = (root: Root, name: string) => root.findAll((x) => (x.instance as Object3D).name === name);
@@ -128,6 +132,26 @@ describe('the ground of the mining island', () => {
     const flat = await world({ version: 1, files: {}, scatter: SCATTER });
     expect(load.urls).toEqual([]);
     expect(has(flat.scene, 'mining-scatter')).toBe(false);
+  });
+
+  it('the quality level sets the share of each plant kind that is drawn; the file\'s own buffers are shared', async () => {
+    const full = await world({ version: 1, files: {}, terrain: TERRAIN, scatter: SCATTER });
+    expect((byName(full.scene, 'tuft-a')[0]!.instance as InstancedMesh).count).toBe(100);
+    const low = await world({ version: 1, files: {}, terrain: TERRAIN, scatter: SCATTER }, 0);
+    expect((byName(low.scene, 'tuft-a')[0]!.instance as InstancedMesh).count).toBe(15);
+  });
+
+  it('reports once it is known what the island stands on: the terrain drawn, or the flat ground', async () => {
+    const onTerrain = vi.fn();
+    await world({ version: 1, files: {}, terrain: TERRAIN }, 4, onTerrain);
+    expect(onTerrain).toHaveBeenCalled();
+    const onFlat = vi.fn();
+    await world({ version: 1, files: {} }, 4, onFlat);
+    expect(onFlat).toHaveBeenCalled();
+    load.pending = true;
+    const onPending = vi.fn();
+    await world({ version: 1, files: {}, terrain: TERRAIN }, 4, onPending);
+    expect(onPending).not.toHaveBeenCalled();
   });
 
   it('a scatter file that fails to load leaves the terrain in place, without plants', async () => {

@@ -1,10 +1,11 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { InstancedMesh, Material, Mesh, Object3D } from 'three';
 import type { IslandCFile } from '../island/c/manifest';
 import type { MaterialLibrary } from '../island/c/materials';
 import { prepare } from '../island/c/Modules';
+import { LEVELS, type Level } from '../island/c/quality';
 import { LOAD_TIMEOUT_MS } from '../island/c/tier';
 import type { LandState } from './land';
 import { MINING_DIR, type MiningScatter } from './manifest';
@@ -43,7 +44,15 @@ function Loaded({ file, shared, onLand }: { file: IslandCFile; shared: Shared; o
   );
 }
 
-function LoadedScatter({ file, shared }: { file: MiningScatter; shared: Shared }) {
+/**
+ * How many of a plant kind's `total` copies a level draws: the level's scatter share (the file's copies are in
+ * shuffled order, so a share thins the island evenly). A kind with two or more copies keeps at least two.
+ */
+export function scatterCount(total: number, level: Level): number {
+  return total < 2 ? total : Math.max(2, Math.ceil(total * LEVELS[level].scatterFraction));
+}
+
+function LoadedScatter({ file, shared, level }: { file: MiningScatter; shared: Shared; level: Level }) {
   const gl = useThree((s) => s.gl);
   const gltf = useGLTF(`${MINING_DIR}/${file.file}`, false, true);
   const scene = useMemo(() => {
@@ -62,8 +71,20 @@ function LoadedScatter({ file, shared }: { file: MiningScatter; shared: Shared }
         im.instanceColor = src.instanceColor;
       }
     });
+    to.forEach((o, i) => {
+      // The file's own count: a level draws a share of it.
+      if ((o as InstancedMesh).isInstancedMesh) o.userData.total = (from[i] as InstancedMesh).count;
+    });
     return prepare(copy, shared.library, shared.looks, true);
   }, [gltf.scene, shared]);
+  // Before the frame is drawn; the plants' shadows follow in the same frame.
+  useLayoutEffect(() => {
+    scene.traverse((o) => {
+      const im = o as InstancedMesh;
+      if (im.isInstancedMesh) im.count = scatterCount(im.userData.total as number, level);
+    });
+    gl.shadowMap.needsUpdate = true;
+  }, [scene, level, gl]);
   useEffect(() => {
     gl.shadowMap.needsUpdate = true;
     return () => {
@@ -77,8 +98,11 @@ function LoadedScatter({ file, shared }: { file: MiningScatter; shared: Shared }
   );
 }
 
-/** Plants and stones of the island. Drawn only on the terrain; a file that fails or is late draws nothing. Must be inside MineModelsProvider. */
-export function Scatter({ file }: { file: MiningScatter }) {
+/**
+ * Plants and stones of the island. Drawn only on the terrain; a file that fails or is late draws nothing. `level`
+ * sets the share of each kind that is drawn (scatterCount). Must be inside MineModelsProvider.
+ */
+export function Scatter({ file, level = 4 }: { file: MiningScatter; level?: Level }) {
   const shared = useMineShared();
   const [failed, setFailed] = useState(false);
   const onError = useMemo(() => () => setFailed(true), []);
@@ -86,7 +110,7 @@ export function Scatter({ file }: { file: MiningScatter }) {
   return (
     <Boundary onError={onError}>
       <Suspense fallback={null}>
-        <LoadedScatter file={file} shared={shared} />
+        <LoadedScatter file={file} shared={shared} level={level} />
       </Suspense>
     </Boundary>
   );

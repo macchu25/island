@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { CameraFrame } from '../island/camera';
 import type { ShadowBox } from '../island/c/IslandCScene';
+import { LEVELS, type Level } from '../island/c/quality';
 import { MINING_LAYOUT, type MiningLayout } from './layout';
 
 /** Height above its ground that a site's ring of frame points reaches when no top is given. */
@@ -41,3 +42,11 @@ export const MINING_CENTRE = new Vector3(MINING_LAYOUT.island.cx, 0, MINING_LAYO
  */
 const K = MINING_LAYOUT.scale;
 export const MINING_SHADOW_BOX: ShadowBox = { left: -38 * K, right: 38 * K, top: 27 * K, bottom: -27 * K, near: 5, far: 135 };
+
+/**
+ * The sun's shadow map size on the mining island: twice the level's size, because its box is 1.5 times the home
+ * island's (the next power of two keeps the home island's texel size), at most 4096 and what the GPU takes.
+ */
+export function miningShadowMap(level: Level, maxTextureSize: number): number {
+  return Math.min(2 * LEVELS[level].shadowMap, 4096, maxTextureSize);
+}

@@ -345,6 +345,20 @@ test('the island stands on its terrain: ground, plants, river and pier are drawn
   expect(errors.filter((e) => /WebGLProgram|shader|GLSL/i.test(e))).toEqual([]);
 });
 
+test.describe('on a dense screen (device pixel ratio 2)', () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test('the mining island is drawn at its quality level\'s pixel ratio, not at a fixed 1', async ({ page }) => {
+    await register(page, 'msharp');
+    await page.setViewportSize({ width: 800, height: 450 }); // software GL draws 1.75 x 1.75 the pixels
+    await openIsland(page, STARTERS, false, '&mining=1&quality=4');
+    await sail(page);
+    const ratio = () => page.getByTestId('island').locator('canvas').evaluate((c: HTMLCanvasElement) => c.width / c.clientWidth);
+    await expect.poll(ratio, { timeout: 20_000 }).toBeCloseTo(1.75, 2);
+    expect(await islandProbe(page, (pr: Probe) => pr.level())).toBe(4);
+  });
+});
+
 test('the home island never asks for a mining file, with or without the switch', async ({ page }) => {
   const asked: string[] = [];
   page.on('request', (r) => {
