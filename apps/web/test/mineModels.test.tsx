@@ -3,7 +3,7 @@ import type { ExpeditionView } from '@chemimon/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ReactNode } from 'react';
-import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Object3D } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
@@ -41,13 +41,21 @@ function ironFile(): Group {
   g.add(tri('iron', 'slot:rock'), tri('cart', 'slot:timber'), a, b);
   return g;
 }
+/** A mine with one spinning part (`rotor`, built off its own origin), two state parts and a part that stays. */
+function saltFile(): Group {
+  const g = new Group();
+  const rotor = tri('rotor', 'slot:timber');
+  rotor.position.set(0.5, 1, 0);
+  g.add(tri('m', 'slot:rock'), rotor, tri('dry', 'slot:plaster'), tri('wet', 'water'));
+  return g;
+}
 const files = new Map<string, Group>();
 vi.mock('@react-three/drei', async (orig) => ({
   ...(await orig<typeof import('@react-three/drei')>()),
   useGLTF: (url: string) => {
     load.urls.push(url);
     if (load.fail) throw new Error('file did not load');
-    if (!files.has(url)) files.set(url, ironFile());
+    if (!files.has(url)) files.set(url, url.endsWith('/salt.glb') ? saltFile() : ironFile());
     return { scene: files.get(url)! };
   },
 }));
@@ -55,6 +63,7 @@ vi.mock('@react-three/drei', async (orig) => ({
 import { MiningWorld } from '../src/mining/MiningScene';
 import { MINING_LAYOUT } from '../src/mining/layout';
 import { CART_PERIOD_S } from '../src/mining/motion';
+import { forceMineFlags } from '../src/mining/state';
 import { useUi } from '../src/state/ui';
 
 const catalog = loadCatalog();
@@ -68,6 +77,7 @@ function world(manifest: unknown, trips: ExpeditionView[] = []) {
   qc.setQueryData(['catalog'], catalog);
   qc.setQueryData(['me'], { player: { id: 'p', email: 'e', displayName: 'a' }, coins: 0, inventory: [], products: [], sessions: [], extractor: { nextClaimAt: null } });
   qc.setQueryData(['mining-manifest'], manifest);
+  qc.setQueryData(['labs'], { items: [] });
   const wrap = (children: ReactNode) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
   return ReactThreeTestRenderer.create(wrap(<MiningWorld />));
 }
@@ -182,5 +192,78 @@ describe('mine models on the mining island', () => {
     const r = await world({ version: 1, files: { iron: IRON } });
     await r.unmount();
     expect(lib.disposed).toBe(before);
+  });
+});
+
+describe('the moving parts, state parts and lights a mine file lists', () => {
+  const SALT = {
+    file: 'salt.glb', tris: 900, bytes: 20_000, drawCalls: 4, yardTop: 0.02, crates: null, top: 2.6,
+    glows: [{ kind: 'lantern', x: 1, y: 1.6, z: 1 }, { kind: 'lantern', x: -1, y: 1.6, z: 1, when: 'trip:deep' }],
+    motions: [
+      { node: 'rotor', kind: 'spin', a: [0, 1, 0], b: [0, 2, 0], period: 4 },
+      { node: 'ghost', kind: 'loop', a: [0, 0, 0], b: [1, 0, 0], period: 2 },
+    ],
+    states: [{ node: 'dry', when: 'trip:long' }, { node: 'wet', when: '!trip:long' }],
+    vapours: [{ kind: 'cold', x: 0, y: 0.5, z: 0, r: 0.5, h: 1.6 }],
+  };
+  const salt = (over: Partial<ExpeditionView> = {}) => ({ ...trip(30), id: 'ts', placeId: 'salt', optionId: 'long', ...over });
+  const obj = (root: Root, name: string) => byName(root, name)[0]!.instance as Object3D;
+  afterEach(() => forceMineFlags('salt', null));
+
+  it('a part named by a spin motion turns in a group of its own around its axis; the file still mounts though one motion names a missing node', async () => {
+    const r = await world({ version: 1, files: { salt: SALT } });
+    expect(has(r.scene, 'model-salt')).toBe(true);
+    const pivot = obj(r.scene, 'rotor-run');
+    expect(obj(r.scene, 'rotor').parent).toBe(pivot);
+    expect(pivot.quaternion.angleTo(new Quaternion())).toBe(0);
+    await ReactThreeTestRenderer.act(async () => { await r.advanceFrames(1, 1); });
+    expect(pivot.quaternion.angleTo(new Quaternion())).toBeCloseTo(Math.PI / 2, 4);
+    // About the up axis through (0, 1, 0): the axis from a to b.
+    const axis = new Vector3(pivot.quaternion.x, pivot.quaternion.y, pivot.quaternion.z).normalize();
+    expect(axis.y).toBeCloseTo(1, 6);
+  });
+
+  it('the pivot group leaves the part where the file put it while at rest, whatever the part\'s own transform', async () => {
+    reduced(true);
+    const r = await world({ version: 1, files: { salt: SALT } });
+    await ReactThreeTestRenderer.act(async () => { await r.advanceFrames(3, 0.5); });
+    expect(obj(r.scene, 'rotor-run').quaternion.angleTo(new Quaternion())).toBe(0);
+    const at = (name: string) => obj(r.scene, name).getWorldPosition(new Vector3());
+    const off = at('rotor').sub(at('m'));
+    expect(off.x).toBeCloseTo(0.5, 6);
+    expect(off.y).toBeCloseTo(1, 6);
+    expect(off.z).toBeCloseTo(0, 6);
+  });
+
+  it('a moving part casts no shadow into the static shadow map; the rest of the file does', async () => {
+    const r = await world({ version: 1, files: { salt: SALT } });
+    expect((obj(r.scene, 'rotor') as Mesh).castShadow).toBe(false);
+    expect((obj(r.scene, 'm') as Mesh).castShadow).toBe(true);
+  });
+
+  it('a state part shows only while its `when` matches the site\'s flags', async () => {
+    const idle = await world({ version: 1, files: { salt: SALT } });
+    expect(obj(idle.scene, 'dry').visible).toBe(false);
+    expect(obj(idle.scene, 'wet').visible).toBe(true);
+    const long = await world({ version: 1, files: { salt: SALT } }, [salt()]);
+    expect(obj(long.scene, 'dry').visible).toBe(true);
+    expect(obj(long.scene, 'wet').visible).toBe(false);
+    const short = await world({ version: 1, files: { salt: SALT } }, [salt({ optionId: 'short' })]);
+    expect(obj(short.scene, 'dry').visible).toBe(false);
+  });
+
+  it('a glow point with a `when` is drawn only while it matches; the flags of a site can be forced by the e2e probe', async () => {
+    const r = await world({ version: 1, files: { salt: SALT } });
+    const sprites = () => (byName(r.scene, 'glow-sprites')[0]!.instance as InstancedMesh).count;
+    expect(sprites()).toBe(1);
+    await ReactThreeTestRenderer.act(async () => forceMineFlags('salt', ['trip:deep']));
+    expect(sprites()).toBe(2);
+    await ReactThreeTestRenderer.act(async () => forceMineFlags('salt', null));
+    expect(sprites()).toBe(1);
+  });
+
+  it('draws the file\'s vapours', async () => {
+    const r = await world({ version: 1, files: { salt: SALT } });
+    expect((byName(r.scene, 'vapour')[0]!.instance as InstancedMesh).count).toBe(6);
   });
 });

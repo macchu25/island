@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "files": {
+    "_demo": {
+      "file": "_demo.glb",
+      "tris": 160,
+      "bytes": 16528,
+      "drawCalls": 9,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": 2.6,
+          "y": 1.7,
+          "z": -0.5
+        },
+        {
+          "kind": "lantern",
+          "x": -2.6,
+          "y": 1.2,
+          "z": -1,
+          "when": "trip:deep"
+        }
+      ],
+      "yardTop": 0,
+      "crates": {
+        "x": 0,
+        "z": -0.4
+      },
+      "motions": [
+        {
+          "node": "sled",
+          "kind": "slide",
+          "a": [
+            -2.6,
+            0,
+            -1
+          ],
+          "b": [
+            -2.6,
+            0,
+            0.6
+          ],
+          "period": 9,
+          "shadow": true
+        },
+        {
+          "node": "belt",
+          "kind": "loop",
+          "a": [
+            0,
+            0.3,
+            -2.2
+          ],
+          "b": [
+            0.5,
+            0.3,
+            -2.2
+          ],
+          "period": 2.4
+        },
+        {
+          "node": "rotor",
+          "kind": "spin",
+          "a": [
+            1.2,
+            0.8,
+            -2.6
+          ],
+          "b": [
+            1.2,
+            1.8,
+            -2.6
+          ],
+          "period": 7
+        },
+        {
+          "node": "bob",
+          "kind": "sway",
+          "a": [
+            -1.5,
+            1.3,
+            -2.6
+          ],
+          "b": [
+            -0.9,
+            1.3,
+            -2.6
+          ],
+          "period": 3.1,
+          "phase": 0.25,
+          "angle": 0.3
+        }
+      ],
+      "states": [
+        {
+          "node": "dry",
+          "when": "trip"
+        },
+        {
+          "node": "wet",
+          "when": "!trip"
+        }
+      ],
+      "vapours": [
+        {
+          "kind": "cold",
+          "x": 2.6,
+          "y": 0.3,
+          "z": -2,
+          "r": 0.4,
+          "h": 1
+        }
+      ],
+      "top": 1.825
+    }
+  }
+}

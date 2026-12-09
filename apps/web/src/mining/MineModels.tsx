@@ -1,6 +1,6 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Component, createContext, Suspense, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, createContext, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Group, Vector3, type Mesh, type Object3D } from 'three';
 import { BlobShadow } from '../island/IslandMonsters';
 import { Glow } from '../island/c/Glow';
@@ -8,8 +8,10 @@ import type { MaterialLibrary } from '../island/c/materials';
 import { acquireLibrary, releaseLibrary } from '../island/c/sharedLibrary';
 import { Looks, prepare } from '../island/c/Modules';
 import { LOAD_TIMEOUT_MS } from '../island/c/tier';
-import { MINING_DIR, type MineFile } from './manifest';
-import { cartOffset, prefersReducedMotion } from './motion';
+import { MINING_DIR, type MineFile, type MineMotion, type MineState, type MineVapour } from './manifest';
+import { CART_PERIOD_S, motionValue, prefersReducedMotion } from './motion';
+import { whenMatches } from './state';
+import { Vapour } from './Vapour';
 
 export interface Shared { library: MaterialLibrary; looks: Looks }
 const SharedContext = createContext<Shared | null>(null);
@@ -59,34 +61,76 @@ export class Boundary extends Component<{ onError: () => void; children: ReactNo
   }
 }
 
-/** The moving part of a mine file: node `cart`, built at node `cart-a`, runs to node `cart-b` and back. */
-interface Run { mover: Group; from: Vector3; delta: Vector3 }
+/** A moving part, moved through a group of its own: `group` slides (slide, loop) or turns (spin, sway). */
+interface Mover { motion: MineMotion; group: Group; axis: Vector3 }
+/** A state part and the `when` that shows it. */
+interface StatePart { node: Object3D; when: string }
 
-function Loaded({ id, file, shared, onReady }: { id: string; file: MineFile; shared: Shared; onReady: () => void }) {
+/**
+ * Today's Mỏ sắt: node `cart` runs between the empty nodes `cart-a` and `cart-b`. A file that has the three nodes and
+ * no motion for `cart` gets this one.
+ */
+function legacyCart(root: Object3D, motions: readonly MineMotion[]): MineMotion | null {
+  const a = root.getObjectByName('cart-a');
+  const b = root.getObjectByName('cart-b');
+  if (!root.getObjectByName('cart') || !a || !b || motions.some((m) => m.node === 'cart')) return null;
+  return { node: 'cart', kind: 'slide', a: a.position.toArray(), b: b.position.toArray(), period: CART_PERIOD_S, shadow: true };
+}
+
+/**
+ * Wraps the node of each motion in a group of its own. The pack step folds a quantisation transform into every mesh
+ * node, so a node's own transform is not its place: the group moves instead. For spin and sway the group is a pivot
+ * at `a` and the node is moved back by `a` inside it, so at rest it stays where the file put it. A motion whose
+ * node is missing is skipped. Moving parts cast no shadow: the scene's shadow map is drawn only on request, and a
+ * moving caster would leave its shadow behind.
+ */
+function wrapMovers(root: Object3D, motions: readonly MineMotion[]): Mover[] {
+  const out: Mover[] = [];
+  for (const motion of motions) {
+    const node = root.getObjectByName(motion.node);
+    if (!node?.parent) continue;
+    const a = new Vector3(...motion.a);
+    const group = new Group();
+    group.name = `${motion.node}-run`;
+    node.parent.add(group);
+    group.add(node);
+    if (motion.kind === 'spin' || motion.kind === 'sway') {
+      group.position.copy(a);
+      node.position.sub(a);
+    }
+    node.traverse((o: Object3D) => {
+      if ((o as Mesh).isMesh) o.castShadow = false;
+    });
+    out.push({ motion, group, axis: new Vector3(...motion.b).sub(a).normalize() });
+  }
+  return out;
+}
+
+const flagKey = (flags: ReadonlySet<string>) => [...flags].sort().join(' ');
+const shownBy = (key: string) => {
+  const flags = new Set(key ? key.split(' ') : []);
+  return <T extends { when?: string }>(list: readonly T[]) => list.filter((x) => !x.when || whenMatches(x.when, flags));
+};
+// A file entry from before mines listed these (and test data written by hand) has none.
+const NO_MOTIONS: MineMotion[] = [];
+const NO_STATES: MineState[] = [];
+const NO_VAPOURS: MineVapour[] = [];
+
+function Loaded({ id, file, flags, shared, onReady }: { id: string; file: MineFile; flags: ReadonlySet<string>; shared: Shared; onReady: () => void }) {
   const gl = useThree((s) => s.gl);
   // No Draco loader (nothing is Draco-compressed); meshopt decodes from inlined wasm.
   const gltf = useGLTF(`${MINING_DIR}/${file.file}`, false, true);
-  const { scene, run } = useMemo(() => {
+  const motions = file.motions ?? NO_MOTIONS;
+  const statesOf = file.states ?? NO_STATES;
+  const { scene, movers, states } = useMemo(() => {
     const root = prepare(gltf.scene.clone(true), shared.library, shared.looks, true);
-    const cart = root.getObjectByName('cart');
-    const a = root.getObjectByName('cart-a');
-    const b = root.getObjectByName('cart-b');
-    let moving: Run | null = null;
-    if (cart?.parent && a && b) {
-      // The cart is moved through a parent of its own: the pack step folds a quantisation transform into every
-      // mesh node, so the node's own position is not the cart's place.
-      const mover = new Group();
-      mover.name = 'cart-run';
-      cart.parent.add(mover);
-      mover.add(cart);
-      // The scene's shadow map is drawn only when something changes: a moving caster would leave its shadow behind.
-      cart.traverse((o: Object3D) => {
-        if ((o as Mesh).isMesh) o.castShadow = false;
-      });
-      moving = { mover, from: a.position.clone(), delta: b.position.clone().sub(a.position) };
-    }
-    return { scene: root, run: moving };
-  }, [gltf.scene, shared]);
+    const cart = legacyCart(root, motions);
+    const parts: StatePart[] = statesOf.flatMap((st) => {
+      const node = root.getObjectByName(st.node);
+      return node ? [{ node, when: st.when }] : [];
+    });
+    return { scene: root, movers: wrapMovers(root, cart ? [cart, ...motions] : motions), states: parts };
+  }, [gltf.scene, shared, motions, statesOf]);
   useEffect(() => {
     onReady();
     gl.shadowMap.needsUpdate = true;
@@ -94,33 +138,48 @@ function Loaded({ id, file, shared, onReady }: { id: string; file: MineFile; sha
       gl.shadowMap.needsUpdate = true;
     };
   }, [scene, gl, onReady]);
+  // What the site's flags show: state parts, and glow points and vapours that carry a `when`.
+  const key = flagKey(flags);
+  useLayoutEffect(() => {
+    const flagSet = new Set(key ? key.split(' ') : []);
+    for (const st of states) st.node.visible = whenMatches(st.when, flagSet);
+    gl.shadowMap.needsUpdate = true;
+  }, [states, key, gl]);
+  const glows = useMemo(() => shownBy(key)(file.glows), [file.glows, key]);
+  const vapours = useMemo(() => shownBy(key)(file.vapours ?? NO_VAPOURS), [file.vapours, key]);
   const [still] = useState(prefersReducedMotion);
   const seconds = useRef(0);
-  const blob = useRef<Group>(null);
+  const blobs = useRef<(Group | null)[]>([]);
   useFrame((_, dt) => {
-    if (!run || still) return;
+    if (still || movers.length === 0) return;
     seconds.current += dt;
-    run.mover.position.copy(run.delta).multiplyScalar(cartOffset(seconds.current));
-    blob.current?.position.copy(run.from).add(run.mover.position);
+    movers.forEach(({ motion, group, axis }, i) => {
+      const v = motionValue(motion.kind, seconds.current, motion);
+      if (motion.kind === 'spin' || motion.kind === 'sway') group.quaternion.setFromAxisAngle(axis, v);
+      else group.position.set(motion.b[0] - motion.a[0], motion.b[1] - motion.a[1], motion.b[2] - motion.a[2]).multiplyScalar(v);
+      blobs.current[i]?.position.set(...motion.a).add(group.position);
+    });
   });
   return (
     <group name={`model-${id}`}>
       <primitive object={scene} />
-      {run && (
-        <group ref={blob} name="cart-shadow" position={run.from} scale={1.15}>
-          <BlobShadow />
-        </group>
+      {movers.map(({ motion }, i) =>
+        motion.kind === 'slide' && motion.shadow ? (
+          <group key={motion.node} ref={(g) => void (blobs.current[i] = g)} name={`${motion.node}-shadow`} position={motion.a} scale={1.15}>
+            <BlobShadow />
+          </group>
+        ) : null,
       )}
-      {file.glows.length > 0 && <Glow points={file.glows} />}
+      {glows.length > 0 && <Glow points={glows} />}
+      {vapours.length > 0 && <Vapour points={vapours} still={still} />}
     </group>
   );
 }
-
 /**
  * The model of one mine. `fallback` (the stand-in shape) shows until the file is ready, and stays when the file
  * fails or is still not there after LOAD_TIMEOUT_MS.
  */
-export function MineModel({ id, file, fallback }: { id: string; file: MineFile; fallback: ReactNode }) {
+export function MineModel({ id, file, flags, fallback }: { id: string; file: MineFile; flags: ReadonlySet<string>; fallback: ReactNode }) {
   const shared = useContext(SharedContext);
   const [failed, setFailed] = useState(false);
   const ready = useRef(false);
@@ -137,7 +196,7 @@ export function MineModel({ id, file, fallback }: { id: string; file: MineFile; 
       {/* A load error flips `failed`, which draws the stand-in above; until the file is ready Suspense draws it. */}
       <Boundary onError={onError}>
         <Suspense fallback={fallback}>
-          <Loaded id={id} file={file} shared={shared} onReady={onReady} />
+          <Loaded id={id} file={file} flags={flags} shared={shared} onReady={onReady} />
         </Suspense>
       </Boundary>
     </>

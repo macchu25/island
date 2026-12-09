@@ -75,7 +75,10 @@ describe('mining manifest', () => {
 
   it('keeps a mine of the layout with its numbers, glows and yard height', () => {
     const m = parseMiningManifest({ version: 1, files: { iron: file() } });
-    expect(m?.files.iron).toEqual({ file: 'iron.glb', tris: 9000, bytes: 120_000, drawCalls: 5, yardTop: 0.025, crates: null, glows: [{ kind: 'lantern', x: -3.8, y: 1.6, z: 1.4 }] });
+    expect(m?.files.iron).toEqual({
+      file: 'iron.glb', tris: 9000, bytes: 120_000, drawCalls: 5, yardTop: 0.025, crates: null, glows: [{ kind: 'lantern', x: -3.8, y: 1.6, z: 1.4 }],
+      motions: [], states: [], vapours: [], top: null,
+    });
   });
 
   it('is null for another version, a missing files object or a body that is not an object', () => {
@@ -101,5 +104,77 @@ describe('mining manifest', () => {
     expect(existsSync(path)).toBe(true);
     const raw = JSON.parse(readFileSync(path, 'utf8')) as { files: Record<string, unknown> };
     expect(Object.keys(parseMiningManifest(raw)!.files)).toEqual(Object.keys(raw.files));
+  });
+
+  it('the shipped Mỏ sắt entry, written before mines carried their moving parts, reads as none of them', () => {
+    const raw = JSON.parse(readFileSync(join(__dirname, '../public/assets/mining/manifest.json'), 'utf8')) as unknown;
+    expect(parseMiningManifest(raw)!.files.iron).toMatchObject({ motions: [], states: [], vapours: [], top: null });
+  });
+
+});
+
+describe('the moving parts, state parts and vapours of a mine file', () => {
+  const motion = (over: Record<string, unknown> = {}) => ({ node: 'rotor', kind: 'spin', a: [0, 1, 0], b: [0, 2, 0], period: 7, ...over });
+  const parse = (over: Record<string, unknown>) => parseMiningManifest({ version: 1, files: { salt: file({ file: 'salt.glb', ...over }) } })!.files.salt!;
+
+  it('keeps a valid motion and drops a broken one beside it', () => {
+    expect(parse({ motions: [motion(), motion({ kind: 'wobble' })] }).motions).toEqual([motion()]);
+  });
+
+  it('drops a motion with a period out of 0.5 to 120 s, ends closer than 0.01, a missing node or a number that is not finite', () => {
+    for (const bad of [{ period: 0 }, { period: 0.4 }, { period: 121 }, { b: [0, 1.005, 0] }, { node: '' }, { node: 5 }, { a: [0, 1] }, { a: [0, Infinity, 0] }, { phase: 'x' }]) {
+      expect(parse({ motions: [motion(bad)] }).motions, JSON.stringify(bad)).toEqual([]);
+    }
+  });
+
+  it('a sway needs its angle, at most 0.6 radians; the other kinds keep none', () => {
+    expect(parse({ motions: [motion({ kind: 'sway' })] }).motions).toEqual([]);
+    expect(parse({ motions: [motion({ kind: 'sway', angle: 0.7 })] }).motions).toEqual([]);
+    expect(parse({ motions: [motion({ kind: 'sway', angle: 0.22, phase: 0.5 })] }).motions).toEqual([motion({ kind: 'sway', angle: 0.22, phase: 0.5 })]);
+    expect(parse({ motions: [motion({ kind: 'slide', shadow: true })] }).motions).toEqual([motion({ kind: 'slide', shadow: true })]);
+  });
+
+  it('a `when` is `lab`, `trip` or `trip:<option>`, with an optional leading `!`; anything else drops the entry', () => {
+    const states = (when: unknown) => parse({ states: [{ node: 'dry', when }] }).states;
+    for (const ok of ['trip:long', '!lab', 'trip', '!trip:deep', 'lab']) expect(states(ok), ok).toEqual([{ node: 'dry', when: ok }]);
+    for (const bad of ['lab:x', '', '!!lab', 'trip:', 'Trip', undefined, 3]) expect(states(bad), String(bad)).toEqual([]);
+    const glows = parse({ glows: [{ kind: 'lantern', x: 0, y: 1, z: 0, when: 'trip:deep' }, { kind: 'lantern', x: 1, y: 1, z: 0, when: 'deep' }] }).glows;
+    expect(glows).toEqual([{ kind: 'lantern', x: 0, y: 1, z: 0, when: 'trip:deep' }]);
+  });
+
+  it('keeps vapours of kind cold or hot with a positive size, and the top when it is a finite number', () => {
+    const v = { kind: 'cold', x: 0, y: 0.5, z: -1, r: 0.5, h: 1.6 };
+    const f = parse({ vapours: [v, { ...v, kind: 'smoke' }, { ...v, r: 0 }, { ...v, h: -1 }, { ...v, when: 'lab' }, { ...v, when: 'labs' }], top: 6.4 });
+    expect(f.vapours).toEqual([v, { ...v, when: 'lab' }]);
+    expect(f.top).toBe(6.4);
+    expect(parse({ top: 'high' }).top).toBeNull();
+  });
+});
+
+describe('the demo mine, built by build.py and checked by pack.mjs (test/fixtures/mine-demo-manifest.json)', () => {
+  const raw = JSON.parse(readFileSync(join(__dirname, 'fixtures/mine-demo-manifest.json'), 'utf8')) as {
+    files: { _demo: { motions: unknown[]; states: unknown[]; vapours: unknown[]; glows: unknown[]; top: number } };
+  };
+  // `_demo` is not a site of the layout: the test reads its entry as if it were the well's.
+  const demo = parseMiningManifest({ version: 1, files: { well: raw.files._demo } })!.files.well!;
+
+  it('keeps every motion, state part, vapour and glow the pack wrote', () => {
+    expect(demo.motions).toHaveLength(raw.files._demo.motions.length);
+    expect(demo.states).toHaveLength(raw.files._demo.states.length);
+    expect(demo.vapours).toHaveLength(raw.files._demo.vapours.length);
+    expect(demo.glows).toHaveLength(raw.files._demo.glows.length);
+    expect(demo.motions.map((m) => m.kind).sort()).toEqual(['loop', 'slide', 'spin', 'sway']);
+    expect(demo.states).toHaveLength(2);
+    expect(demo.vapours).toHaveLength(1);
+    expect(demo.top).toBe(raw.files._demo.top);
+  });
+
+  it('holds three.js axes: the sled slides toward the camera (+z), the rotor turns about the up axis', () => {
+    const sled = demo.motions.find((m) => m.kind === 'slide')!;
+    expect(sled.b[2] - sled.a[2]).toBeGreaterThan(1);
+    const rotor = demo.motions.find((m) => m.kind === 'spin')!;
+    expect(rotor.b[1] - rotor.a[1]).toBeGreaterThan(0.5);
+    expect(rotor.b[0]).toBeCloseTo(rotor.a[0], 4);
+    expect(rotor.b[2]).toBeCloseTo(rotor.a[2], 4);
   });
 });

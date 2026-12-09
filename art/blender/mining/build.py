@@ -3,8 +3,11 @@
   blender -b --python art/blender/mining/build.py -- --mine iron --out apps/web/public/assets/mining
   then: pnpm mining:pack
 
-Writes OUT/<mine>.glb (uncompressed) and OUT/sidecar.json (glow points, the measured yard height, the crate point); pack.mjs
-compresses the file and writes manifest.json.
+Writes OUT/<mine>.glb (uncompressed) and OUT/sidecar.json (glow points, the measured yard height, the crate point and, for
+a mine module, its motions, state parts, vapours and highest point); pack.mjs compresses the file and writes manifest.json.
+
+Mỏ sắt (`iron`) is built by the code in this file. Every other mine is a module, mines/<id>.py, with a function
+build(site, api): see mines/__init__.py for what a module is given and what it registers.
 
 The helper functions (materials on the 10 texture slots, primitive builders, UVs, tint remap, export, read-back)
 are the home island's: art/blender/island_c/build.py is executed here without its last line, the call of
@@ -18,6 +21,7 @@ import json
 import math
 import random
 import os
+import re
 import sys
 import types
 
@@ -42,7 +46,7 @@ C = load_home_recipe()
 ROOT = C.ROOT
 LAYOUT = json.load(open(os.path.join(ROOT, 'apps', 'web', 'src', 'mining', 'layout.json')))
 
-MAX_TRIS, MAX_DRAWS = 20000, 6
+MAX_TRIS, MAX_DRAWS = 20000, 10
 YARD_MAX = 0.1          # nothing taller inside a yard's standing area (design 6.3)
 STAND_GAP = 2.1         # apps/web/src/mining/layout.ts: two monsters of a yard stand this far apart
 STAND_PAD = 0.9         # room around each standing point that must stay flat
@@ -339,11 +343,311 @@ def add_materials():
     C.tm('pad_black', 'rock', tint=(0.3, 0.3, 0.34), label='t_pad_black')
 
 
+# ---------------------------------------------------------------- mine modules (mines/<id>.py)
+
+MINE_DIR = os.path.join(HERE, 'mines')
+MINE_ID = re.compile(r'^_?[a-z][a-z0-9-]*$')         # a leading _ marks a test mine: pack.mjs keeps it out of the game
+NODE_NAME = re.compile(r'^[a-z][a-z0-9-]*$')        # GLTFLoader keeps these characters of a node name unchanged
+WHEN = re.compile(r'^!?(lab|trip|trip:[a-z0-9_-]+)$')   # apps/web/src/mining/manifest.ts WHEN
+MOTION_KINDS = ('slide', 'loop', 'spin', 'sway')
+VAPOUR_KINDS = ('cold', 'hot')
+GLOW_KINDS = ('lantern', 'fire')
+MINE_MATERIAL = re.compile(r'^(slot:[a-z-]+|glow:(lantern|fire)|water)$')
+SWAY_MAX = 0.6
+PERIOD = (0.5, 120.0)
+SPIN_SAMPLES = 12       # a spinning part is checked against the site and the yards at this many angles
+
+
+def module_path(mine):
+    return os.path.join(MINE_DIR, mine + '.py')
+
+
+def mine_modules():
+    return sorted(f[:-3] for f in os.listdir(MINE_DIR) if f.endswith('.py') and f != '__init__.py')
+
+
+def blender_pt(p):
+    """three.js site point (x right, y up, z toward the camera) -> Blender (z up, y = -three.js z)."""
+    x, y, z = p
+    return Vector((x, -z, y))
+
+
+def finite(*xs):
+    return all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in xs)
+
+
+def point3(p, what):
+    if not (isinstance(p, (tuple, list)) and len(p) == 3 and finite(*p)):
+        raise RuntimeError('%s: %r is not a point (x, y, z)' % (what, p))
+    return [round(float(c), 4) for c in p]
+
+
+PAINTS = []             # (object name, tint_at): a module's paint() calls, applied after the tint remap
+
+
+def paint_later(o, tint_at):
+    """paint() as a mine module sees it: overwrite the tint of part `o` with tint_at(x, y) per vertex (Blender x, y),
+    after the remap has written the material tints."""
+    PAINTS.append((o.name, tint_at))
+
+
+def ground_chunk(x, y, r, mkey, seed, z=0.0):
+    """chunk() as a mine module sees it: a loose lump lying on the ground at height z (Blender axes)."""
+    o = C.sphere((x, y, z + r * 0.22), r, mkey, 'mine', segs=7, rings=5, scale=(1.0, 0.85, 0.7))
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    C.lumpy(o, 0.22 * r, 4.0 / r * 0.2, seed)
+    return o
+
+
+class MineApi:
+    """What a mine module registers. Every point given here is in three.js site axes (x right, y up, z toward the
+    camera); the geometry helpers (C.box, heap, ...) take Blender axes. See mines/__init__.py."""
+
+    def __init__(self, mine):
+        self.mine = mine
+        self.statics = []
+        self.movers = {}        # name -> dict(parts, motion)
+        self.states = {}        # name -> dict(parts, when)
+        self.glows = []
+        self.vapours = []
+        self.crate_point = None
+        self.claimed = {}       # part name -> what claimed it
+
+    def _parts(self, parts, what):
+        parts = list(parts)
+        if not parts:
+            raise RuntimeError('%s: %s has no parts' % (self.mine, what))
+        built = set(o.as_pointer() for o in C.PARTS)
+        for o in parts:
+            if o.as_pointer() not in built:
+                raise RuntimeError('%s: %s: %r was not built with the C helpers' % (self.mine, what, o))
+            if o.name in self.claimed:
+                raise RuntimeError('%s: part %s is given to %s and to %s' % (self.mine, o.name, self.claimed[o.name], what))
+            self.claimed[o.name] = what
+        return parts
+
+    def _node(self, name):
+        if not isinstance(name, str) or not NODE_NAME.match(name) or name == self.mine:
+            raise RuntimeError('%s: node name %r: lower case letters, digits and -, not the mine id' % (self.mine, name))
+        return name
+
+    def _when(self, when, what):
+        if when is not None and not (isinstance(when, str) and WHEN.match(when)):
+            raise RuntimeError('%s: %s: when %r is not lab, trip or trip:<option>, with an optional !' % (self.mine, what, when))
+        return when
+
+    def static(self, parts):
+        """Parts that never move or hide. A part given to nothing else is static too."""
+        self.statics += self._parts(parts, 'static')
+
+    def mover(self, name, parts, kind, a, b, period, phase=0, angle=None, shadow=False):
+        """One moving node `name` built from `parts` at a (slide, loop) or around the axis a -> b (spin, sway)."""
+        self._node(name)
+        if name in self.movers or name in self.states:
+            raise RuntimeError('%s: node %s is registered twice' % (self.mine, name))
+        if kind not in MOTION_KINDS:
+            raise RuntimeError('%s: mover %s: kind %r, not one of %s' % (self.mine, name, kind, MOTION_KINDS))
+        a, b = point3(a, name), point3(b, name)
+        if math.dist(a, b) <= 0.01:
+            raise RuntimeError('%s: mover %s: a and b are %.4f apart (more than 0.01 needed)' % (self.mine, name, math.dist(a, b)))
+        if not (finite(period) and PERIOD[0] <= period <= PERIOD[1]):
+            raise RuntimeError('%s: mover %s: period %r s outside %s' % (self.mine, name, period, PERIOD))
+        if not finite(phase):
+            raise RuntimeError('%s: mover %s: phase %r' % (self.mine, name, phase))
+        motion = dict(node=name, kind=kind, a=a, b=b, period=period)
+        if phase:
+            motion['phase'] = phase
+        if kind == 'sway':
+            if not (finite(angle) and 0 < abs(angle) <= SWAY_MAX):
+                raise RuntimeError('%s: mover %s: a sway needs an angle, 0 < |angle| <= %.1f radians' % (self.mine, name, SWAY_MAX))
+            motion['angle'] = angle
+        elif angle is not None:
+            raise RuntimeError('%s: mover %s: only a sway takes an angle' % (self.mine, name))
+        if shadow:
+            if kind != 'slide':
+                raise RuntimeError('%s: mover %s: only a slide draws a shadow' % (self.mine, name))
+            motion['shadow'] = True
+        self.movers[name] = dict(parts=self._parts(parts, name), motion=motion)
+
+    def state(self, name, parts, when):
+        """A node `name` shown only while `when` matches the site's flags. Several calls with one name add parts."""
+        self._node(name)
+        self._when(when, name)
+        if when is None or name in self.movers:
+            raise RuntimeError('%s: state %s needs a when and a name no mover has' % (self.mine, name))
+        st = self.states.setdefault(name, dict(parts=[], when=when))
+        if st['when'] != when:
+            raise RuntimeError('%s: state %s: when %r and %r' % (self.mine, name, st['when'], when))
+        st['parts'] += self._parts(parts, name)
+
+    def glow(self, kind, x, y, z, when=None):
+        if kind not in GLOW_KINDS or not finite(x, y, z):
+            raise RuntimeError('%s: glow %r at %r' % (self.mine, kind, (x, y, z)))
+        g = dict(kind=kind, x=round(x, 4), y=round(y, 4), z=round(z, 4))
+        if self._when(when, 'glow'):
+            g['when'] = when
+        self.glows.append(g)
+
+    def vapour(self, kind, x, y, z, r, h, when=None):
+        if kind not in VAPOUR_KINDS or not finite(x, y, z, r, h) or r <= 0 or h <= 0:
+            raise RuntimeError('%s: vapour %r at %r, r %r, h %r' % (self.mine, kind, (x, y, z), r, h))
+        v = dict(kind=kind, x=round(x, 4), y=round(y, 4), z=round(z, 4), r=r, h=h)
+        if self._when(when, 'vapour'):
+            v['when'] = when
+        self.vapours.append(v)
+
+    def crates(self, x, z):
+        if not finite(x, z):
+            raise RuntimeError('%s: crate point %r' % (self.mine, (x, z)))
+        self.crate_point = (x, z)
+
+    def tint(self, key, slot, rgb):
+        """A material key `key`: texture slot `slot` (one of the 10) tinted by linear rgb."""
+        if key in C.M:
+            raise RuntimeError('%s: material key %s exists already' % (self.mine, key))
+        if slot not in C.T.SPEC:
+            raise RuntimeError('%s: slot %r is not one of %s' % (self.mine, slot, sorted(C.T.SPEC)))
+        C.tm(key, slot, tint=tuple(rgb), label='t_' + key)
+
+
+def load_mine_module(mine):
+    """Runs mines/<mine>.py with the geometry helpers it is given (mines/__init__.py), and returns it."""
+    path = module_path(mine)
+    mod = types.ModuleType('mine_' + mine)
+    mod.__file__ = path
+    mod.__dict__.update(C=C, heap=heap, chunk=ground_chunk, ladder=ladder, tool=tool, paint=paint_later, empty=empty)
+    exec(compile(open(path, encoding='utf-8').read(), path, 'exec'), mod.__dict__)
+    if not callable(getattr(mod, 'build', None)):
+        raise RuntimeError('%s has no build(site, api)' % path)
+    return mod
+
+
+def moved_positions(o, motion):
+    """Every place the vertices of mover `o` reach (Blender axes): both ends of a slide or loop, sampled angles of
+    a spin, both extremes of a sway."""
+    from mathutils import Matrix
+    a, b = blender_pt(motion['a']), blender_pt(motion['b'])
+    vs = [v.co.copy() for v in o.data.vertices]
+    if motion['kind'] in ('slide', 'loop'):
+        return vs + [v + (b - a) for v in vs]
+    axis = (b - a).normalized()
+    if motion['kind'] == 'spin':
+        angles = [2 * math.pi * k / SPIN_SAMPLES for k in range(SPIN_SAMPLES)]
+    else:
+        angles = [-motion['angle'], -motion['angle'] / 2, 0.0, motion['angle'] / 2, motion['angle']]
+    out = []
+    for ang in angles:
+        R = Matrix.Rotation(ang, 3, axis)
+        out += [a + R @ (v - a) for v in vs]
+    return out
+
+
+def joined(parts, name):
+    j = C.join(parts, name)
+    if j.name != name:
+        raise RuntimeError('joined mesh %s came out named %s' % (name, j.name))
+    return j
+
+
+def build_module_file(mine, out_dir):
+    out_dir = os.path.abspath(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    mod = load_mine_module(mine)
+    site = LAYOUT['sites'].get(mine)
+    if mine.startswith('_'):
+        site = getattr(mod, 'SITE', None)           # a test mine is no site of the layout: it names its own
+    if not site:
+        raise RuntimeError('%s is not a site of layout.json' % mine)
+    C.T.set_texture_dir(C.arg('--textures-dir', None))
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    C.T.make_standins(force=False)
+    add_materials()
+    api = MineApi(mine)
+    mod.build(site, api)
+    claimed = set(api.claimed)
+    statics = api.statics + [o for o in C.PARTS if o.name not in claimed]
+    C.apply_transforms()
+    for o in C.PARTS:
+        C.box_uv(o)
+    for m in list(bpy.data.materials):              # free the output names
+        m.name = 'src_' + m.name
+    for k, (m, _) in C.M.items():
+        C.MAT_KEY[m.as_pointer()] = k
+    painted = dict(PAINTS)
+    for o in C.PARTS:
+        C.outward_check(o.name, o.data)
+        if not C.remap_mesh(o.data, {}, None):
+            raise RuntimeError('%s lost all its faces in the remap' % o.name)
+        if o.name in painted:
+            paint(o, painted[o.name])
+    for i, o in enumerate(C.PARTS):                 # free the node names
+        o.name = o.data.name = 'part-%d' % i
+    nodes = [joined(statics, mine)] if statics else []
+    reach = [v.co.copy() for o in nodes for v in o.data.vertices]
+    for name, mv in api.movers.items():
+        o = joined(mv['parts'], name)
+        nodes.append(o)
+        reach += moved_positions(o, mv['motion'])
+    for name, st in api.states.items():
+        o = joined(st['parts'], name)
+        nodes.append(o)
+        reach += [v.co.copy() for v in o.data.vertices]
+    # contract checks on the final meshes (site space), moving parts at every place they reach
+    far = max(math.hypot(v.x, v.y) for v in reach)
+    if far > site['r']:
+        raise RuntimeError('%s reaches %.3f from its centre, site radius %.1f' % (mine, far, site['r']))
+    yard_top = 0.0
+    for key, (x0, x1, y0, y1) in yard_rects(site).items():
+        top = max((v.z for v in reach if x0 <= v.x <= x1 and y0 <= v.y <= y1), default=0.0)
+        if top > YARD_MAX + 1e-4:
+            raise RuntimeError('%s: something reaches z %.3f inside yard %s' % (mine, top, key))
+        yard_top = max(yard_top, top)
+    crates = api.crate_point
+    if crates:
+        cx, cz = crates
+        if math.hypot(abs(cx) + CRATE_HALF[0], abs(cz) + CRATE_HALF[1]) > site['r']:
+            raise RuntimeError('%s: the crate point %s is outside the site' % (mine, crates))
+        for key, (x0, x1, y0, y1) in yard_rects(site).items():      # Blender y = -three.js z
+            if cx + CRATE_HALF[0] > x0 and cx - CRATE_HALF[0] < x1 and -cz + CRATE_HALF[1] > y0 and -cz - CRATE_HALF[1] < y1:
+                raise RuntimeError('%s: the crate point %s is inside yard %s' % (mine, crates, key))
+    path = os.path.join(out_dir, mine + '.glb')
+    C.set_sides(set())
+    C.export_selected(path, nodes)
+    stats = C.check_file(path, set())
+    if stats['tris'] > MAX_TRIS:
+        raise RuntimeError('%s.glb has %d triangles, budget %d' % (mine, stats['tris'], MAX_TRIS))
+    if stats['drawCalls'] > MAX_DRAWS:
+        raise RuntimeError('%s.glb has %d draw calls %s, budget %d' % (mine, stats['drawCalls'], stats['materials'], MAX_DRAWS))
+    for m in stats['materials']:
+        if not MINE_MATERIAL.match(m):
+            raise RuntimeError('%s.glb: material %s is not allowed in a mine file' % (mine, m))
+    top = max(v.z for v in reach)
+    side_path = os.path.join(out_dir, 'sidecar.json')
+    sidecar = json.load(open(side_path)) if os.path.exists(side_path) else {}
+    entry = dict(glows=api.glows, yardTop=round(yard_top, 4), motions=[mv['motion'] for mv in api.movers.values()],
+                 states=[dict(node=n, when=st['when']) for n, st in api.states.items()], vapours=api.vapours,
+                 top=round(top, 3))
+    if crates:
+        entry['crates'] = dict(x=crates[0], z=crates[1])
+    sidecar[mine] = entry
+    json.dump(sidecar, open(side_path, 'w'), indent=1)
+    print('MINE_OK %s %s far=%.2f yardTop=%.3f top=%.2f nodes=%s' % (mine, json.dumps(stats), far, yard_top, top,
+                                                                    ','.join(o.name for o in nodes)))
+
+
 def main():
     mine = C.arg('--mine', None)
     out_dir = C.arg('--out', None)
-    if mine not in MINES or not isinstance(out_dir, str):
-        raise RuntimeError('usage: build.py -- --mine <%s> --out DIR' % '|'.join(MINES))
+    known = isinstance(mine, str) and (mine in MINES or (MINE_ID.match(mine) and os.path.exists(module_path(mine))))
+    if not known or not isinstance(out_dir, str):
+        raise RuntimeError('usage: build.py -- --mine <%s> --out DIR' % '|'.join(list(MINES) + mine_modules()))
+    if mine in MINES:
+        build_iron_file(mine, out_dir)
+    else:
+        build_module_file(mine, out_dir)
+
+
+def build_iron_file(mine, out_dir):
     out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, exist_ok=True)
     site = LAYOUT['sites'][mine]

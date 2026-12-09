@@ -1,7 +1,7 @@
 import type { ExpeditionView } from '@chemimon/shared';
 import { describe, expect, it } from 'vitest';
 import { MINING_LAYOUT, standPoint } from '../src/mining/layout';
-import { signText, siteStatus, workers } from '../src/mining/state';
+import { mineFlags, signText, siteStatus, whenMatches, workers } from '../src/mining/state';
 
 const NOW = Date.parse('2026-12-04T10:00:00.000Z');
 const at = (s: number) => new Date(NOW + s * 1000).toISOString();
@@ -68,4 +68,44 @@ describe('workers', () => {
     expect(w[2]).toMatchObject(standPoint(L.sites.sand!, 'main', 1));
   });
   it('skips a trip whose place has no site', () => expect(workers(L, [trip('moon', 30)])).toEqual([]));
+});
+
+describe('mineFlags', () => {
+  const air = { id: 'air', rule: { kind: 'lab' as const, labId: 'cold', drops: [{ chemicalId: 'n2', count: 1 }] } };
+  const salt = {
+    id: 'salt',
+    rule: {
+      kind: 'choice' as const,
+      options: [
+        { id: 'short', label: 'a', drops: [{ chemicalId: 'nacl', count: 4 }], durationS: 600, fee: 0 },
+        { id: 'long', label: 'b', drops: [{ chemicalId: 'nacl', count: 12 }], durationS: 3600, fee: 0 },
+      ],
+    },
+  };
+  const none = new Set<string>();
+  it('gives `lab` for a lab place while that lab is owned, and nothing without it', () => {
+    expect([...mineFlags(air, [], new Set(['cold']))]).toEqual(['lab']);
+    expect([...mineFlags(air, [], new Set(['pressure']))]).toEqual([]);
+    expect([...mineFlags(salt, [], new Set(['cold']))]).toEqual([]);
+  });
+  it('gives `trip` and `trip:<option>` for a trip of the place that is not collected, ready or not', () => {
+    expect([...mineFlags(salt, [trip('salt', 300, { optionId: 'long' })], none)].sort()).toEqual(['trip', 'trip:long']);
+    expect([...mineFlags(salt, [trip('salt', -5, { optionId: 'short' }), trip('salt', 30, { optionId: 'long' })], none)].sort()).toEqual(['trip', 'trip:long', 'trip:short']);
+    expect([...mineFlags(air, [trip('air', 30)], none)]).toEqual(['trip']);
+  });
+  it('a collected trip, or a trip of another place, gives nothing', () => {
+    expect([...mineFlags(salt, [trip('salt', -5, { optionId: 'long', status: 'collected' }), trip('sand', 30)], none)]).toEqual([]);
+  });
+});
+
+describe('whenMatches', () => {
+  const flags = new Set(['trip', 'trip:long']);
+  it('is true when the flag is set, and with `!` when it is not', () => {
+    expect(whenMatches('trip', flags)).toBe(true);
+    expect(whenMatches('trip:long', flags)).toBe(true);
+    expect(whenMatches('trip:short', flags)).toBe(false);
+    expect(whenMatches('lab', flags)).toBe(false);
+    expect(whenMatches('!lab', flags)).toBe(true);
+    expect(whenMatches('!trip:long', flags)).toBe(false);
+  });
 });
