@@ -25,6 +25,66 @@
         "x": 0,
         "z": 4.2
       }
+    },
+    "salt": {
+      "file": "salt.glb",
+      "tris": 14844,
+      "bytes": 284612,
+      "drawCalls": 9,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -3.53,
+          "y": 1.6,
+          "z": 1.19
+        },
+        {
+          "kind": "lantern",
+          "x": 3.53,
+          "y": 1.6,
+          "z": 1.19
+        },
+        {
+          "kind": "lantern",
+          "x": 0.42,
+          "y": 1.3,
+          "z": -1.53
+        }
+      ],
+      "yardTop": 0.0343,
+      "crates": {
+        "x": 0,
+        "z": 3.9
+      },
+      "motions": [
+        {
+          "node": "rotor",
+          "kind": "spin",
+          "a": [
+            0,
+            1.98,
+            -2.63
+          ],
+          "b": [
+            0,
+            1.98,
+            -2.78
+          ],
+          "period": 7
+        }
+      ],
+      "states": [
+        {
+          "node": "long-wet",
+          "when": "!trip:long"
+        },
+        {
+          "node": "long-dry",
+          "when": "trip:long"
+        }
+      ],
+      "vapours": [],
+      "top": 2.606
     }
   },
   "terrain": {

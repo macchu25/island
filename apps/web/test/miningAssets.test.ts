@@ -207,3 +207,16 @@ describe('shipped mining files', () => {
     expect(b[2] - a[2]).toBeGreaterThan(2.5);
   });
 });
+
+describe('salt', () => {
+  // Hồ muối: two blocks of evaporation pans; the right one dries to a white crust while the long trip is on.
+  it('is a real model: a spinning wind pump, wet and dry pans for the long trip, lanterns and brine', () => {
+    const f = manifest().files.salt!;
+    expect(f).toBeDefined();
+    expect(f.motions?.find((m) => m.node === 'rotor')?.kind).toBe('spin');
+    expect(f.states?.find((s) => s.node === 'long-wet')?.when).toBe('!trip:long');
+    expect(f.states?.find((s) => s.node === 'long-dry')?.when).toBe('trip:long');
+    expect(f.glows.filter((g) => g.kind === 'lantern').length).toBeGreaterThanOrEqual(2);
+    expect(gltf(f.file).materials.map((m) => m.name)).toContain('water');
+  });
+});
