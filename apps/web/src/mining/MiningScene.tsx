@@ -17,7 +17,7 @@ import { MINING_LAYOUT } from './layout';
 import { groundHeight, useMiningLand } from './manifest';
 import { Sites } from './Sites';
 import { MineModelsProvider } from './MineModels';
-import { MiningCat } from './MiningCat';
+import { MiningCat, preloadCat } from './MiningCat';
 import { miningQualityEnv } from './quality';
 import { preloadScatter, Scatter, Terrain } from './Terrain';
 import { STANDIN_TOPS } from './standins';
@@ -79,6 +79,7 @@ function Land({ level, onSettled }: { level: Level; onSettled?: () => void }) {
   }, [state, onSettled]);
   useEffect(() => {
     if (terrain && scatter) preloadScatter(scatter);
+    if (terrain && terrain.walk.length >= 2) preloadCat();
   }, [terrain, scatter]);
   return (
     <MineModelsProvider>

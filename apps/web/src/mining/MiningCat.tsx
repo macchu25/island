@@ -24,6 +24,11 @@ function pinnedSeconds(): number | null {
   return v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
 }
 
+/** Starts the file's download early, beside the terrain's, so the cat is there when the ground is. */
+export function preloadCat(): void {
+  (useGLTF as unknown as { preload?: (url: string) => void }).preload?.(CAT_URL);
+}
+
 const PARTS = ['body', 'head', 'tail-1', 'tail-2', 'leg-fl', 'leg-fr', 'leg-bl', 'leg-br'] as const;
 
 function LoadedCat({ points }: { points: readonly RoutePoint[] }) {
