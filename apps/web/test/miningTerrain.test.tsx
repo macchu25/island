@@ -25,6 +25,11 @@ vi.mock('@react-three/drei', async (orig) => ({
   ...(await orig<typeof import('@react-three/drei')>()),
   useGLTF: (url: string) => {
     load.urls.push(url);
+    if (url.endsWith('cat.glb')) {
+      const cat = new Group();
+      cat.name = 'cat';
+      return { scene: cat };
+    }
     if (url.endsWith('scatter.glb')) {
       if (load.failScatter) throw new Error('file did not load');
       // One kind as the file holds it: 100 instanced copies.
@@ -44,7 +49,9 @@ import { MiningWorld } from '../src/mining/MiningScene';
 import { MINING_LAYOUT } from '../src/mining/layout';
 import { useUi } from '../src/state/ui';
 
-const TERRAIN = { file: 'terrain.glb', tris: 28000, bytes: 500_000, drawCalls: 1, glows: [] };
+// As the parser hands it on: no height grid, no walking route.
+const TERRAIN = { file: 'terrain.glb', tris: 28000, bytes: 500_000, drawCalls: 1, glows: [], heights: null, walk: [] as [number, number, number][] };
+const WALK: [number, number, number][] = [[0, 1, 0], [0, 1, 6]];
 const SCATTER = { file: 'scatter.glb', bytes: 200_000, kinds: [{ name: 'pine-a', count: 40, tris: 858 }] };
 
 function world(manifest: unknown, level?: Level, onSettled?: () => void) {
@@ -152,6 +159,13 @@ describe('the ground of the mining island', () => {
     const onPending = vi.fn();
     await world({ version: 1, files: {}, terrain: TERRAIN }, 4, onPending);
     expect(onPending).not.toHaveBeenCalled();
+  });
+
+  it('the cat is on the island only when the terrain is drawn and brings a walking route', async () => {
+    const has = (r: Awaited<ReturnType<typeof world>>) => r.scene.findAll((n) => n.instance.name === 'mining-cat').length;
+    expect(has(await world({ version: 1, files: {}, terrain: { ...TERRAIN, walk: WALK } }))).toBe(1);
+    expect(has(await world({ version: 1, files: {}, terrain: TERRAIN }))).toBe(0);
+    expect(has(await world({ version: 1, files: {} }))).toBe(0);            // the flat stand-in ground: no route to walk
   });
 
   it('a scatter file that fails to load leaves the terrain in place, without plants', async () => {

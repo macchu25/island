@@ -19,6 +19,21 @@ describe('the terrain entry of the mining manifest', () => {
   });
 });
 
+describe('the walking route of the terrain entry', () => {
+  const terrain = { file: 'terrain.glb', tris: 1, bytes: 1, drawCalls: 1, glows: [] };
+  it('is the list of points when every point is three numbers', () => {
+    const points = [[0, 1, 2], [0, 1, 2.4]];
+    expect(parseMiningManifest({ version: 1, files: {}, terrain: { ...terrain, walk: { points, offPath: 0.5 } } })!.terrain!.walk).toEqual(points);
+  });
+  it('is empty when missing or broken; the terrain entry stays', () => {
+    for (const walk of [undefined, null, [], { points: 'x' }, { points: [[0, 1]] }, { points: [[0, 1, 'z']] }]) {
+      const t = parseMiningManifest({ version: 1, files: {}, terrain: { ...terrain, walk } })!.terrain!;
+      expect(t.file).toBe('terrain.glb');
+      expect(t.walk).toEqual([]);
+    }
+  });
+});
+
 describe('the height grid of the terrain entry', () => {
   const terrain = { file: 'terrain.glb', tris: 1, bytes: 1, drawCalls: 1, glows: [] };
   const grid = { x0: -4, z0: -2, step: 2, nx: 3, nz: 2, y: [0, 1, 2, 3, 4, 5] };
