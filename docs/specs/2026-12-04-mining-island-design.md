@@ -311,6 +311,22 @@ Quyết định của builder (không phải của anh, đổi được):
 - **Đã làm khác kế hoạch:** bờ không có dãy khối đá xếp như đảo chính; vách sau là sườn đá liền, đá tảng do phần rải cây đá đặt. Camera nhìn vào mặt đất tại chỗ nó đang nhìn (lưới độ cao thưa, bước 2, nằm trong bảng kê), nên phóng gần ở vùng cao không chui vào đất.
 - **Chưa làm ở lát này:** thang chất lượng 5 mức trên đảo mỏ (vẫn một mức cố định), 7 mô hình mỏ còn lại.
 
+### 6.9 Độ nét và chi tiết (bổ sung 2026-12-09)
+
+Phản hồi của anh sau khi xem cảnh quan: "khá ok nhma chưa đc nét và chi tiết lắm". Kích thước 1,5 và hướng cảnh quan được giữ. Hình Mỏ sắt chưa được duyệt riêng; cổng trước 7 mỏ còn lại vẫn đóng cho tới khi anh xem mức chi tiết mới.
+
+Đo được trước khi sửa (cùng một màn hình mật độ 2, khung 960 x 540): đảo chính vẽ 1.680 điểm ảnh ngang (tỉ lệ 1,75), đảo mỏ vẽ 960 (tỉ lệ khóa ở 1) rồi bị phóng to. Đảo chính có đường lát đá, đèn, thùng, hàng rào; đảo mỏ chỉ có nền, cây và đá.
+
+Quyết định của builder (đổi được):
+
+- **Thang chất lượng của đảo chính chạy trên đảo mỏ** (món nợ của 6.4). Cùng một bộ đo, cùng mức lưu trên máy. Mức quyết định: tỉ lệ điểm ảnh (trần 1,0 tới 1,75), kích thước bản đồ bóng, phần cây cỏ được vẽ. Bộ ảnh vật liệu trên đảo mỏ vẫn luôn là bộ đầy đủ (quyết định của lát Mỏ sắt).
+- **Bóng.** Hộp bóng của đảo mỏ rộng gấp 1,5 hộp đảo chính, nên bản đồ bóng lấy gấp đôi kích thước của mức (tối đa 4096 và không quá giới hạn của GPU).
+- **Nền nổi khối.** Shader nền đọc thêm ảnh pháp tuyến của ba loại đất. Mép giữa hai loại đất theo vân của chính ảnh đất (height blending), không còn là dải mờ đều. Thêm biến thiên sáng tối ở tỉ lệ lớn.
+- **Màu.** Cỏ, cát và đường mòn đậm hơn; hiện nhạt hơn đảo chính.
+- **Vật trang trí cảnh quan**, dùng lại bộ dựng của đảo chính: đá viền đường mòn, cột đèn dọc đường, biển chỉ đường ở ngã ba, lan can cầu, thùng và thuyền ở bến, khúc gỗ và gốc cây ở bìa rừng, lau sậy và đá ở bờ sông, cụm đá bờ biển. Không có hiệu ứng lấp lánh.
+- **Ngân sách.** Thông nhẹ hơn (ít tầng lá) để trả cho vật trang trí và 7 mỏ sắp tới. Trần cả đảo vẫn 300.000 tam giác.
+- **Mỏ sắt** nhận thêm vật nhỏ (đống quặng, đường ray, dụng cụ) nếu ảnh cận cảnh ở tỉ lệ mới vẫn thiếu.
+
 ### 6.7 Kiểm thử Lát B
 
 - Đơn vị: tệp bố cục (mỏ không chồng nhau, sân làm việc nằm trong mỏ), bảng kê và ngân sách, sân làm việc phẳng (kiểm tra từ tệp xuất), trạng thái biển theo dữ liệu chuyến, chọn sân theo phương án.
