@@ -356,6 +356,11 @@ test.describe('on a dense screen (device pixel ratio 2)', () => {
     const ratio = () => page.getByTestId('island').locator('canvas').evaluate((c: HTMLCanvasElement) => c.width / c.clientWidth);
     await expect.poll(ratio, { timeout: 20_000 }).toBeCloseTo(1.75, 2);
     expect(await islandProbe(page, (pr: Probe) => pr.level())).toBe(4);
+    // Opened on the mining island itself (no home island before it set a ratio), at another level: its own ratio.
+    await page.goto(gameUrl('e2e=1&mining=1&quality=2'));
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __island?: Probe }).__island?.hasNode('mining-island') ?? false), { timeout: 30_000 }).toBe(true);
+    await expect.poll(ratio, { timeout: 20_000 }).toBeCloseTo(1.25, 2);
+    expect(await islandProbe(page, (pr: Probe) => pr.level())).toBe(2);
   });
 });
 

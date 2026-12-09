@@ -5,7 +5,7 @@ import { Atmosphere, FillLights, SunLight } from '../island/c/IslandCScene';
 import { FLAT_SEA, lin } from '../island/c/look';
 import { PointerGate } from '../island/c/pointer';
 import { pixelRatio, type Level } from '../island/c/quality';
-import { useIslandReady, useQuality } from '../island/c/useQuality';
+import { useIslandReady, useQuality, type QualityEnv } from '../island/c/useQuality';
 import { E2EProbe, e2eProbeEnabled } from '../island/E2EProbe';
 import { IslandControls, type CameraFocus } from '../island/IslandControls';
 import { useUi } from '../state/ui';
@@ -16,6 +16,7 @@ import { MINING_LAYOUT } from './layout';
 import { groundHeight, useMiningLand } from './manifest';
 import { Sites } from './Sites';
 import { MineModelsProvider } from './MineModels';
+import { miningQualityEnv } from './quality';
 import { preloadScatter, Scatter, Terrain } from './Terrain';
 import { STANDIN_TOPS } from './standins';
 import { Workers } from './Workers';
@@ -138,18 +139,20 @@ export function MiningRatio({ level, onDpr }: { level: Level; onDpr?: (dpr: numb
 /**
  * The mining island: its own scene, mounted instead of the home island (one island at a time). It shares the home
  * island's sky, lights, camera controls, signs, monster models and e2e probe; its layout is mining/layout.json.
- * The home island's quality controller runs here too (useQuality: the same measurement, the same stored level).
+ * The home island's quality controller runs here too (useQuality: the same measurement), with the mining island's
+ * own stored level (mining/quality.ts; `quality` replaces the controller's surroundings in tests).
  * The level sets the canvas pixel ratio (reported through `onDpr`), the shadow map size and the share of plants
  * drawn; the texture set is always the full one (MineModels), so no stage waits for textures and a level change
  * lands in one commit, when the controller's pointer gate is quiet.
  */
-export function MiningScene({ hudRects, onDpr }: { hudRects?: () => NdcRect[]; onDpr?: (dpr: number) => void }) {
+export function MiningScene({ hudRects, onDpr, quality: qualityEnv }: { hudRects?: () => NdcRect[]; onDpr?: (dpr: number) => void; quality?: QualityEnv }) {
   const gl = useThree((s) => s.gl);
   const [gate] = useState(() => new PointerGate());
   useEffect(() => gate.attach(gl.domElement), [gate, gl]);
   const [settled, setSettled] = useState(false);
   const onSettled = useCallback(() => setSettled(true), []);
-  const { state: quality, assetsReady } = useQuality(useIslandReady(settled), gate, useRoomOpen());
+  const [env] = useState(() => qualityEnv ?? miningQualityEnv());
+  const { state: quality, assetsReady } = useQuality(useIslandReady(settled), gate, useRoomOpen(), env);
   const level = quality.level;
   // Nothing of a level waits for a download here: the level is in place at its commit.
   useLayoutEffect(() => {

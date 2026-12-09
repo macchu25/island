@@ -567,7 +567,8 @@ def build_woodwork():
 
 
 # ---------------------------------------------------------------- props (part of the 'pier' node, one primitive per material)
-PROPS = dict(lanterns=0, signposts=0, fences=0, crates=0, barrels=0, boats=0, stumps=0, logs=0, clear=1e9)
+PROPS = dict(lanterns=0, signposts=0, fences=0, crates=0, barrels=0, boats=0, stumps=0, logs=0, clear=1e9, boatFloor=0.0)
+BOAT_FLOOR = 0.09       # the inside floor of the boat above its keel
 G = 'pier'
 LANTERN_GAP, LANTERN_SIDE, FENCE_STEP, FENCE_SIDE = 6.0, 1.3, 1.7, 1.18
 
@@ -635,7 +636,7 @@ def build_fences():
             continue
         ha, hb = height(x, z), height(bx, bz)
         d = math.hypot(bx - x, bz - z)
-        if d > FENCE_STEP * 1.6:
+        if d > FENCE_STEP * 1.6 or not ok((x + bx) / 2, (z + bz) / 2):     # the span must not cut a path or the bank either
             continue
         yaw, pitch = math.atan2(-(bz - z), bx - x), -math.atan2(hb - ha, d)
         for end_x, end_z, hh in ((x, z, ha), (bx, bz, hb)):
@@ -697,7 +698,7 @@ def boat_at(x, z, base, yaw):
     verts, faces = [], []
     for sx, w in zip(xs, ws):
         verts += [(sx, -w, 0.42), (sx, -0.6 * w, 0.0), (sx, 0.6 * w, 0.0), (sx, w, 0.42),                    # outer
-                  (sx, -w + min(0.05, w * 0.5), 0.42), (sx, -0.5 * w, 0.09), (sx, 0.5 * w, 0.09), (sx, w - min(0.05, w * 0.5), 0.42)]   # inner
+                  (sx, -w + min(0.05, w * 0.5), 0.42), (sx, -0.5 * w, BOAT_FLOOR), (sx, 0.5 * w, BOAT_FLOOR), (sx, w - min(0.05, w * 0.5), 0.42)]   # inner
     for i in range(len(xs) - 1):
         a, b = 8 * i, 8 * (i + 1)
         for j in range(3):
@@ -727,6 +728,9 @@ def boat_at(x, z, base, yaw):
     for side in (-0.16, 0.16):
         C.box((x - sa * side, -z + ca * side, base + 0.34), (1.7, 0.05, 0.04), 'timber_dark', G, rot=(0, 0, yaw + 0.06 * side / 0.16))
     prop_at('boats', x, z, 1.4)
+    PROPS['boatFloor'] = base + BOAT_FLOOR
+    if PROPS['boatFloor'] <= SEA:
+        raise RuntimeError('the sea plane (%.2f) covers the boat floor (%.2f)' % (SEA, PROPS['boatFloor']))
 
 
 def build_cargo():
@@ -741,7 +745,7 @@ def build_cargo():
     for dx, dz, size in ((-2.2, -2.6, 0.62), (-2.9, -2.2, 0.5), (2.3, -2.9, 0.55)):       # on the beach
         crate_at(px + dx, pz + dz, height(px + dx, pz + dz) - 0.04, size, 0.3 * dx)
     barrel_at(px + 2.9, pz - 2.4, height(px + 2.9, pz - 2.4) - 0.03)
-    boat_at(px + 1.95, pz + 3.4, SEA - 0.1, math.pi / 2 + 0.12)
+    boat_at(px + 1.95, pz + 3.4, SEA - 0.04, math.pi / 2 + 0.12)     # its floor (0.09 up) stays above the sea plane
 
 
 def build_wood_litter():
@@ -763,8 +767,13 @@ def build_wood_litter():
             C.cyl((x, -z, h0 + hh / 2 - 0.05), r, hh, 'trunk', G, verts=8, r_top=r * 0.86)
             prop_at('stumps', x, z, r)
         else:
-            r, ln = rr.uniform(0.16, 0.22), rr.uniform(1.5, 2.3)
-            C.cyl((x, -z, h0 + r * 0.8), r, ln, 'trunk', G, verts=8, rot=(0, math.pi / 2, rr.uniform(0, 3.1)))
+            r, ln, yaw = rr.uniform(0.16, 0.22), rr.uniform(1.5, 2.3), rr.uniform(0, 3.1)
+            # a log lies along (cos yaw, sin yaw) in Blender axes: both ends must be on open ground too
+            ends = [(x + side * ln / 2 * math.cos(yaw), z - side * ln / 2 * math.sin(yaw)) for side in (-1, 1)]
+            if not all(dry_open(ex, ez, 0.6, 1.0) for ex, ez in ends):
+                spots.pop()
+                continue
+            C.cyl((x, -z, h0 + r * 0.8), r, ln, 'trunk', G, verts=8, rot=(0, math.pi / 2, yaw))
             prop_at('logs', x, z, ln / 2)
 
 
@@ -888,7 +897,7 @@ def main():
                 y=[round(height(gx0 + i * gstep, gz0 + j * gstep), 2) for j in range(gnz) for i in range(gnx)])
     sidecar['@terrain'] = dict(file='terrain.glb', flat=flat_points(), flatTol=FLAT_TOL, heights=grid,
                                sites={k: [s['x'], s['y'], s['z']] for k, s in SITES.items()},
-                               props={k: (round(v, 2) if k == 'clear' else v) for k, v in PROPS.items()})
+                               props={k: (round(v, 2) if isinstance(v, float) else v) for k, v in PROPS.items()})
     placed = build_scatter()
     kinds, sstats = export_scatter(os.path.join(out_dir, 'scatter.glb'))
     sidecar['@scatter'] = dict(file='scatter.glb', kinds=[dict(name=k, **v) for k, v in sorted(kinds.items())],

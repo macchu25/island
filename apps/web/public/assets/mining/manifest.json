@@ -30,7 +30,7 @@
   "terrain": {
     "file": "terrain.glb",
     "tris": 36214,
-    "bytes": 378604,
+    "bytes": 378580,
     "drawCalls": 5,
     "glows": [],
     "sites": {
@@ -2372,7 +2372,8 @@
       "boats": 1,
       "stumps": 18,
       "logs": 8,
-      "clear": 1.32
+      "clear": 1.32,
+      "boatFloor": -1.2
     },
     "river": {
       "top": 3.78,

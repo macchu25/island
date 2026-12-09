@@ -131,6 +131,9 @@ describe('shipped mining files', () => {
     expect(props.stumps).toBeGreaterThanOrEqual(8);
     expect(props.logs).toBeGreaterThanOrEqual(4);
     expect(props.clear, 'nearest prop to a site edge').toBeGreaterThanOrEqual(0.4);
+    // The boat's inside floor is above the sea plane (-1.25): the sea is not drawn inside the hull.
+    expect(props.boatFloor).toBeGreaterThan(-1.25);
+    expect(props.boatFloor).toBeLessThan(-1.1);
   });
 
   it('paths have edging stones and the river has reeds and stones; ground and plants leave room for the mines to come', () => {
