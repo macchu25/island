@@ -71,13 +71,14 @@ const PLACES = loadEconomy().places.map((p) => ({ ...p, unlocked: true }));
 const IRON = { file: 'iron.glb', tris: 9000, bytes: 100_000, drawCalls: 5, yardTop: 0.025, glows: [{ kind: 'lantern', x: -3.8, y: 1.6, z: 1.4 }] };
 const SITES = Object.keys(MINING_LAYOUT.sites);
 
-function world(manifest: unknown, trips: ExpeditionView[] = []) {
+function world(manifest: unknown, trips: ExpeditionView[] = [], ownedLabs: string[] = []) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   qc.setQueryData(['expeditions'], { places: PLACES, trips });
   qc.setQueryData(['catalog'], catalog);
   qc.setQueryData(['me'], { player: { id: 'p', email: 'e', displayName: 'a' }, coins: 0, inventory: [], products: [], sessions: [], extractor: { nextClaimAt: null } });
   qc.setQueryData(['mining-manifest'], manifest);
-  qc.setQueryData(['labs'], { items: [] });
+  const lab = (id: string) => ({ id, kind: 'lab', name: id, opens: id, price: 10, owned: ownedLabs.includes(id), useful: true });
+  qc.setQueryData(['labs'], { items: [lab('cold'), lab('pressure')] });
   const wrap = (children: ReactNode) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
   return ReactThreeTestRenderer.create(wrap(<MiningWorld />));
 }
@@ -260,6 +261,22 @@ describe('the moving parts, state parts and lights a mine file lists', () => {
     expect(sprites()).toBe(2);
     await ReactThreeTestRenderer.act(async () => forceMineFlags('salt', null));
     expect(sprites()).toBe(1);
+  });
+
+  it('a state part with `when: lab` shows at a lab place while the player owns that lab', async () => {
+    // Tháp tách khí (air) is a lab place for the lab `cold`; the mocked file is the same small mine.
+    const AIR = { ...SALT, states: [{ node: 'dry', when: 'lab' }] };
+    const owned = await world({ version: 1, files: { air: AIR } }, [], ['cold']);
+    expect(obj(owned.scene, 'dry').visible).toBe(true);
+    const other = await world({ version: 1, files: { air: AIR } }, [], ['pressure']);
+    expect(obj(other.scene, 'dry').visible).toBe(false);
+  });
+
+  it('the click volume of a site is as tall as the file\'s highest point; without one, as its stand-in', async () => {
+    const tall = await world({ version: 1, files: { salt: { ...SALT, top: 5.5 } } });
+    expect(obj(tall.scene, 'hit-site-salt').scale.y).toBe(5.5);
+    const none = await world({ version: 1, files: { salt: { ...SALT, top: null } } });
+    expect(obj(none.scene, 'hit-site-salt').scale.y).toBe(2);
   });
 
   it('draws the file\'s vapours', async () => {

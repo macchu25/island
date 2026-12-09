@@ -68,6 +68,28 @@ def yard_rects(site):
     return out
 
 
+def check_site(mine, site, vs, crates):
+    """The site contract on the final vertices `vs` (Blender site space): inside the site radius, nothing above
+    YARD_MAX in a yard's standing area, the crate point inside the site and outside the yards. Returns (far, yard_top)."""
+    far = max(math.hypot(v.x, v.y) for v in vs)
+    if far > site['r']:
+        raise RuntimeError('%s reaches %.3f from its centre, site radius %.1f' % (mine, far, site['r']))
+    yard_top = 0.0
+    for key, (x0, x1, y0, y1) in yard_rects(site).items():
+        top = max((v.z for v in vs if x0 <= v.x <= x1 and y0 <= v.y <= y1), default=0.0)
+        if top > YARD_MAX + 1e-4:
+            raise RuntimeError('%s: something reaches z %.3f inside yard %s' % (mine, top, key))
+        yard_top = max(yard_top, top)
+    if crates:
+        cx, cz = crates
+        if math.hypot(abs(cx) + CRATE_HALF[0], abs(cz) + CRATE_HALF[1]) > site['r']:
+            raise RuntimeError('%s: the crate point %s is outside the site' % (mine, crates))
+        for key, (x0, x1, y0, y1) in yard_rects(site).items():      # Blender y = -three.js z
+            if cx + CRATE_HALF[0] > x0 and cx - CRATE_HALF[0] < x1 and -cz + CRATE_HALF[1] > y0 and -cz - CRATE_HALF[1] < y1:
+                raise RuntimeError('%s: the crate point %s is inside yard %s' % (mine, crates, key))
+    return far, yard_top
+
+
 def glow(kind, x, y, z):
     GLOWS.append(dict(kind=kind, **dict(zip('xyz', C.three(x, y, z)))))
 
@@ -593,23 +615,8 @@ def build_module_file(mine, out_dir):
         nodes.append(o)
         reach += [v.co.copy() for v in o.data.vertices]
     # contract checks on the final meshes (site space), moving parts at every place they reach
-    far = max(math.hypot(v.x, v.y) for v in reach)
-    if far > site['r']:
-        raise RuntimeError('%s reaches %.3f from its centre, site radius %.1f' % (mine, far, site['r']))
-    yard_top = 0.0
-    for key, (x0, x1, y0, y1) in yard_rects(site).items():
-        top = max((v.z for v in reach if x0 <= v.x <= x1 and y0 <= v.y <= y1), default=0.0)
-        if top > YARD_MAX + 1e-4:
-            raise RuntimeError('%s: something reaches z %.3f inside yard %s' % (mine, top, key))
-        yard_top = max(yard_top, top)
     crates = api.crate_point
-    if crates:
-        cx, cz = crates
-        if math.hypot(abs(cx) + CRATE_HALF[0], abs(cz) + CRATE_HALF[1]) > site['r']:
-            raise RuntimeError('%s: the crate point %s is outside the site' % (mine, crates))
-        for key, (x0, x1, y0, y1) in yard_rects(site).items():      # Blender y = -three.js z
-            if cx + CRATE_HALF[0] > x0 and cx - CRATE_HALF[0] < x1 and -cz + CRATE_HALF[1] > y0 and -cz - CRATE_HALF[1] < y1:
-                raise RuntimeError('%s: the crate point %s is inside yard %s' % (mine, crates, key))
+    far, yard_top = check_site(mine, site, reach, crates)
     path = os.path.join(out_dir, mine + '.glb')
     C.set_sides(set())
     C.export_selected(path, nodes)
@@ -675,24 +682,8 @@ def build_iron_file(mine, out_dir):
     static = C.join(C.PARTS[:n_static], mine)
     cart = C.join(C.PARTS[n_static:], 'cart')
     # contract checks on the final meshes (site space)
-    vs = [v.co for o in (static, cart) for v in o.data.vertices]
-    far = max(math.hypot(v.x, v.y) for v in vs)
-    if far > site['r']:
-        raise RuntimeError('%s reaches %.3f from its centre, site radius %.1f' % (mine, far, site['r']))
-    yard_top = 0.0
-    for key, (x0, x1, y0, y1) in yard_rects(site).items():
-        top = max((v.z for v in vs if x0 <= v.x <= x1 and y0 <= v.y <= y1), default=0.0)
-        if top > YARD_MAX + 1e-4:
-            raise RuntimeError('%s: something reaches z %.3f inside yard %s' % (mine, top, key))
-        yard_top = max(yard_top, top)
     crates = CRATES.get(mine)
-    if crates:
-        cx, cz = crates
-        if math.hypot(abs(cx) + CRATE_HALF[0], abs(cz) + CRATE_HALF[1]) > site['r']:
-            raise RuntimeError('%s: the crate point %s is outside the site' % (mine, crates))
-        for key, (x0, x1, y0, y1) in yard_rects(site).items():      # Blender y = -three.js z
-            if cx + CRATE_HALF[0] > x0 and cx - CRATE_HALF[0] < x1 and -cz + CRATE_HALF[1] > y0 and -cz - CRATE_HALF[1] < y1:
-                raise RuntimeError('%s: the crate point %s is inside yard %s' % (mine, crates, key))
+    far, yard_top = check_site(mine, site, [v.co for o in (static, cart) for v in o.data.vertices], crates)
     ends = [empty('cart-a', *CART_A), empty('cart-b', *CART_B)]
     path = os.path.join(out_dir, mine + '.glb')
     C.set_sides(set())
