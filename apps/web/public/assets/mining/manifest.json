@@ -29,8 +29,8 @@
   },
   "terrain": {
     "file": "terrain.glb",
-    "tris": 36214,
-    "bytes": 378580,
+    "tris": 37718,
+    "bytes": 413456,
     "drawCalls": 5,
     "glows": [],
     "sites": {
@@ -2375,6 +2375,16 @@
       "clear": 1.32,
       "boatFloor": -1.2
     },
+    "bridges": {
+      "count": 2,
+      "planks": 36,
+      "posts": 20,
+      "piles": 12,
+      "footings": 4,
+      "rise": 0.26,
+      "endGap": 0.05,
+      "overWater": 0.59
+    },
     "river": {
       "top": 3.78,
       "mouth": -1.27
@@ -2382,7 +2392,7 @@
   },
   "scatter": {
     "file": "scatter.glb",
-    "bytes": 237516,
+    "bytes": 237544,
     "kinds": [
       {
         "name": "boulder-a",

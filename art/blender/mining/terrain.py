@@ -527,8 +527,87 @@ def crossings():
     return out
 
 
+BRIDGES = dict(count=0, planks=0, posts=0, piles=0, footings=0, rise=0.0, endGap=0.0, overWater=1e9)
+BRIDGE_HALF, BRIDGE_WIDE, BRIDGE_RISE, PLANK = 2.7, 1.5, 0.26, 0.06
+BRIDGE_POSTS = (-2.4, -1.2, 0.0, 1.2, 2.4)          # along the deck; the two inner ones stand on piles in the river
+
+
+def build_bridge(n, x, z, tx, tz):
+    """A timber footbridge along (tx, tz) through (x, z): single planks on two arched beams, stone footings on both
+    banks, piles in the river under the inner rail posts, a hand rail and a knee rail from post to post."""
+    rr = random.Random(700 + n)
+    half, yaw = BRIDGE_HALF, math.atan2(-tz, tx)         # Blender y = -three.js z
+    at = lambda a, b: (x + tx * a - tz * b, z + tz * a + tx * b)
+    e0, e1 = height(*at(-half, 0)) + 0.05, height(*at(half, 0)) + 0.05
+
+    def line(a):
+        s = (a + half) / (2 * half)
+        return e0 + (e1 - e0) * s + BRIDGE_RISE * (1 - (2 * s - 1) ** 2)
+    # Lifted where the ground between the ends would poke through the planks.
+    inner = [k * 0.15 for k in range(-int((half - 0.5) / 0.15), int((half - 0.5) / 0.15) + 1)]
+    lift = max(0.0, max(height(*at(a, b)) + PLANK + 0.02 - line(a) for a in inner for b in (-0.7, 0.0, 0.7)))
+    top = lambda a: line(a) + lift
+    slope = lambda a0, a1: -math.atan2(top(a1) - top(a0), a1 - a0)
+
+    def beam(a0, a1, b, up, size, mkey):
+        """A straight piece from a0 to a1 at side offset b, `up` above the planks; size = (across, thick)."""
+        px, pz = at((a0 + a1) / 2, b)
+        ln = math.hypot(a1 - a0, top(a1) - top(a0))
+        C.box((px, -pz, (top(a0) + top(a1)) / 2 + up), (ln + 0.06, size[0], size[1]), mkey, 'pier', rot=(0, slope(a0, a1), yaw))
+
+    # Planks: one board each, a little uneven.
+    a = -half + 0.15
+    while a < half - 0.1:
+        px, pz = at(a, rr.uniform(-0.03, 0.03))
+        C.box((px, -pz, top(a) - PLANK / 2 + rr.uniform(-0.012, 0.012)), (0.27, BRIDGE_WIDE + rr.uniform(-0.06, 0.08), PLANK), 'timber', 'pier',
+              rot=(0, slope(a - 0.14, a + 0.14), yaw + rr.uniform(-0.025, 0.025)))
+        BRIDGES['planks'] += 1
+        a += 0.3
+    # Two beams under the planks, in straight pieces from station to station.
+    stations = (-half, *BRIDGE_POSTS[1:-1], half)
+    for b in (-0.5, 0.5):
+        for a0, a1 in zip(stations, stations[1:]):
+            beam(a0, a1, b, -PLANK - 0.08, (0.12, 0.16), 'timber_dark')
+    # Rail posts; the inner ones continue down as piles into the river bed, tied by a cross beam under the deck.
+    side = BRIDGE_WIDE / 2 - 0.04
+    for k, a in enumerate(BRIDGE_POSTS):
+        end = k in (0, len(BRIDGE_POSTS) - 1)
+        wet = river_at(*at(a, 0))[0] < RIVER_HALF - 0.15
+        for b in (-side, side):
+            px, pz = at(a, b)
+            w, tall = (0.16, 1.0) if end else (0.12, 0.9)
+            C.box((px, -pz, top(a) + tall / 2 - 0.1), (w, w, tall), 'timber_dark', 'pier', rot=(0, 0, yaw), bevel=0.02 if end else 0.0)
+            BRIDGES['posts'] += 1
+            if wet and not end:
+                low = height(px, pz) - 0.3
+                C.cyl((px, -pz, (top(a) - 0.1 + low) / 2), 0.1, top(a) - 0.1 - low, 'timber_dark', 'pier', verts=7)
+                BRIDGES['piles'] += 1
+        if wet and not end:
+            px, pz = at(a, 0)
+            C.box((px, -pz, top(a) - PLANK - 0.23), (0.14, BRIDGE_WIDE + 0.3, 0.14), 'timber_dark', 'pier', rot=(0, 0, yaw))
+            BRIDGES['overWater'] = min(BRIDGES['overWater'], top(a) - PLANK - river_at(px, pz)[1])
+    for b in (-side, side):                              # a hand rail and a knee rail, as high as the fences'
+        for a0, a1 in zip(BRIDGE_POSTS, BRIDGE_POSTS[1:]):
+            beam(a0, a1, b, 0.62, (0.07, 0.09), 'timber')
+            beam(a0, a1, b, 0.34, (0.06, 0.08), 'timber')
+    # A stone footing on each bank slope carries the deck's end.
+    for sgn in (-1, 1):
+        a = sgn * (half - 0.6)
+        px, pz = at(a, 0)
+        low, high = min(height(*at(a - 0.4, 0)), height(*at(a + 0.4, 0))) - 0.45, top(a) - PLANK - 0.17
+        if high - low < 0.3:
+            raise RuntimeError('bridge %d: no room for a footing at %.1f (%.2f)' % (n, a, high - low))
+        o = C.box((px, -pz, (low + high) / 2), (0.8, BRIDGE_WIDE + 0.5, high - low), 'rock', 'pier', rot=(0, 0, yaw), bevel=0.06)
+        BRIDGES['footings'] += 1
+    BRIDGES['count'] += 1
+    BRIDGES['rise'] = round(min(BRIDGES['rise'] or 9.0, top(0) - (top(-half) + top(half)) / 2), 3)
+    BRIDGES['endGap'] = round(max(BRIDGES['endGap'], top(-half) - height(*at(-half, 0)), top(half) - height(*at(half, 0))), 3)
+    if BRIDGES['endGap'] > 0.12:
+        raise RuntimeError('bridge %d: a deck end hangs %.2f above the ground' % (n, BRIDGES['endGap']))
+
+
 def build_woodwork():
-    """The pier (a deck on posts from the beach out over the water) and a plank bridge at every river crossing."""
+    """The pier (a deck on posts from the beach out over the water) and a footbridge at every river crossing."""
     mark = len(C.PARTS)
     px, pz = L['pier']['x'], L['pier']['z']
     z0, z1, top = pz - 2.3, pz + 6.2, -0.2
@@ -540,20 +619,8 @@ def build_woodwork():
             C.box((px + sx, -zz, (top + 0.35 + tall + SEABED) / 2), (0.2, 0.2, top + 0.35 + tall - SEABED), 'timber_dark', 'pier', bevel=0.02)
         C.box((px, -zz, top - 0.2), (2.3, 0.14, 0.14), 'timber_dark', 'pier')
         zz += 2.1
-    for x, z, tx, tz in crossings():
-        half = 2.5
-        ends = [height(x - tx * half, z - tz * half), height(x + tx * half, z + tz * half)]
-        deck = max(ends) + 0.08
-        yaw = math.atan2(-tz, tx)                        # Blender y = -three.js z
-        C.box((x, -z, deck - 0.07), (2 * half + 0.6, 1.4, 0.14), 'timber', 'pier', rot=(0, 0, yaw), bevel=0.02)
-        for a in (-half, half):
-            for b in (-0.62, 0.62):
-                bx, bz = x + tx * a - tz * b, z + tz * a + tx * b
-                low = min(height(bx, bz), deck - 0.6)
-                C.box((bx, -bz, (deck + 0.4 + low) / 2), (0.16, 0.16, deck + 0.4 - low), 'timber_dark', 'pier', bevel=0.015)
-        for b in (-0.62, 0.62):                          # a hand rail and a knee rail on both sides
-            for up, thick in ((0.36, 0.09), (0.17, 0.06)):
-                C.box((x - tz * b, -(z + tx * b), deck + up), (2 * half, thick, thick), 'timber_dark', 'pier', rot=(0, 0, yaw))
+    for n, (x, z, tx, tz) in enumerate(crossings()):
+        build_bridge(n, x, z, tx, tz)
     build_props()
     parts = C.PARTS[mark:]
     C.apply_transforms()
@@ -786,6 +853,7 @@ def build_props():
     if PROPS['clear'] < 0.4:
         raise RuntimeError('a prop stands %.2f from a site edge, wanted 0.4' % PROPS['clear'])
     print('PROPS %s' % json.dumps(PROPS))
+    print('BRIDGES %s' % json.dumps(BRIDGES))
 
 
 def build_terrain():
@@ -897,7 +965,8 @@ def main():
                 y=[round(height(gx0 + i * gstep, gz0 + j * gstep), 2) for j in range(gnz) for i in range(gnx)])
     sidecar['@terrain'] = dict(file='terrain.glb', flat=flat_points(), flatTol=FLAT_TOL, heights=grid,
                                sites={k: [s['x'], s['y'], s['z']] for k, s in SITES.items()},
-                               props={k: (round(v, 2) if isinstance(v, float) else v) for k, v in PROPS.items()})
+                               props={k: (round(v, 2) if isinstance(v, float) else v) for k, v in PROPS.items()},
+                               bridges={k: (round(v, 2) if isinstance(v, float) else v) for k, v in BRIDGES.items()})
     placed = build_scatter()
     kinds, sstats = export_scatter(os.path.join(out_dir, 'scatter.glb'))
     sidecar['@scatter'] = dict(file='scatter.glb', kinds=[dict(name=k, **v) for k, v in sorted(kinds.items())],

@@ -327,6 +327,8 @@ Quyết định của builder (đổi được):
 - **Ngân sách.** Thông nhẹ hơn (ít tầng lá) để trả cho vật trang trí và 7 mỏ sắp tới. Trần cả đảo vẫn 300.000 tam giác.
 - **Mỏ sắt** nhận thêm vật nhỏ (đống quặng, đường ray, dụng cụ) nếu ảnh cận cảnh ở tỉ lệ mới vẫn thiếu.
 
+**Bổ sung cùng ngày, sau khi chủ dự án xem:** "nhin ok roi ma may cay cau hoi gia" (nhìn ok rồi mà mấy cây cầu hơi giả). Người dựng đọc là: hình Mỏ sắt được duyệt, hai cây cầu phải làm lại. Cầu cũ là một tấm phẳng với bốn trụ góc và lan can không trụ giữa. Cầu mới: mặt cầu vồng nhẹ (0,26) bằng ván rời đặt trên hai dầm, trụ lan can cách nhau 1,2, lan can cao bằng hàng rào (0,34 và 0,62), cọc cắm xuống lòng sông dưới các trụ giữa, móng đá ở hai bờ. Kịch bản dựng tự báo số ván, trụ, cọc, móng, độ vồng, khe hở ở đầu cầu và khoảng cách tới mặt nước; nó từ chối đầu cầu hở quá 0,12.
+
 ### 6.7 Kiểm thử Lát B
 
 - Đơn vị: tệp bố cục (mỏ không chồng nhau, sân làm việc nằm trong mỏ), bảng kê và ngân sách, sân làm việc phẳng (kiểm tra từ tệp xuất), trạng thái biển theo dữ liệu chuyến, chọn sân theo phương án.

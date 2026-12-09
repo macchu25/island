@@ -118,6 +118,23 @@ describe('shipped mining files', () => {
     for (const mat of G.materials) expect(mat.name).toMatch(/^(look:terrain|water|slot:(timber|rock)|glow:lantern)$/);
   });
 
+  it('each bridge is built from parts: planks on an arched deck, rail posts along it, piles in the river, stone footings', () => {
+    // Counted and measured by the recipe where it builds them (it refuses a deck end that hangs or a deck under water).
+    const bridges = (manifest().terrain as unknown as { bridges: Record<string, number> }).bridges;
+    expect(bridges).toBeDefined();
+    const count = 2;                             // one per river crossing
+    expect(bridges.count).toBe(count);
+    expect(bridges.planks).toBeGreaterThanOrEqual(15 * count);
+    expect(bridges.posts).toBeGreaterThanOrEqual(8 * count);
+    expect(bridges.piles).toBeGreaterThanOrEqual(2 * count);
+    expect(bridges.footings).toBe(2 * count);
+    // The deck rises in the middle, meets the ground at both ends, and clears the water.
+    expect(bridges.rise).toBeGreaterThanOrEqual(0.15);
+    expect(bridges.endGap).toBeLessThanOrEqual(0.12);
+    expect(bridges.overWater).toBeGreaterThanOrEqual(0.3);
+    expect(manifest().terrain!.tris).toBeLessThanOrEqual(40_000);
+  });
+
   it('the land is dressed: lanterns, signposts and fences along the paths, cargo and a boat at the pier, stumps and logs at the woods', () => {
     // Counted by the recipe where it places them; every one keeps off the sites (the recipe refuses otherwise).
     const props = (manifest().terrain as unknown as { props: Record<string, number> }).props;
