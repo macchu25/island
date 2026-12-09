@@ -115,7 +115,34 @@ describe('shipped mining files', () => {
     expect(t.river.top).toBeGreaterThan(t.river.mouth + 3);
     const G = gltf('terrain.glb');
     for (const name of ['terrain', 'river', 'pier']) expect(G.nodes.find((n) => n.name === name), name).toBeDefined();
-    for (const mat of G.materials) expect(mat.name).toMatch(/^(look:terrain|water|slot:timber)$/);
+    for (const mat of G.materials) expect(mat.name).toMatch(/^(look:terrain|water|slot:(timber|rock)|glow:lantern)$/);
+  });
+
+  it('the land is dressed: lanterns, signposts and fences along the paths, cargo and a boat at the pier, stumps and logs at the woods', () => {
+    // Counted by the recipe where it places them; every one keeps off the sites (the recipe refuses otherwise).
+    const props = (manifest().terrain as unknown as { props: Record<string, number> }).props;
+    expect(props).toBeDefined();
+    expect(props.lanterns).toBeGreaterThanOrEqual(8);
+    expect(props.signposts).toBeGreaterThanOrEqual(3);
+    expect(props.fences).toBeGreaterThanOrEqual(20);
+    expect(props.crates).toBeGreaterThanOrEqual(3);
+    expect(props.barrels).toBeGreaterThanOrEqual(2);
+    expect(props.boats).toBe(1);
+    expect(props.stumps).toBeGreaterThanOrEqual(8);
+    expect(props.logs).toBeGreaterThanOrEqual(4);
+    expect(props.clear, 'nearest prop to a site edge').toBeGreaterThanOrEqual(0.4);
+  });
+
+  it('paths have edging stones and the river has reeds and stones; ground and plants leave room for the mines to come', () => {
+    const m = manifest();
+    const placed = (m.scatter as unknown as { placed: Record<string, number> }).placed;
+    expect(placed).toBeDefined();
+    expect(placed.edging).toBeGreaterThanOrEqual(400);
+    expect(placed.reeds).toBeGreaterThanOrEqual(150);
+    expect(placed.riverStones).toBeGreaterThanOrEqual(20);
+    // 8 mines of up to 15,000 triangles fit under the island's 300,000 beside the ground and the plants.
+    const land = m.scatter!.kinds.reduce((n, k) => n + k.count * k.tris, 0) + m.terrain!.tris;
+    expect(land).toBeLessThanOrEqual(180_000);
   });
 
   it('terrain.glb: compressed, no images, the ground mesh carries the tint and the weights of its ground kinds', () => {

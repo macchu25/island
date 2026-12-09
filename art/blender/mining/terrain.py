@@ -31,6 +31,7 @@ import os
 import random
 import types
 
+import bmesh
 import bpy
 from mathutils import Vector, noise
 
@@ -200,8 +201,9 @@ def height(x, z):
 
 # Ground kind and tint of each site. A tint multiplies the mixed textures; values are linear, at most 1.
 KIND = dict(sand='sand', salt='sand', gold='sand', well='rock', iron='rock', air='grass', copper='rock', volcano='rock')
-GRASS_T, GRASS_DRY_T, ROCK_T, SAND_T = (0.84, 0.93, 0.72), (1.0, 0.9, 0.62), (0.8, 0.75, 0.7), (1.0, 0.95, 0.82)
-PATH_T, WET_T = (0.8, 0.68, 0.5), (0.62, 0.6, 0.52)      # trodden earth; wet gravel of the river bank
+GRASS_T, GRASS_DRY_T, ROCK_T, SAND_T = (0.72, 0.86, 0.56), (0.93, 0.84, 0.52), (0.78, 0.73, 0.68), (0.94, 0.8, 0.58)
+PATH_T, WET_T = (0.64, 0.5, 0.35), (0.5, 0.5, 0.44)      # trodden earth; wet gravel of the river bank
+WOOD_SHADE = 0.2        # the ground under a wood is this much darker
 
 
 def site_tint(key, lx, lz):
@@ -209,7 +211,7 @@ def site_tint(key, lx, lz):
         return (0.9, 0.5, 0.38) if lx + 0.9 * n2(lx * 0.5, lz * 0.5, 31.0) < 0 else (0.4, 0.4, 0.46)
     if key == 'volcano':                    # dark basalt with sulphur patches
         return (0.86, 0.76, 0.24) if n2(lx * 0.45, lz * 0.45, 37.0) > 0.38 else (0.3, 0.27, 0.27)
-    return dict(sand=(1.0, 0.97, 0.86), salt=(1.0, 0.94, 0.95), gold=(0.9, 0.78, 0.5), well=(0.62, 0.68, 0.74),
+    return dict(sand=(0.98, 0.86, 0.62), salt=(1.0, 0.94, 0.95), gold=(0.88, 0.72, 0.42), well=(0.62, 0.68, 0.74),
                 air=(0.84, 1.0, 0.8), copper=(0.55, 0.7, 0.62))[key]
 
 
@@ -243,7 +245,7 @@ def ground(x, z, h, slope):
     if tot > 1.0:
         rock, sand = rock / tot, sand / tot
     grass = 1.0 - rock - sand
-    shade = 0.92 + 0.08 * b
+    shade = (0.92 + 0.08 * b) * (1.0 - WOOD_SHADE * grass * forest(x, z))
     green = mix3(GRASS_T, GRASS_DRY_T, smoothstep(-0.1, 0.55, n2(x * 0.045, z * 0.045, 21.0)))     # greener and drier fields
     tint = tuple((grass * green[i] + rock * ROCK_T[i] + sand * SAND_T[i]) * shade for i in range(3))
     for key, s, w in reach:
@@ -300,7 +302,9 @@ def path_dist(x, z):
 
 
 # ---------------------------------------------------------------- plants and stones
-PINES, BUSHES, TUFTS, FLOWERS, PEBBLES, BOULDERS = 110, 110, 1700, 240, 280, 80
+PINES, BUSHES, TUFTS, FLOWERS, PEBBLES, BOULDERS = 104, 130, 2300, 400, 280, 110
+EDGING, REEDS, RIVER_STONES = 560, 260, 40    # stones along the paths' edges; reeds and stones at the river
+PINE_TIERS = 7          # the home island's pines have 10 to 12 tiers of branches: these are lighter
 KINDS_MAX = 14          # one draw call per kind
 
 
@@ -370,12 +374,33 @@ def want_boulder(x, z, h):
     return max(smoothstep(0.35, 0.8, rock), beach, 0.06)
 
 
+def want_edging(x, z, h):
+    """Stones along a path's two edges, in loose runs."""
+    d = path_dist(x, z)
+    if not 0.8 <= d <= 1.4 or site_gap(x, z) < 0.3:
+        return 0.0
+    return 0.25 + 0.75 * smoothstep(-0.25, 0.2, n2(x * 0.35, z * 0.35, 53.0))
+
+
+def want_reed(x, z, h):
+    d = river_at(x, z)[0]
+    return 1.0 if RIVER_HALF + 0.05 <= d <= RIVER_BANK + 0.6 and site_gap(x, z) > 0.5 and path_dist(x, z) > 1.3 else 0.0
+
+
+def want_river_stone(x, z, h):
+    d = river_at(x, z)[0]
+    return 1.0 if RIVER_HALF - 0.35 <= d <= RIVER_HALF + 0.45 and site_gap(x, z) > 0.5 and path_dist(x, z) > 1.6 else 0.0
+
+
 def setup_kinds():
     """The home island's plant kinds (pines, bushes, tufts, flowers, pebbles) and three boulders."""
     C.T.set_texture_dir(C.arg('--textures-dir', None))
     C.T.make_standins(force=False)
     C.make_materials()
+    full = C.pine_geom                               # make_protos looks the name up when it runs
+    C.pine_geom = lambda seed, tiers, width, height: full(seed, min(tiers, PINE_TIERS), width, height)
     C.make_protos()
+    C.pine_geom = full
 
     def boulder(seed):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0)
@@ -392,7 +417,7 @@ def setup_kinds():
         C.MAT_KEY[m.as_pointer()] = k
 
 
-def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1):
+def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1, river_min=RIVER_BANK):
     rr = random.Random(seed)
     placed = tries = 0
     while placed < n and tries < n * 120:
@@ -402,7 +427,7 @@ def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1):
         if island_f(x, z) > 0.97:
             continue
         h = height(x, z)
-        if h < SEA + 0.45 or river_at(x, z)[0] < RIVER_BANK or rr.random() > want(x, z, h):
+        if h < SEA + 0.45 or river_at(x, z)[0] < river_min or rr.random() > want(x, z, h):
             continue
         C.inst(rr.choice(kinds), (x, -z, h - sink), rot=(rr.uniform(-tilt, tilt), rr.uniform(-tilt, tilt), rr.uniform(0, 6.3)),
                scale=rr.uniform(smin, smax))
@@ -418,8 +443,12 @@ def build_scatter():
         flowers=scatter(('flowers_y', 'flowers_w'), FLOWERS, 504, want_flower, 0.9, 1.4),
         pebbles=scatter(('pebble_a',), PEBBLES, 505, want_pebble, 0.08, 0.2, tilt=0.3),
         boulders=scatter(('boulder_a', 'boulder_b', 'boulder_c'), BOULDERS, 506, want_boulder, 0.3, 1.25, sink=0.12, tilt=0.2),
+        edging=scatter(('pebble_a',), EDGING, 507, want_edging, 0.11, 0.27, tilt=0.3),
+        reeds=scatter(('tuft_c',), REEDS, 508, want_reed, 2.2, 3.4, tilt=0.12, river_min=0.0),
+        riverStones=scatter(('boulder_a', 'boulder_c'), RIVER_STONES, 509, want_river_stone, 0.16, 0.38, sink=0.08, tilt=0.25, river_min=0.0),
     )
     print('SCATTER placed %s' % json.dumps(n))
+    return n
 
 
 def export_scatter(path):
@@ -522,6 +551,10 @@ def build_woodwork():
                 bx, bz = x + tx * a - tz * b, z + tz * a + tx * b
                 low = min(height(bx, bz), deck - 0.6)
                 C.box((bx, -bz, (deck + 0.4 + low) / 2), (0.16, 0.16, deck + 0.4 - low), 'timber_dark', 'pier', bevel=0.015)
+        for b in (-0.62, 0.62):                          # a hand rail and a knee rail on both sides
+            for up, thick in ((0.36, 0.09), (0.17, 0.06)):
+                C.box((x - tz * b, -(z + tx * b), deck + up), (2 * half, thick, thick), 'timber_dark', 'pier', rot=(0, 0, yaw))
+    build_props()
     parts = C.PARTS[mark:]
     C.apply_transforms()
     for o in parts:
@@ -531,6 +564,219 @@ def build_woodwork():
             raise RuntimeError('%s lost all its faces in the remap' % o.name)
     del C.PARTS[mark:]
     return C.join(parts, 'pier')
+
+
+# ---------------------------------------------------------------- props (part of the 'pier' node, one primitive per material)
+PROPS = dict(lanterns=0, signposts=0, fences=0, crates=0, barrels=0, boats=0, stumps=0, logs=0, clear=1e9)
+G = 'pier'
+LANTERN_GAP, LANTERN_SIDE, FENCE_STEP, FENCE_SIDE = 6.0, 1.3, 1.7, 1.18
+
+
+def prop_at(kind, x, z, reach=0.0):
+    """Counts a prop and keeps the nearest one's distance to a site edge (pack.mjs and the tests read both)."""
+    PROPS[kind] += 1
+    PROPS['clear'] = min(PROPS['clear'], min(math.hypot(x - t['x'], z - t['z']) - t['r'] for t in SITES.values()) - reach)
+
+
+def dry_open(x, z, off_site, off_path):
+    """A place where a prop can stand: on land above the beach, off the sites, the water and the paths, not steep."""
+    return (height(x, z) > 0.15 and river_at(x, z)[0] > RIVER_BANK + 0.3 and site_gap(x, z) > off_site
+            and path_dist(x, z) >= off_path and slope_at(x, z) < 0.5)
+
+
+def lantern_post(x, z, yaw):
+    """The home island's gallows lantern: a timber post on a stone foot, the lamp box hangs from its arm."""
+    h0, hh = height(x, z), 2.3
+    ax, ay = math.cos(yaw), math.sin(yaw)
+    C.cyl((x, -z, h0 + 0.05), 0.2, 0.22, 'rock', G, verts=7)
+    C.box((x, -z, h0 + hh / 2), (0.15, 0.15, hh), 'timber_dark', G, bevel=0.02)
+    C.box((x + ax * 0.28, -z + ay * 0.28, h0 + hh - 0.12), (0.7, 0.1, 0.1), 'timber_dark', G, rot=(0, 0, yaw))
+    lx, ly, zc = x + ax * 0.52, -z + ay * 0.52, h0 + hh - 0.6
+    C.box((lx, ly, zc + 0.3), (0.03, 0.03, 0.24), 'iron', G)
+    C.box((lx, ly, zc), (0.2, 0.2, 0.3), 'lamp', G)
+    C.box((lx, ly, zc - 0.18), (0.28, 0.28, 0.04), 'iron', G)
+    C.cyl((lx, ly, zc + 0.24), 0.22, 0.16, 'iron', G, verts=4, r_top=0.03, rot=(0, 0, math.pi / 4))
+    prop_at('lanterns', x, z, 0.6)
+
+
+def path_sides(step, off):
+    """Points beside the paths: (x, z, tangent x, tangent z, side, noise), `off` to the left or right of a path."""
+    out = []
+    for r, run in enumerate(PATHS):
+        pts = C.resample(run, step)
+        for i, ((ax, az), (bx, bz)) in enumerate(zip(pts, pts[1:])):
+            tl = math.hypot(bx - ax, bz - az)
+            if tl < 1e-6:
+                continue
+            tx, tz = (bx - ax) / tl, (bz - az) / tl
+            for side in (-1, 1):
+                out.append((ax - tz * side * off, az + tx * side * off, tx, tz, side, r, i))
+    return out
+
+
+def build_lanterns():
+    placed = []
+    for x, z, tx, tz, side, r, i in path_sides(LANTERN_GAP, LANTERN_SIDE):
+        if side != (1 if (i + r) % 2 == 0 else -1):         # alternate sides along a path
+            continue
+        if not dry_open(x, z, 1.7, 1.0) or in_front(x, z, 4.0) or any(math.hypot(x - p[0], z - p[1]) < 4.5 for p in placed):
+            continue
+        lantern_post(x, z, math.atan2(tx * side, tz * side))    # the arm reaches over the path
+        placed.append((x, z))
+
+
+def build_fences():
+    """Post-and-rail fences beside the paths, in stretches (not along every path): two rails follow the ground."""
+    pts = [p for p in path_sides(FENCE_STEP, FENCE_SIDE)]
+    ok = lambda x, z: dry_open(x, z, 1.3, 0.95) and not in_front(x, z, 2.5)
+    for (x, z, tx, tz, side, r, i), nxt in zip(pts, pts[2:]):       # the next point of the same side is two on
+        bx, bz = nxt[0], nxt[1]
+        if nxt[4] != side or nxt[5] != r or n2(x * 0.11, z * 0.11, 77.0 + 13.0 * side) < -0.08 or not (ok(x, z) and ok(bx, bz)):
+            continue
+        ha, hb = height(x, z), height(bx, bz)
+        d = math.hypot(bx - x, bz - z)
+        if d > FENCE_STEP * 1.6:
+            continue
+        yaw, pitch = math.atan2(-(bz - z), bx - x), -math.atan2(hb - ha, d)
+        for end_x, end_z, hh in ((x, z, ha), (bx, bz, hb)):
+            C.box((end_x, -end_z, hh + 0.36), (0.12, 0.12, 0.9), 'timber_dark', G)
+        for up in (0.34, 0.62):
+            C.box(((x + bx) / 2, -(z + bz) / 2, (ha + hb) / 2 + up), (math.hypot(d, hb - ha) + 0.1, 0.06, 0.09), 'timber', G, rot=(0, pitch, yaw))
+        prop_at('fences', x, z, 0.1)
+        prop_at('fences', bx, bz, 0.1)
+        PROPS['fences'] -= 1                                # one fence run, two ends checked
+
+
+def build_signposts():
+    """Where a path leaves another one: a post with one arrow board for every way from there."""
+    forks = {}
+    for run in PATHS[1:]:
+        key = (round(run[0][0], 2), round(run[0][1], 2))
+        forks.setdefault(key, []).append(run)
+    for (fx, fz), runs in forks.items():
+        spots = [(fx + 1.5 * math.cos(a), fz + 1.5 * math.sin(a)) for a in [k * math.pi / 6 for k in range(12)]]
+        spots = [p for p in spots if dry_open(p[0], p[1], 1.5, 1.0) and not in_front(p[0], p[1], 4.0)]
+        if not spots:
+            continue
+        x, z = max(spots, key=lambda p: path_dist(p[0], p[1]))
+        h0 = height(x, z)
+        C.box((x, -z, h0 + 0.95), (0.13, 0.13, 1.9), 'timber_dark', G, bevel=0.02)
+        C.cyl((x, -z, h0 + 0.05), 0.18, 0.2, 'rock', G, verts=7)
+        for k, run in enumerate(runs[:3]):
+            far = C.resample(run, 3.0)[1]
+            dx, dz = far[0] - fx, far[1] - fz
+            dl = math.hypot(dx, dz)
+            dx, dz = dx / dl, dz / dl
+            C.box((x + dx * 0.34, -(z + dz * 0.34), h0 + 1.7 - 0.27 * k), (0.86, 0.05, 0.2), 'timber', G, rot=(0, 0, math.atan2(-dz, dx)))
+        prop_at('signposts', x, z, 0.8)
+
+
+def crate_at(x, z, base, size, yaw):
+    C.box((x, -z, base + size / 2), (size, size, size), 'timber', G, rot=(0, 0, yaw), bevel=0.03)
+    C.box((x, -z, base + size / 2), (size + 0.02, size * 0.12, size + 0.02), 'timber_dark', G, rot=(0, 0, yaw))
+    C.box((x, -z, base + size / 2), (size * 0.12, size + 0.02, size + 0.02), 'timber_dark', G, rot=(0, 0, yaw))
+    prop_at('crates', x, z, size)
+
+
+def barrel_at(x, z, base, hh=0.8, r=0.3):
+    o = C.cyl((x, -z, base + hh / 2), r, hh, 'timber', G, verts=12)
+    for v in o.data.vertices:                               # the bulge of a cask
+        k = 1 + 0.14 * (1 - (v.co.z / (hh / 2)) ** 2)
+        v.co.x *= k
+        v.co.y *= k
+    o.data.update()
+    for up in (0.16, hh - 0.16):
+        C.cyl((x, -z, base + up), r * 1.1, 0.05, 'iron', G, verts=12)
+    prop_at('barrels', x, z, r)
+
+
+def boat_at(x, z, base, yaw):
+    """A rowing boat: a closed shell (outer hull, inner hull, rim), two thwarts and two oars shipped inside."""
+    xs = (-1.25, -1.0, -0.35, 0.45, 0.95, 1.3)
+    ws = (0.3, 0.42, 0.52, 0.47, 0.3, 0.05)
+    verts, faces = [], []
+    for sx, w in zip(xs, ws):
+        verts += [(sx, -w, 0.42), (sx, -0.6 * w, 0.0), (sx, 0.6 * w, 0.0), (sx, w, 0.42),                    # outer
+                  (sx, -w + min(0.05, w * 0.5), 0.42), (sx, -0.5 * w, 0.09), (sx, 0.5 * w, 0.09), (sx, w - min(0.05, w * 0.5), 0.42)]   # inner
+    for i in range(len(xs) - 1):
+        a, b = 8 * i, 8 * (i + 1)
+        for j in range(3):
+            faces.append((a + j, a + j + 1, b + j + 1, b + j))                  # outer hull
+            faces.append((a + 4 + j, b + 4 + j, b + 5 + j, a + 5 + j))          # inner hull
+        faces.append((a, b, b + 4, a + 4))                                      # rim
+        faces.append((a + 3, a + 7, b + 7, b + 3))
+    last = 8 * (len(xs) - 1)
+    for a in (0, last):                                                         # the two ends: outside, inside, top
+        faces += [(a, a + 1, a + 2, a + 3), (a + 4, a + 5, a + 6, a + 7), (a, a + 3, a + 7, a + 4)]
+    me = bpy.data.meshes.new('boat')
+    me.from_pydata(verts, [], faces)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new('boat', me)
+    bpy.context.collection.objects.link(o)
+    o.location = (x, -z, base)
+    o.rotation_euler = (0, 0, yaw)
+    C.reg(o, 'timber', G, smooth=False)
+    ca, sa = math.cos(yaw), math.sin(yaw)
+    for along in (-0.45, 0.45):
+        C.box((x + ca * along, -z + sa * along, base + 0.3), (0.16, 0.86, 0.04), 'timber_dark', G, rot=(0, 0, yaw))
+    for side in (-0.16, 0.16):
+        C.box((x - sa * side, -z + ca * side, base + 0.34), (1.7, 0.05, 0.04), 'timber_dark', G, rot=(0, 0, yaw + 0.06 * side / 0.16))
+    prop_at('boats', x, z, 1.4)
+
+
+def build_cargo():
+    """Cargo on the pier's land end and the beach beside it, and a rowing boat moored at the pier."""
+    px, pz = L['pier']['x'], L['pier']['z']
+    deck = -0.2
+    crate_at(px - 0.55, pz - 1.3, deck, 0.6, 0.15)
+    crate_at(px - 0.5, pz - 0.6, deck, 0.5, -0.2)
+    crate_at(px - 0.55, pz - 1.25, deck + 0.6, 0.45, 0.5)
+    barrel_at(px + 0.62, pz - 1.5, deck)
+    barrel_at(px + 0.55, pz - 0.75, deck, hh=0.7, r=0.26)
+    for dx, dz, size in ((-2.2, -2.6, 0.62), (-2.9, -2.2, 0.5), (2.3, -2.9, 0.55)):       # on the beach
+        crate_at(px + dx, pz + dz, height(px + dx, pz + dz) - 0.04, size, 0.3 * dx)
+    barrel_at(px + 2.9, pz - 2.4, height(px + 2.9, pz - 2.4) - 0.03)
+    boat_at(px + 1.95, pz + 3.4, SEA - 0.1, math.pi / 2 + 0.12)
+
+
+def build_wood_litter():
+    """Stumps and felled logs where a wood thins out."""
+    rr = random.Random(611)
+    spots, tries = [], 0
+    while len(spots) < 26 and tries < 6000:
+        tries += 1
+        x = ISL['cx'] + rr.uniform(-1.0, 1.0) * ISL['rx']
+        z = ISL['cz'] + rr.uniform(-1.0, 1.0) * ISL['rz']
+        if island_f(x, z) > 0.9 or not 0.2 < forest(x, z) < 0.75 or weights(x, z, height(x, z))[0] < 0.6:
+            continue
+        if not dry_open(x, z, 1.6, 1.5) or in_front(x, z, 3.5) or any(math.hypot(x - p[0], z - p[1]) < 2.2 for p in spots):
+            continue
+        spots.append((x, z))
+        h0 = height(x, z)
+        if len(spots) % 3:
+            r, hh = rr.uniform(0.2, 0.3), rr.uniform(0.28, 0.45)
+            C.cyl((x, -z, h0 + hh / 2 - 0.05), r, hh, 'trunk', G, verts=8, r_top=r * 0.86)
+            prop_at('stumps', x, z, r)
+        else:
+            r, ln = rr.uniform(0.16, 0.22), rr.uniform(1.5, 2.3)
+            C.cyl((x, -z, h0 + r * 0.8), r, ln, 'trunk', G, verts=8, rot=(0, math.pi / 2, rr.uniform(0, 3.1)))
+            prop_at('logs', x, z, ln / 2)
+
+
+def build_props():
+    build_lanterns()
+    build_fences()
+    build_signposts()
+    build_cargo()
+    build_wood_litter()
+    if PROPS['clear'] < 0.4:
+        raise RuntimeError('a prop stands %.2f from a site edge, wanted 0.4' % PROPS['clear'])
+    print('PROPS %s' % json.dumps(PROPS))
 
 
 def build_terrain():
@@ -641,11 +887,12 @@ def main():
     grid = dict(x0=gx0, z0=gz0, step=gstep, nx=gnx, nz=gnz,
                 y=[round(height(gx0 + i * gstep, gz0 + j * gstep), 2) for j in range(gnz) for i in range(gnx)])
     sidecar['@terrain'] = dict(file='terrain.glb', flat=flat_points(), flatTol=FLAT_TOL, heights=grid,
-                               sites={k: [s['x'], s['y'], s['z']] for k, s in SITES.items()})
-    build_scatter()
+                               sites={k: [s['x'], s['y'], s['z']] for k, s in SITES.items()},
+                               props={k: (round(v, 2) if k == 'clear' else v) for k, v in PROPS.items()})
+    placed = build_scatter()
     kinds, sstats = export_scatter(os.path.join(out_dir, 'scatter.glb'))
     sidecar['@scatter'] = dict(file='scatter.glb', kinds=[dict(name=k, **v) for k, v in sorted(kinds.items())],
-                               sites=[[s['x'], s['z'], s['r']] for s in SITES.values()], sea=SEA)
+                               sites=[[s['x'], s['z'], s['r']] for s in SITES.values()], sea=SEA, placed=placed)
     json.dump(sidecar, open(side_path, 'w'), indent=1)
     hs = [v.co.z for v in o.data.vertices]
     print('TERRAIN_OK %s lowest=%.2f highest=%.2f river=%.2f..%.2f crossings=%d' % (json.dumps(stats), min(hs), max(hs), RIVER[0][2], RIVER[-1][2], len(crossings())))

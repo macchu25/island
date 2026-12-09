@@ -29,9 +29,9 @@
   },
   "terrain": {
     "file": "terrain.glb",
-    "tris": 29978,
-    "bytes": 243304,
-    "drawCalls": 3,
+    "tris": 36214,
+    "bytes": 378604,
+    "drawCalls": 5,
     "glows": [],
     "sites": {
       "salt": [
@@ -2363,6 +2363,17 @@
         -1.9
       ]
     },
+    "props": {
+      "lanterns": 13,
+      "signposts": 4,
+      "fences": 51,
+      "crates": 6,
+      "barrels": 3,
+      "boats": 1,
+      "stumps": 18,
+      "logs": 8,
+      "clear": 1.32
+    },
     "river": {
       "top": 3.78,
       "mouth": -1.27
@@ -2370,75 +2381,86 @@
   },
   "scatter": {
     "file": "scatter.glb",
-    "bytes": 196144,
+    "bytes": 237516,
     "kinds": [
       {
         "name": "boulder-a",
-        "count": 24,
+        "count": 52,
         "tris": 80
       },
       {
         "name": "boulder-b",
-        "count": 32,
+        "count": 44,
         "tris": 80
       },
       {
         "name": "boulder-c",
-        "count": 24,
+        "count": 54,
         "tris": 80
       },
       {
         "name": "bush-a",
-        "count": 53,
+        "count": 64,
         "tris": 192
       },
       {
         "name": "bush-b",
-        "count": 57,
+        "count": 66,
         "tris": 128
       },
       {
         "name": "flowers-w",
-        "count": 125,
+        "count": 212,
         "tris": 19
       },
       {
         "name": "flowers-y",
-        "count": 115,
+        "count": 188,
         "tris": 19
       },
       {
         "name": "pebble-a",
-        "count": 280,
+        "count": 840,
         "tris": 20
       },
       {
         "name": "pine-a",
-        "count": 46,
-        "tris": 858
+        "count": 42,
+        "tris": 554
       },
       {
         "name": "pine-b",
         "count": 33,
-        "tris": 882
+        "tris": 522
       },
       {
         "name": "pine-c",
-        "count": 31,
-        "tris": 738
+        "count": 29,
+        "tris": 522
       },
       {
         "name": "tuft-a",
-        "count": 813,
+        "count": 1098,
         "tris": 8
       },
       {
         "name": "tuft-c",
-        "count": 887,
+        "count": 1462,
         "tris": 9
       }
     ],
-    "clear": 0.32,
-    "lowest": -0.8
+    "placed": {
+      "pines": 104,
+      "bushes": 130,
+      "tufts": 2300,
+      "flowers": 400,
+      "pebbles": 280,
+      "boulders": 110,
+      "edging": 560,
+      "reeds": 260,
+      "riverStones": 40
+    },
+    "clear": 0.31,
+    "lowest": -0.81
   }
 }

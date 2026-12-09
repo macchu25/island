@@ -20,7 +20,7 @@ const GLOW_KINDS = ['lantern', 'fire'];
 // The island's ground (design 6.5): one file in island space.
 const TERRAIN_BUDGET = { tris: 40000, bytes: 1_500_000, drawCalls: 8 };
 const MINE_MATERIAL = /^(slot:[a-z-]+|glow:(lantern|fire))$/;
-const TERRAIN_MATERIAL = /^(look:terrain|water|slot:[a-z-]+)$/;
+const TERRAIN_MATERIAL = /^(look:terrain|water|slot:[a-z-]+|glow:lantern)$/;
 // Plants and stones: one GPU-instanced node per kind.
 const SCATTER_BUDGET = { bytes: 600_000, kinds: 14 };
 const SCATTER_MATERIAL = /^(slot:[a-z-]+|flat:[a-z-]+)$/;
@@ -163,7 +163,8 @@ async function packTerrain(info) {
       }
     }
   }
-  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: [], sites, heights: info.heights };
+  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: [], sites, heights: info.heights, props: info.props };
+  if (!(info.props?.clear >= 0.4)) fail(`${file}: a prop stands ${info.props?.clear} from a site edge`);
   if (Number.isFinite(river.top)) entry.river = { top: Math.round(river.top * 100) / 100, mouth: Math.round(river.mouth * 100) / 100 };
   for (const [k, max] of Object.entries(TERRAIN_BUDGET)) if (entry[k] > max) fail(`${file} ${k} ${entry[k]} > ${max}`);
   manifest.terrain = entry;
@@ -257,7 +258,7 @@ async function packScatter(info) {
     });
   }
   if (bytes > SCATTER_BUDGET.bytes) fail(`${file} bytes ${bytes} > ${SCATTER_BUDGET.bytes}`);
-  manifest.scatter = { file, bytes, kinds: info.kinds, clear: Math.round(clear * 100) / 100, lowest: Math.round(lowest * 100) / 100 };
+  manifest.scatter = { file, bytes, kinds: info.kinds, placed: info.placed, clear: Math.round(clear * 100) / 100, lowest: Math.round(lowest * 100) / 100 };
   const drawn = info.kinds.reduce((n, k) => n + k.count * k.tris, 0);
   console.log(`${file}: ${info.kinds.length} kinds, ${info.kinds.reduce((n, k) => n + k.count, 0)} instances, ${drawn} triangles drawn, ${before} -> ${bytes} bytes`);
 }
