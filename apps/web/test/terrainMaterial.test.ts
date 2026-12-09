@@ -1,7 +1,7 @@
 import { MeshStandardMaterial, Texture } from 'three';
 import { describe, expect, it } from 'vitest';
-import { MaterialLibrary } from '../src/island/c/materials';
-import { TERRAIN_TILE, terrainMaterial, type TerrainUniforms } from '../src/mining/terrainMaterial';
+import { FLAT_NORMAL, MaterialLibrary } from '../src/island/c/materials';
+import { TERRAIN_BLEND_DEPTH, TERRAIN_TILE, terrainMaterial, type TerrainUniforms } from '../src/mining/terrainMaterial';
 
 const load = async (url: string) => {
   const t = new Texture();
@@ -36,6 +36,41 @@ describe('the ground material of the mining island', () => {
     // The stock single-map lookup is replaced, not kept beside the mix.
     expect(shader.fragmentShader).not.toContain('#include <map_fragment>');
     expect(shader.fragmentShader).toContain('diffuseColor.rgb *=');
+  });
+
+  it('gives the ground relief and uneven edges: normal maps of the three grounds, mixed by height-blended weights', () => {
+    const m = terrainMaterial();
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: 'void main() {\n#include <common>\n#include <begin_vertex>\n}',
+      fragmentShader: 'void main() {\n#include <common>\n#include <map_fragment>\n#include <normal_fragment_begin>\n#include <normal_fragment_maps>\n}',
+    };
+    m.onBeforeCompile(shader as never, null as never);
+    for (const name of ['nGrass', 'nRock', 'nSand', 'uBlendDepth']) expect(shader.uniforms[name], name).toBe(uniformsOf(m)[name as keyof TerrainUniforms]);
+    expect(uniformsOf(m).uBlendDepth.value).toBe(TERRAIN_BLEND_DEPTH);
+    for (const sampler of ['nGrass', 'nRock', 'nSand']) expect(shader.fragmentShader).toContain(`texture2D( ${sampler},`);
+    // The stock normal map step stays (it does nothing without a normalMap); the ground's own normal follows it.
+    const at = shader.fragmentShader.indexOf('#include <normal_fragment_maps>');
+    expect(at).toBeGreaterThan(-1);
+    expect(shader.fragmentShader.indexOf('normal = normalize(', at)).toBeGreaterThan(at);
+    // One set of weights for colour and relief: the blended ones.
+    expect(shader.fragmentShader).toContain('uBlendDepth');
+    expect(shader.fragmentShader.match(/float bRock/g)).toHaveLength(1);
+  });
+
+  it('takes the normal maps the library shows: flat ones with the low set, the real ones with the full set', async () => {
+    const lib = new MaterialLibrary(load);
+    const m = terrainMaterial();
+    const sync = m.userData.sync as (l: MaterialLibrary) => void;
+    await lib.setTier('low');
+    sync(lib);
+    expect(uniformsOf(m).nGrass.value).toBe(FLAT_NORMAL);
+    await lib.setTier('high');
+    sync(lib);
+    expect(uniformsOf(m).nGrass.value?.name).toBe('/assets/island-c/materials/grass_n.webp');
+    expect(uniformsOf(m).nRock.value?.name).toBe('/assets/island-c/materials/rock_n.webp');
+    expect(uniformsOf(m).nSand.value?.name).toBe('/assets/island-c/materials/plaster_n.webp');
+    lib.dispose();
   });
 
   it('takes the maps the shared library shows now, and follows a texture set switch', async () => {
