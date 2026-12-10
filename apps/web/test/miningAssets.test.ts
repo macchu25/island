@@ -304,3 +304,15 @@ describe('air', () => {
     expect(f.vapours).toEqual(expect.arrayContaining([expect.objectContaining({kind: 'cold', when: 'lab'})]));
   });
 });
+
+describe('well', () => {
+  it('ships the well works and their rule effects', () => {
+    const f = manifest().files.well!;
+    expect(f).toBeDefined();
+    const swings = f.motions?.filter(m => m.kind === 'sway') ?? [];
+    expect(swings).toHaveLength(3);
+    expect(new Set(swings.map(m => m.period)).size).toBe(3);
+    expect(f.states).toContainEqual({node: 'tanks', when: 'lab'});
+    expect(f.top).toBeGreaterThan(3);
+  });
+});

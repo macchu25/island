@@ -350,6 +350,89 @@
         }
       ],
       "top": 6.53
+    },
+    "well": {
+      "file": "well.glb",
+      "tris": 6352,
+      "bytes": 100880,
+      "drawCalls": 8,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -2.45,
+          "y": 1.29,
+          "z": -0.29
+        },
+        {
+          "kind": "lantern",
+          "x": 2.64,
+          "y": 1.29,
+          "z": -0.36
+        }
+      ],
+      "yardTop": 0,
+      "crates": {
+        "x": -1.65,
+        "z": -2.52
+      },
+      "motions": [
+        {
+          "node": "balloon-a",
+          "kind": "sway",
+          "a": [
+            1.63,
+            0.68,
+            -0.3
+          ],
+          "b": [
+            1.63,
+            0.68,
+            0.7
+          ],
+          "period": 4.3,
+          "angle": 0.1
+        },
+        {
+          "node": "balloon-b",
+          "kind": "sway",
+          "a": [
+            1.63,
+            0.68,
+            -1.01
+          ],
+          "b": [
+            1.63,
+            0.68,
+            -0.01
+          ],
+          "period": 5.1,
+          "angle": 0.12000000000000001
+        },
+        {
+          "node": "balloon-c",
+          "kind": "sway",
+          "a": [
+            1.63,
+            0.68,
+            -2.05
+          ],
+          "b": [
+            1.63,
+            0.68,
+            -1.05
+          ],
+          "period": 3.7,
+          "angle": 0.14
+        }
+      ],
+      "states": [
+        {
+          "node": "tanks",
+          "when": "lab"
+        }
+      ],
+      "vapours": [],
+      "top": 4.385
     }
   },
   "terrain": {
