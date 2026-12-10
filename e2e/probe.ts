@@ -7,10 +7,13 @@ export interface Probe {
   gltfMonsters(): number;
   loading(): boolean;
   hasNode(name: string): boolean;
+  nodeVisible(name: string): boolean;
+  nodeRotation(name: string): number[] | null;
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
   worldOf(name: string): { x: number; y: number; z: number } | null;
   camera(): { target: { x: number; y: number; z: number }; distance: number; maxDistance: number };
   frames(): number;
+  renderStats(): { triangles: number; calls: number };
   memory(): { geometries: number; textures: number };
   rerender(): void;
   level(): number | null;

@@ -29,7 +29,7 @@ describe('shipped mining files', () => {
   it('the manifest lists Mỏ sắt, and every listed mine is a site of the layout with its file on disk', () => {
     const m = manifest();
     expect(m.version).toBe(1);
-    expect(Object.keys(m.files)).toContain('iron');
+    expect(Object.keys(m.files).sort()).toEqual(Object.keys(MINING_LAYOUT.sites).sort());
     for (const [id, f] of Object.entries(m.files)) {
       expect(MINING_LAYOUT.sites[id], id).toBeDefined();
       expect(f.file).toBe(`${id}.glb`);

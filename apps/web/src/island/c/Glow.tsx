@@ -12,6 +12,8 @@ import { GLOW_SPRITE, LANTERN_POOL, lin } from './look';
 import type { GlowKind } from './manifest';
 
 export interface GlowPoint {
+  /** Ground height in the same coordinate system as the light. */
+  groundY?: number;
   kind: GlowKind;
   x: number;
   y: number;
@@ -104,7 +106,7 @@ export function Glow({ points, pools = true }: { points: readonly GlowPoint[]; p
       'glow-pools',
       poolGeo,
       poolMat,
-      points.filter((p) => p.kind === 'lantern').map((p) => ({ x: p.x, y: LANTERN_POOL.y, z: p.z, size: LANTERN_POOL.size, color: lin(LANTERN_POOL.color) })),
+      points.filter((p) => p.kind === 'lantern').map((p) => ({ x: p.x, y: (p.groundY ?? 0) + LANTERN_POOL.y, z: p.z, size: LANTERN_POOL.size, color: lin(LANTERN_POOL.color) })),
     );
     return { sprites, pools, dispose: () => [spriteGeo, poolGeo, spriteMat, poolMat, sprites, pools].forEach((d) => d.dispose()) };
   }, [points]);

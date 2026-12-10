@@ -1,8 +1,8 @@
 import { useProgress } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import { Vector3, type Object3D } from 'three';
-import { forceMineFlags, shownMineFlags } from '../mining/state';
+import { Quaternion, Vector3, type Object3D } from 'three';
+import { forceMineFlags, shownMineFlags } from '../mining/probeFlags';
 import { CAMERA_LIMITS } from './camera';
 import { LAYOUT } from './layout';
 import { MONSTER_ISLAND_SCALE } from './placement';
@@ -16,6 +16,8 @@ export interface IslandProbe {
   /** True while any model file is still downloading or parsing. */
   loading(): boolean;
   hasNode(name: string): boolean;
+  nodeVisible(name: string): boolean;
+  nodeRotation(name: string): number[] | null;
   /** CSS pixels, relative to the canvas, of a node's world position raised by `lift` units. Null if absent. */
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
   /** World position of a node. Null if absent. */
@@ -23,6 +25,7 @@ export interface IslandProbe {
   camera(): { target: { x: number; y: number; z: number }; distance: number; maxDistance: number };
   /** How many frames the renderer has drawn since the page opened (three's gl.info.render.frame). */
   frames(): number;
+  renderStats(): { triangles: number; calls: number };
   /** Geometries and textures the renderer holds on the GPU right now (three's gl.info.memory). */
   memory(): { geometries: number; textures: number };
   /** Forces a React re-render of the island scene (the parent of the camera controls), at a moment the test chooses. */
@@ -67,6 +70,8 @@ export function E2EProbe({ onRerender, level, island = LAYOUT.island }: { onRere
       gltfMonsters: () => islandMonsters().filter(hasGltf).length,
       loading: () => useProgress.getState().active,
       hasNode: (name) => scene.getObjectByName(name) !== undefined,
+      nodeVisible: (name) => scene.getObjectByName(name)?.visible ?? false,
+      nodeRotation: (name) => scene.getObjectByName(name)?.getWorldQuaternion(new Quaternion()).toArray() ?? null,
       memory: () => ({ geometries: gl.info.memory.geometries, textures: gl.info.memory.textures }),
       screenOf: (name, lift = 0) => {
         const o = scene.getObjectByName(name);
@@ -87,6 +92,7 @@ export function E2EProbe({ onRerender, level, island = LAYOUT.island }: { onRere
         return { target: { x: t.x, y: t.y, z: t.z }, distance: camera.position.distanceTo(t), maxDistance: controls?.maxDistance ?? NaN };
       },
       frames: () => gl.info.render.frame,
+      renderStats: () => ({ triangles: gl.info.render.triangles, calls: gl.info.render.calls }),
       rerender: () => onRerender?.(),
       level: () => levelRef.current,
       forceMineFlags,

@@ -1,9 +1,9 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Component, createContext, Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Group, Vector3, type Mesh, type Object3D } from 'three';
 import { BlobShadow } from '../island/IslandMonsters';
-import { Glow } from '../island/c/Glow';
+import { Glow, type GlowPoint } from '../island/c/Glow';
 import type { MaterialLibrary } from '../island/c/materials';
 import { acquireLibrary, releaseLibrary } from '../island/c/sharedLibrary';
 import { Looks, prepare } from '../island/c/Modules';
@@ -11,7 +11,11 @@ import { LOAD_TIMEOUT_MS } from '../island/c/tier';
 import { MINING_DIR, type MineFile, type MineMotion, type MineState, type MineVapour } from './manifest';
 import { CART_PERIOD_S, motionValue, prefersReducedMotion } from './motion';
 import { whenMatches } from './state';
+import { MINING_LAYOUT } from './layout';
 import { Vapour } from './Vapour';
+
+type SetSiteLights = (id: string, points: readonly GlowPoint[] | null) => void;
+const LightContext = createContext<SetSiteLights | null>(null);
 
 export interface Shared { library: MaterialLibrary; looks: Looks }
 const SharedContext = createContext<Shared | null>(null);
@@ -44,8 +48,27 @@ export function MineModelsProvider({ children }: { children: ReactNode }) {
     own.library.attach(gl);
     return () => own.library.attach(null);
   }, [own, gl]);
+  // Sites sit at different elevations. Batch both the sprites and their ground pools in island space.
+  const [siteLights, setSiteLights] = useState<Record<string, readonly GlowPoint[]>>({});
+  const setLights = useCallback<SetSiteLights>((id, points) => {
+    setSiteLights(current => {
+      const next = { ...current };
+      if (points) next[id] = points;
+      else delete next[id];
+      return next;
+    });
+  }, []);
+  const lights = useMemo(() => Object.entries(siteLights).flatMap(([id, points]) => {
+    const site = MINING_LAYOUT.sites[id]!;
+    return points.map(p => ({ ...p, x: site.x + p.x, y: site.y + p.y, z: site.z + p.z, groundY: site.y }));
+  }), [siteLights]);
   useFrame(() => own?.library.step());
-  return <SharedContext.Provider value={own}>{children}</SharedContext.Provider>;
+  return (
+    <SharedContext.Provider value={own}>
+      <LightContext.Provider value={setLights}>{children}</LightContext.Provider>
+      {lights.length > 0 && <Glow points={lights} />}
+    </SharedContext.Provider>
+  );
 }
 
 export class Boundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
@@ -146,6 +169,12 @@ function Loaded({ id, file, flags, shared, onReady }: { id: string; file: MineFi
     gl.shadowMap.needsUpdate = true;
   }, [states, key, gl]);
   const glows = useMemo(() => shownBy(key)(file.glows), [file.glows, key]);
+  const setLights = useContext(LightContext);
+  useLayoutEffect(() => {
+    if (!glows.length || !setLights) return;
+    setLights(id, glows);
+    return () => setLights(id, null);
+  }, [id, glows, setLights]);
   const vapours = useMemo(() => shownBy(key)(file.vapours ?? NO_VAPOURS), [file.vapours, key]);
   const [still] = useState(prefersReducedMotion);
   const seconds = useRef(0);
@@ -170,7 +199,6 @@ function Loaded({ id, file, flags, shared, onReady }: { id: string; file: MineFi
           </group>
         ) : null,
       )}
-      {glows.length > 0 && <Glow points={glows} />}
       {vapours.length > 0 && <Vapour points={vapours} still={still} />}
     </group>
   );

@@ -345,6 +345,8 @@ Quyết định của builder (đổi được):
 
 Kế hoạch: `docs/superpowers/plans/2026-12-09-mining-seven-mines.md`.
 
+Trên preview Windows ngày 2026-12-11, cả tám mô hình đã tải, các mỏ đều mở và sân trống. Ở góc nhìn đầu đảo, mức chất lượng 4, WebGL ghi nhận 254.836 tam giác và 108 lệnh vẽ trong một khung hình. Tổng theo manifest là 73 lệnh vẽ cho mô hình mỏ, nền và scatter. Các tệp mỏ, nền và scatter chiếm 2.094.992 byte.
+
 ### 6.7 Kiểm thử Lát B
 
 - Đơn vị: tệp bố cục (mỏ không chồng nhau, sân làm việc nằm trong mỏ), bảng kê và ngân sách, sân làm việc phẳng (kiểm tra từ tệp xuất), trạng thái biển theo dữ liệu chuyến, chọn sân theo phương án.
