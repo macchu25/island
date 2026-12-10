@@ -110,4 +110,10 @@ def build(site,api):
         C.cyl((x,y,.24),.18,.40,'timber',G,verts=12,r_top=.27,caps=False)
         C.torus((x,y,.44),.25,.033,'timber_dark',G,maj=12)
         chunk(x,y,.16,'sulphur',309,z=.33)
+    # Long iron tongs lie across the sled, clear of the standing yard.
+    for a,b in (((2.73,-2.23,.32),(3.29,-1.41,.44)),
+                ((2.93,-2.27,.32),(3.16,-1.36,.44)),
+                ((3.29,-1.41,.44),(3.25,-1.30,.46)),
+                ((3.16,-1.36,.44),(3.21,-1.28,.46))):
+        beam(a,b,.046,'rock')
     api.crates(0,4.92)

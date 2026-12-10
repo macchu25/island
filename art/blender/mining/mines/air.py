@@ -87,4 +87,13 @@ def build(site,api):
         C.box((1.45,-.54,z),(1.26,.08,.09),'timber',G)
     for px in (.88,2.03):
         beam((px,-.54,0),(px,-.54,1.02),.08)
+    # The gauge faces the operator at the base of the white column.
+    C.cyl((1.09,1.13,1.90),.23,.12,'brass',G,rot=(math.pi/2,0,0))
+    C.cyl((1.09,1.060,1.90),.193,.022,'enamel',G,rot=(math.pi/2,0,0))
+    for i in range(7):
+        theta=(i-3)*.39
+        gx=1.09+.155*math.sin(theta)
+        gz=1.90+.155*math.cos(theta)
+        beam((gx,1.044,gz),(gx+.023*math.sin(theta),1.044,gz+.023*math.cos(theta)),.018,'brass')
+    beam((1.09,1.034,1.90),(1.18,1.034,2.00),.023,'brass')
     api.crates(-2.76,1.16)

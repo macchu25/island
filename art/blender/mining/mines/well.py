@@ -79,4 +79,13 @@ def build(site,api):
         C.torus((px,-.48,.19),.15,.044,'well_steel',G,rot=(0,math.pi/2,0))
     for j in range(3):
         C.torus((-.38,-.18,.068+j*.048),.24,.032,'timber',G)
+    # Spare handwheel and open-ended spanner on the service bench.
+    C.box((-.45,-.68,.33),(1.12,.38,.07),'timber',G)
+    for px in (-.88,-.02):
+        beam((px,-.68,0),(px,-.68,.32),.10)
+    C.torus((-.75,-.67,.39),.16,.029,'well_steel',G,maj=16,mn=6)
+    beam((-.90,-.67,.39),(-.60,-.67,.39),.036,'well_steel')
+    beam((-.44,-.72,.39),(-.06,-.66,.39),.051,'brass')
+    for dy in (-.062,.062):
+        beam((-.06,-.66,.39),(.015,-.66+dy,.39),.037,'brass')
     api.crates(-1.65,-2.52)

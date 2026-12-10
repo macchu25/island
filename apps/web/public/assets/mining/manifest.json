@@ -223,8 +223,8 @@
     },
     "gold": {
       "file": "gold.glb",
-      "tris": 4832,
-      "bytes": 94204,
+      "tris": 5476,
+      "bytes": 103848,
       "drawCalls": 7,
       "glows": [
         {
@@ -268,8 +268,8 @@
     },
     "air": {
       "file": "air.glb",
-      "tris": 13112,
-      "bytes": 181724,
+      "tris": 13328,
+      "bytes": 185532,
       "drawCalls": 7,
       "glows": [
         {
@@ -353,8 +353,8 @@
     },
     "well": {
       "file": "well.glb",
-      "tris": 8024,
-      "bytes": 123764,
+      "tris": 8300,
+      "bytes": 128288,
       "drawCalls": 9,
       "glows": [
         {
@@ -432,12 +432,12 @@
         }
       ],
       "vapours": [],
-      "top": 4.385
+      "top": 4.387
     },
     "volcano": {
       "file": "volcano.glb",
-      "tris": 9004,
-      "bytes": 205664,
+      "tris": 9052,
+      "bytes": 206928,
       "drawCalls": 5,
       "glows": [
         {

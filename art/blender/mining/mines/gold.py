@@ -82,4 +82,12 @@ def build(site,api):
     for j in range(7):
         a=j*math.tau/7
         chunk(-2.02+.35*math.cos(a),-.46+.19*math.sin(a),.085,'brass',177+j)
+    # A coopered pail and a prospector's pick mark the panning bench.
+    for px, py in ((1.28,-.38),(1.65,-.35)):
+        C.cyl((px,py,.20),.14,.35,'timber',G,verts=12,r_top=.18,caps=False)
+        C.torus((px,py,.32),.169,.018,'brass',G,maj=12,mn=5)
+        C.torus((px,py,.38),.15,.019,'timber_dark',G,rot=(math.pi/2,0,0),maj=16,mn=5)
+    beam((2.10,-.64,.05),(2.27,-.50,.86),.052)
+    beam((2.06,-.50,.81),(2.27,-.50,.86),.053,'brass')
+    beam((2.27,-.50,.86),(2.50,-.50,.76),.053,'brass')
     api.crates(-2.77,1.24)
