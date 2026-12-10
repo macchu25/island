@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Room pictures: keepers rendered by art/blender/rooms.py, the market scene painted (style 4) and converted to WebP.
@@ -143,8 +143,8 @@ describe('room assets', () => {
 
   it('every backdrop is at most 250 KB and every band at most 60 KB', () => {
     const files = walk(ROOMS);
-    const backdrops = files.filter((p) => /\/backdrop\.webp$/.test(p));
-    const bands = files.filter((p) => /\/band\.webp$/.test(p));
+    const backdrops = files.filter((p) => basename(p) === 'backdrop.webp');
+    const bands = files.filter((p) => basename(p) === 'band.webp');
     expect(backdrops.length).toBeGreaterThan(0);
     expect(bands.length).toBeGreaterThan(0);
     for (const f of backdrops) expect(statSync(f).size, f).toBeLessThanOrEqual(BACKDROP_MAX);

@@ -141,6 +141,7 @@ for (const size of [DESKTOP, WIDE]) {
     expect(c.x + c.width, 'command button at the right').toBeGreaterThan(size.width - 100);
     expect(c.y + c.height, 'command button at the bottom').toBeGreaterThan(size.height - 100);
     expect(c.width, 'command button size').toBeGreaterThanOrEqual(96);
+    await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
     // The island takes the pointer at the button's corner (outside its circle) and where the closed fan waits.
     expect(await hitAt(page, c.x + 3, c.y + c.height - 3), 'corner of the command button').toBe('canvas');
     expect(await hitAt(page, c.x - 30, c.y + 12), 'beside the closed fan').toBe('canvas');
