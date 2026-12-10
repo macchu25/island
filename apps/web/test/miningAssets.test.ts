@@ -272,3 +272,14 @@ describe('sand', () => {
     expect(f.top).toBeLessThan(2.2);
   });
 });
+
+describe('copper', () => {
+  it('hangs two lamps and lights the occupied tunnel', () => {
+    const f = manifest().files.copper!;
+    expect(f).toBeDefined();
+    expect(f.motions?.filter(m => m.kind === 'sway').map(m => m.node).sort()).toEqual(['lamp-deep', 'lamp-shallow']);
+    expect(f.glows.filter(g => g.when === 'trip:deep').length).toBeGreaterThanOrEqual(3);
+    expect(f.glows.filter(g => g.when === 'trip:shallow').length).toBeGreaterThanOrEqual(1);
+    expect(f.top).toBeGreaterThan(3);
+  });
+});
