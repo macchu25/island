@@ -283,3 +283,13 @@ describe('copper', () => {
     expect(f.top).toBeGreaterThan(3);
   });
 });
+
+describe('gold', () => {
+  it('ships the gold works and their rule effects', () => {
+    const f = manifest().files.gold!;
+    expect(f).toBeDefined();
+    expect(f.motions?.find(m => m.node === 'ripples')?.kind).toBe('loop');
+    expect(gltf(f.file).materials.map(m => m.name)).toContain('water');
+    expect(f.states ?? []).toHaveLength(0);
+  });
+});
