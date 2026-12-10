@@ -46,7 +46,7 @@ def build(site, api):
     api.tint('belt', 'timber', (.19,.16,.15))
     dune(-1.45, 2.28, 1.58, 1.05, .84, 2, 'dune')
     dune(.55, 3.07, 1.56, .69, .57, 5, 'dune')
-    dune(2.13, 1.60, .82, .85, 1.30, 1, 'fine')
+    dune(2.94, 1.26, 1.02, .90, 1.30, 1, 'fine')
 
     # A pair of trestles under each stringer and cleats on the belt.
     x = 2.1
@@ -98,4 +98,31 @@ def build(site, api):
         for j in range(8):
             dy=(j-3.5)*.073
             box((px-dy*math.sin(yaw),py+dy*math.cos(yaw),.17),(.48,.022,.025),'brass',yaw)
+    # The weighing gallery shelters the sorting tables under a striped sail.
+    api.tint('sail', 'plaster', (.82,.36,.13))
+    for px in (-1.25,.51):
+        for py in (-.16,1.10):
+            beam((px,py,.02),(px,py,1.62),.105)
+            beam((px,py,1.20),(px+.23,py,1.57),.075)
+        beam((px,-.24,1.62),(px,.47,2.01),.095)
+        beam((px,.47,2.01),(px,1.18,1.62),.095)
+    for i in range(9):
+        left=-1.40+i*.23
+        vertices=[]
+        faces=[]
+        for j in range(9):
+            y=-.28+j*.19
+            z=1.58+.44*(1-abs(j-4)/4)-.055*math.sin(j*math.pi/4)**2
+            vertices.extend([(left,y,z),(left+.23,y,z-.014)])
+            if j:
+                k=2*j
+                faces.append((k-2,k-1,k+1,k))
+        C.mesh('sewn canvas',vertices,faces,'sail' if i%3 else 'fine',G,smooth=True)
+    for px in (-2.63,-1.89):
+        C.torus((px,.1,1.17),.44,.053,'brass',G,rot=(0,math.pi/2,0))
+        for i in range(4):
+            dy=.43*math.cos(i*math.pi/4)
+            dz=.43*math.sin(i*math.pi/4)
+            beam((px,.1-dy,1.17-dz),(px,.1+dy,1.17+dz),.043,material='brass')
+    beam((2.12,1.66,1.54),(2.96,1.28,1.32),.36,.065)
     api.crates(-2.76,2.03)

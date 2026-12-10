@@ -88,8 +88,8 @@
     },
     "sand": {
       "file": "sand.glb",
-      "tris": 8628,
-      "bytes": 117592,
+      "tris": 9600,
+      "bytes": 133584,
       "drawCalls": 6,
       "glows": [
         {
@@ -129,7 +129,7 @@
       ],
       "states": [],
       "vapours": [],
-      "top": 1.905
+      "top": 2.052
     }
   },
   "terrain": {
