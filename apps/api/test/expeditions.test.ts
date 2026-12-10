@@ -95,7 +95,7 @@ describe('GET /api/expeditions', () => {
   it('lists every place with unlocked (permitPrice 0 or a permit row) and no trips', async () => {
     const p = await register();
     const body = await list(p.cookie);
-    expect(body.places.map((pl) => [pl.id, pl.unlocked])).toEqual([['sand', true], ['iron', true], ['air', false]]);
+    expect(body.places.map((pl) => [pl.id, pl.unlocked])).toEqual([['sand', true], ['iron', true], ['air', false], ['seam', true], ['tower', true], ['volcano', false]]);
     expect(body.places[2]).toMatchObject({ fee: 20, permitPrice: 60, bonusHabitat: 'gas', durationS: 1200 });
     expect(body.trips).toEqual([]);
     await db.playerPermit.create({ data: { playerId: p.id, placeId: 'air' } });
@@ -407,6 +407,124 @@ describe('POST /api/expeditions/:id/collect', () => {
     expect((await errOf(await send(p.cookie, 'sand', 'h2'))).code).toBe('SLOTS_FULL');
     await collect(p.cookie, a);
     expect((await send(p.cookie, 'sand', 'h2')).status).toBe(201);
+  });
+});
+
+describe('POST /api/expeditions: place rules', () => {
+  const sendOpt = (cookie: string, placeId: string, chemicalId: string, optionId: string, a: App = app0) =>
+    req(a, '/api/expeditions', cookie, { placeId, chemicalId, optionId });
+  const trip = async (res: Response) => {
+    expect(res.status).toBe(201);
+    return ExpeditionStartResponseSchema.parse(await res.json());
+  };
+
+  it('a choice place with no option id uses the first option', async () => {
+    const p = await register();
+    const out = await trip(await send(p.cookie, 'seam', 'c'));
+    expect(out.trip.optionId).toBe('red');
+    expect(out.trip.result).toEqual([{ chemicalId: 'fe2o3', count: 5 }]);
+    expect(out.coins).toBe(190);
+  });
+
+  it('the chosen option sets the drops, the fee and the duration', async () => {
+    const p = await register(0, app1);
+    const out = await trip(await sendOpt(p.cookie, 'seam', 'c', 'black', app1));
+    expect(out.trip.optionId).toBe('black');
+    expect(out.trip.result).toEqual([{ chemicalId: 'fe3o4', count: 5 }]);
+    expect(out.coins).toBe(188);
+    expect(new Date(out.trip.readyAt).getTime() - new Date(out.trip.startedAt).getTime()).toBe(600_000);
+    expect(await db.coinLedger.findFirstOrThrow({ where: { playerId: p.id, reason: 'expedition_fee' } })).toMatchObject({ delta: -12, refId: out.trip.id });
+  });
+
+  it('an unknown option -> 400 UNKNOWN_OPTION, nothing changes', async () => {
+    const p = await register();
+    const before = await snapshot(p.id);
+    const res = await sendOpt(p.cookie, 'seam', 'c', 'nope');
+    expect(res.status).toBe(400);
+    expect((await errOf(res)).code).toBe('UNKNOWN_OPTION');
+    expect(await snapshot(p.id)).toEqual(before);
+  });
+
+  it('an option on a place without options -> 400 UNKNOWN_OPTION', async () => {
+    const p = await register();
+    const res = await sendOpt(p.cookie, 'sand', 'c', 'red');
+    expect(res.status).toBe(400);
+    expect((await errOf(res)).code).toBe('UNKNOWN_OPTION');
+  });
+
+  it('check order: an unknown option is reported before a monster the player does not own', async () => {
+    const p = await register();
+    const res = await sendOpt(p.cookie, 'seam', 'he', 'nope');
+    expect((await errOf(res)).code).toBe('UNKNOWN_OPTION');
+    expect((await errOf(await sendOpt(p.cookie, 'seam', 'he', 'black'))).code).toBe('INSUFFICIENT_MONSTERS');
+  });
+
+  it('a lab place gives the lab drops only once the lab is owned; a running trip keeps its result', async () => {
+    const p = await register();
+    const early = await trip(await send(p.cookie, 'tower', 'c'));
+    expect(early.trip.result).toEqual([{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 1 }]);
+    await db.playerLab.create({ data: { playerId: p.id, itemId: 'furnace' } });
+    const late = await trip(await send(p.cookie, 'tower', 'c'));
+    expect(late.trip.result).toEqual([{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 2 }]);
+    const got = ExpeditionCollectResponseSchema.parse(await (await collect(p.cookie, early.trip.id)).json());
+    expect(got.products).toEqual([{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 1 }]);
+  });
+
+  it('another lab does not count', async () => {
+    const p = await register();
+    await db.playerLab.create({ data: { playerId: p.id, itemId: 'cold' } });
+    expect((await trip(await send(p.cookie, 'tower', 'c'))).trip.result).toEqual([{ chemicalId: 'n2', count: 2 }, { chemicalId: 'ar', count: 1 }]);
+  });
+
+  it('a gated sender -> 409 SENDER_NOT_ALLOWED: no fee, no monster, no slot', async () => {
+    const p = await register();
+    await db.playerPermit.create({ data: { playerId: p.id, placeId: 'volcano' } });
+    const before = await snapshot(p.id);
+    const res = await send(p.cookie, 'volcano', 'h2');
+    expect(res.status).toBe(409);
+    expect((await errOf(res)).code).toBe('SENDER_NOT_ALLOWED');
+    expect(await snapshot(p.id)).toEqual(before);
+    const ok = await trip(await send(p.cookie, 'volcano', 'c'));
+    expect(ok.trip.result).toEqual([{ chemicalId: 's8', count: 4 }]);
+    expect(ok.trip.optionId).toBeNull();
+    expect(ok.coins).toBe(170);
+  });
+
+  it('check order: the gate is reported before full slots and before missing Xu', async () => {
+    const p = await register();
+    await db.playerPermit.create({ data: { playerId: p.id, placeId: 'volcano' } });
+    await sentId(p.cookie, 'sand', 'o2');
+    await sentId(p.cookie, 'sand', 'o2');
+    await setCoins(p.id, 0);
+    expect((await errOf(await send(p.cookie, 'volcano', 'h2'))).code).toBe('SENDER_NOT_ALLOWED');
+    expect((await errOf(await send(p.cookie, 'volcano', 'c'))).code).toBe('SLOTS_FULL');
+  });
+
+  it('check order: a locked place is reported before a bad option', async () => {
+    const p = await register();
+    expect((await errOf(await sendOpt(p.cookie, 'volcano', 'c', 'nope'))).code).toBe('PLACE_LOCKED');
+  });
+
+  it('the list carries each place rule and each trip option', async () => {
+    const p = await register();
+    await sentId(p.cookie, 'seam', 'c');
+    await trip(await sendOpt(p.cookie, 'seam', 'c', 'black'));
+    const body = await list(p.cookie);
+    const seam = body.places.find((pl) => pl.id === 'seam')!;
+    expect(seam.rule).toMatchObject({ kind: 'choice', options: [{ id: 'red' }, { id: 'black' }] });
+    expect(seam.ruleText).toBe('Chọn vỉa đỏ hoặc vỉa đen.');
+    expect(seam.reason).toBe('Sắt có hai loại quặng.');
+    expect(body.places.find((pl) => pl.id === 'sand')!.rule).toEqual({ kind: 'none' });
+    expect(body.trips.map((t) => t.optionId).sort()).toEqual(['black', 'red']);
+  });
+
+  it('collect twice on an option trip -> the same body', async () => {
+    const p = await register();
+    const out = await trip(await sendOpt(p.cookie, 'seam', 'c', 'black'));
+    const a = await (await collect(p.cookie, out.trip.id)).json();
+    const b = await (await collect(p.cookie, out.trip.id)).json();
+    expect(b).toEqual(a);
+    expect((await inv(p.id)).fe3o4).toBe(5);
   });
 });
 

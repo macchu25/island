@@ -92,6 +92,12 @@ samples `requestAnimationFrame` for 5 s. Target: mean ≥ 55 fps. In headless Sw
 54 to 57 fps, so by default the check is soft: it logs the number and adds an annotation, and it does not fail.
 Run `PERF_STRICT=1 pnpm e2e` on a machine with a real GPU to make it a hard assertion.
 
+## Mining island (behind a switch)
+
+`?mining=1` in the game URL turns the dock into a ship trip to a separate 3D mining island (`apps/web/src/mining/`,
+layout in `apps/web/src/mining/layout.json`). Until its look is approved the eight mines are stand-in shapes and the
+switch is off by default: without it the dock opens the list panel. Design: `docs/specs/2026-12-04-mining-island-design.md`.
+
 ## Content workflow (gate G1)
 
 New reaction rules start in `packages/content/data/drafts/reactions.yaml` with `reviewed: false`. Approved rules

@@ -215,7 +215,7 @@ A seamless tileable game texture, square, viewed perfectly straight on with no p
 
 ## Batch 2 is ON HOLD
 
-The mining trip (ship, mining islands, one screen per mine) is being redesigned now that the island is style C. Do not generate Batch 2 until this file says so.
+Batch 2 is DROPPED (2026-12-04). The mining trip became one 3D mining island in style C with 8 mines (`docs/specs/2026-12-04-mining-island-design.md`, section 6): the camera rotates and zooms, so painted backdrops per mine cannot be used. Do not generate items 5 to 9 or the rest of Batch 2. New seamless texture tiles for the mining island (white sand, salt crust, dark basalt, sulfur) will be requested in a later batch.
 
 ## Feedback (written by Claude Code after each batch)
 

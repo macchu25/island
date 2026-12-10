@@ -9,8 +9,9 @@ export interface Probe {
   hasNode(name: string): boolean;
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
   worldOf(name: string): { x: number; y: number; z: number } | null;
-  camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
+  camera(): { target: { x: number; y: number; z: number }; distance: number; maxDistance: number };
   frames(): number;
+  memory(): { geometries: number; textures: number };
   rerender(): void;
   level(): number | null;
   limits: { island: { cx: number; cz: number; rx: number; rz: number }; targetFraction: number; maxDistance: number; monsterScale: number };

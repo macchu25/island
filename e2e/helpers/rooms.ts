@@ -15,10 +15,19 @@ export const SHOTS = { tag: '@shots' } as const;
 /** Per-test budget of a screenshot test: each takes about 8 shots at one viewport size. Assertion tests keep the default. */
 export const SHOT_TIMEOUT = 120_000;
 
-/** Give the @shots tests of this spec file the screenshot budget (call once at the top of the file). */
+/**
+ * Per-file hooks of a room spec (call once at the top of the file):
+ * - the @shots tests get the screenshot budget;
+ * - the mocks are dropped when a test ends. A mock that rewrites a real answer (`route.fetch()`, then `fulfill`) can
+ *   still be in flight then: the last click of a test often makes the app ask /api/me again. Without this, the
+ *   handler goes on after the test's requests are disposed, throws, and fails a test whose assertions all passed.
+ */
 export function shotTimeouts() {
   test.beforeEach(({}, info) => {
     if (info.tags.includes(SHOTS.tag)) info.setTimeout(SHOT_TIMEOUT);
+  });
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 }
 

@@ -4,7 +4,8 @@ import { parse as parseYaml } from 'yaml';
 import { maxRunsPerStart } from '@chemimon/chem-engine';
 import {
   EconomySchema,
-  expeditionYield,
+  bestTrips,
+  senderMatches,
   PRESSURES_ATM,
   TEMPERATURES_C,
   ACTIVATIONS,
@@ -69,10 +70,13 @@ export function productionCosts(c: Catalog, e: Economy, extractorIds: readonly s
   const p = e.conditionPrices;
   const free = new Set(extractorIds);
   const cost = new Map<string, number>(c.chemicals.map((x) => [x.id, free.has(x.id) ? 0 : Infinity]));
-  // Place drops: a fee-0 place gives its drops for free; a paid place spreads its fee over the bonus yield of one trip.
+  // Place drops: a fee-0 trip gives its drops for free; a paid trip spreads its fee over its best yield
+  // (every option of the place, its lab owned, +50% applied).
   for (const pl of e.places) {
-    const perDrop = pl.fee / expeditionYield(pl, pl.bonusHabitat).reduce((s, d) => s + d.count, 0);
-    for (const d of pl.drops) if (perDrop < (cost.get(d.chemicalId) ?? Infinity)) cost.set(d.chemicalId, perDrop);
+    for (const trip of bestTrips(pl)) {
+      const perDrop = trip.fee / trip.drops.reduce((s, d) => s + d.count, 0);
+      for (const d of trip.drops) if (perDrop < (cost.get(d.chemicalId) ?? Infinity)) cost.set(d.chemicalId, perDrop);
+    }
   }
   const rules = c.reactions
     .filter((r) => r.reviewed)
@@ -108,9 +112,35 @@ export function validateEconomy(c: Catalog, e: Economy, extractorIds: readonly s
   for (const pl of e.places) {
     if (seenPlaces.has(pl.id)) add('PLACE_DUPLICATE', pl.id, 'place id appears twice');
     seenPlaces.add(pl.id);
-    for (const d of pl.drops) {
-      if (!ids.has(d.chemicalId)) add('PLACE_DROP_UNKNOWN', pl.id, `drop "${d.chemicalId}" is not in the catalog`);
-      else if (pl.fee === 0) free.add(d.chemicalId);
+    const { rule } = pl;
+    // Every list of drops the place can give, with the fee of the trip that gives it.
+    const lists = [
+      { fee: pl.fee, drops: pl.drops },
+      ...(rule.kind === 'choice' ? rule.options.map((o) => ({ fee: o.fee, drops: o.drops })) : []),
+      ...(rule.kind === 'lab' ? [{ fee: pl.fee, drops: rule.drops }] : []),
+    ];
+    const unknown = new Set<string>();
+    for (const l of lists) {
+      for (const d of l.drops) {
+        if (!ids.has(d.chemicalId)) unknown.add(d.chemicalId);
+        else if (l.fee === 0) free.add(d.chemicalId);
+      }
+    }
+    for (const id of unknown) add('PLACE_DROP_UNKNOWN', pl.id, `drop "${id}" is not in the catalog`);
+    if (rule.kind === 'choice') {
+      const first = rule.options[0]!;
+      const same = first.fee === pl.fee && first.durationS === pl.durationS && JSON.stringify(first.drops) === JSON.stringify(pl.drops);
+      if (!same) add('PLACE_OPTION_MISMATCH', pl.id, `drops, durationS and fee of the place must equal its first option "${first.id}"`);
+    }
+    if (rule.kind === 'lab' && !e.labs.some((l) => l.id === rule.labId)) add('PLACE_LAB_UNKNOWN', pl.id, `lab "${rule.labId}" is not in economy.yaml`);
+    if (rule.kind === 'sender' || rule.kind === 'gate') {
+      const named = 'chemicalIds' in rule.match ? rule.match.chemicalIds.filter((id) => !ids.has(id)) : [];
+      if (named.length > 0) add('PLACE_MATCH_UNKNOWN', pl.id, `match names "${named.join(', ')}", not in the catalog`);
+    }
+    if (rule.kind === 'gate') {
+      if (pl.permitPrice === 0) add('PLACE_GATE_OPEN', pl.id, 'a place without a permit must take every monster');
+      const reachable = c.chemicals.filter((x) => extractorIds.includes(x.id));
+      if (!reachable.some((x) => senderMatches(rule.match, x))) add('PLACE_GATE_LOCKOUT', pl.id, 'the gate admits no chemical of the extractor');
     }
   }
   const costs = productionCosts(c, e, extractorIds);

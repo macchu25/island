@@ -151,6 +151,8 @@ export const ExpeditionViewSchema = z.object({
   startedAt: iso,
   readyAt: iso,
   result: z.array(StackCountSchema),
+  /** The option of a choice place this trip took; null for a place without options (and for trips from before the rules). */
+  optionId: z.string().nullable().default(null),
 });
 export type ExpeditionView = z.infer<typeof ExpeditionViewSchema>;
 
@@ -160,7 +162,7 @@ export const ExpeditionsResponseSchema = z.object({
 });
 export type ExpeditionsResponse = z.infer<typeof ExpeditionsResponseSchema>;
 
-export const ExpeditionStartRequestSchema = z.object({ placeId: z.string().min(1), chemicalId: ChemicalIdSchema });
+export const ExpeditionStartRequestSchema = z.object({ placeId: z.string().min(1), chemicalId: ChemicalIdSchema, optionId: z.string().min(1).optional() });
 export type ExpeditionStartRequest = z.infer<typeof ExpeditionStartRequestSchema>;
 
 export const ExpeditionStartResponseSchema = z.object({

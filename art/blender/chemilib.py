@@ -9,6 +9,7 @@ Authoring convention (Blender coordinates):
   - Baby style: big head, tiny body, big round eyes, soft rounded shapes, no sharp menace.
 
 Budgets asserted on export (spec section 8): <= 5000 triangles, <= 1 MB per .glb, no textures.
+Colour on fused skins is a vertex colour (COLOR_0), not a texture.
 """
 import math
 import os
@@ -124,7 +125,9 @@ def sphere(loc, r, material, scale=(1, 1, 1), rot=(0, 0, 0), segs=None, rings=No
     bpy.ops.mesh.primitive_uv_sphere_add(segments=segs, ring_count=rings, radius=r, location=loc, rotation=rot)
     o = _active()
     o.scale = scale
-    return _register(o, material)
+    _register(o, material)
+    o['soft'] = True          # round organic part: finish() may fuse it with its neighbours
+    return o
 
 
 def ico(loc, r, material, subdiv=1, scale=(1, 1, 1), rot=(0, 0, 0), flat=True):
@@ -188,6 +191,7 @@ def capsule(a, b, r, material, verts=10):
     rotq = d.to_track_quat('Z', 'Y')
     c = cyl(tuple(mid), r, d.length, material, verts=verts)
     c.rotation_euler = rotq.to_euler()
+    c['soft'] = True
     sphere(tuple(a), r, material, segs=verts, rings=6)
     sphere(tuple(b), r, material, segs=verts, rings=6)
     return c
@@ -219,6 +223,7 @@ def stick(x, z, r, material, squash=0.45, scale=(1, 1), sink=0.25, on=None):
     o = sphere(tuple(loc - normal * (r * squash * sink)), r, material, segs=14, rings=8)
     o.scale = (scale[0], squash, scale[1])
     o.rotation_euler = q.to_euler()
+    o['soft'] = False         # a face feature stays a crisp separate shape
     return o, loc, normal
 
 
@@ -242,9 +247,9 @@ def face(z, dx=0.16, eye_r=0.085, eye='round', mouth='smile', blush=True, mouth_
             e, loc, n = stick(x, z, eye_r, eye_color, scale=sc, on=targets)
             q = n.to_track_quat('-Y', 'Z')
             hi = loc + q @ Vector((-0.32 * eye_r, -0.36 * eye_r, 0.42 * eye_r))
-            sphere(tuple(hi), eye_r * 0.3, mat(WHITE, rough=0.3, emit=0.4), segs=8, rings=5)
+            sphere(tuple(hi), eye_r * 0.3, mat(WHITE, rough=0.3, emit=0.4), segs=8, rings=5)['soft'] = False
             lo = loc + q @ Vector((0.3 * eye_r, -0.4 * eye_r, -0.35 * eye_r))
-            sphere(tuple(lo), eye_r * 0.14, mat(WHITE, rough=0.3, emit=0.4), segs=6, rings=4)
+            sphere(tuple(lo), eye_r * 0.14, mat(WHITE, rough=0.3, emit=0.4), segs=6, rings=4)['soft'] = False
         if blush:
             stick(side * (dx + eye_r * 1.25), z - eye_r * 1.25, eye_r * 0.62, mat(BLUSH, rough=0.8),
                   squash=0.25, scale=(1.2, 0.75), on=targets)
@@ -269,6 +274,174 @@ def face(z, dx=0.16, eye_r=0.085, eye='round', mouth='smile', blush=True, mouth_
         stick(0, mz, eye_r * 0.5, DARK, squash=0.4, scale=(1, 0.22), on=targets)
 
 
+
+# ---------------------------------------------------------------- one-skin fuse
+# A monster built from separate balls reads as "blocks stuck together". Before export, round parts
+# that touch each other are merged into ONE continuous skin. Each part keeps its own colour as a
+# vertex colour, blended softly at the joins, plus a gentle top-to-bottom gradient for depth.
+# Never fused: face features, hard shapes (boxes, facets, cylinders, rings), glowing or see-through
+# parts, and anything thinner than FUSE_MIN_THICKNESS (it would vanish in the voxel grid).
+
+FUSE = True
+FUSE_VOXEL = 0.022
+FUSE_MIN_THICKNESS = 0.06
+FUSE_MAX_TRIS = 3000          # for all fused skins of one monster together
+FUSE_MARGIN = 100             # head-room under MAX_TRIS
+
+
+def _mat_props(m):
+    b = m.node_tree.nodes['Principled BSDF']
+    return {
+        'color': tuple(b.inputs['Base Color'].default_value[:3]),
+        'rough': b.inputs['Roughness'].default_value,
+        'metal': b.inputs['Metallic'].default_value,
+        'emit': b.inputs['Emission Strength'].default_value,
+        'alpha': b.inputs['Alpha'].default_value,
+    }
+
+
+def _world_bvh(o):
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.transform(o.matrix_world)
+    tree = BVHTree.FromBMesh(bm)
+    bm.free()
+    return tree
+
+
+def _skin_material(rough, metal):
+    m = bpy.data.materials.new('skin_%d' % len(bpy.data.materials))
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes['Principled BSDF']
+    col = nt.nodes.new('ShaderNodeVertexColor')
+    col.layer_name = 'Col'
+    nt.links.new(col.outputs['Color'], b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = rough
+    b.inputs['Metallic'].default_value = metal
+    return m
+
+
+def _fuse_soft(gradient=None):
+    """Merge touching soft parts into continuous skins. Returns the number of skins made.
+
+    gradient = (top_hex, bottom_hex) paints every skin with that one hand-picked ramp instead of
+    the parts' own colours."""
+    bpy.context.view_layer.update()
+    cands = []
+    for o in _parts:
+        if not o.get('soft') or o.type != 'MESH' or o.modifiers:
+            continue
+        pr = _mat_props(o.data.materials[0])
+        if pr['emit'] > 0 or pr['alpha'] < 1 or min(o.dimensions) < FUSE_MIN_THICKNESS:
+            continue
+        cands.append({'o': o, 'p': pr, 'tree': _world_bvh(o), 'size': o.dimensions.x * o.dimensions.y * o.dimensions.z})
+    # connected components: same metal class and surfaces that intersect
+    parent = list(range(len(cands)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(len(cands)):
+        for j in range(i + 1, len(cands)):
+            if round(cands[i]['p']['metal'], 1) != round(cands[j]['p']['metal'], 1):
+                continue
+            if cands[i]['tree'].overlap(cands[j]['tree']):
+                parent[find(i)] = find(j)
+    groups = {}
+    for i, c in enumerate(cands):
+        groups.setdefault(find(i), []).append(c)
+    groups = [g for g in groups.values() if len(g) > 1]
+    if not groups:
+        return 0
+
+    fused_ids = {id(c['o']) for g in groups for c in g}
+    other_tris = sum(_tri_count_eval(o) for o in _parts if id(o) not in fused_ids)
+    budget = max(600, min(FUSE_MAX_TRIS, MAX_TRIS - FUSE_MARGIN - other_tris))
+    total_size = sum(c['size'] for g in groups for c in g)
+    zs = [(o.matrix_world @ Vector(c)).z for o in _parts for c in o.bound_box]
+    z_lo, z_hi = min(zs), max(zs)
+
+    for g in groups:
+        g.sort(key=lambda c: -c['size'])
+        main = g[0]
+        share = max(300, int(budget * sum(c['size'] for c in g) / total_size))
+        bpy.ops.object.select_all(action='DESELECT')
+        for c in g:
+            c['o'].select_set(True)
+        bpy.context.view_layer.objects.active = main['o']
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        bpy.ops.object.join()
+        o = _active()
+        rem = o.modifiers.new('rem', 'REMESH')
+        rem.mode = 'VOXEL'
+        rem.voxel_size = FUSE_VOXEL
+        bpy.ops.object.modifier_apply(modifier='rem')
+        sm = o.modifiers.new('sm', 'SMOOTH')
+        sm.factor = 0.5
+        sm.iterations = 6
+        bpy.ops.object.modifier_apply(modifier='sm')
+        tris = _tri_count(o)
+        if tris > share:
+            dec = o.modifiers.new('dec', 'DECIMATE')
+            dec.ratio = share / tris
+            bpy.ops.object.modifier_apply(modifier='dec')
+        me = o.data
+        # colour of the nearest original part
+        cols = []
+        for v in me.vertices:
+            best, best_d = main, 1e9
+            for c in g:
+                hit = c['tree'].find_nearest(v.co)
+                if hit[0] is not None and hit[3] < best_d:
+                    best, best_d = c, hit[3]
+            cols.append(Vector(best['p']['color']))
+        # blend colours across the joins
+        nbrs = [[] for _ in me.vertices]
+        for e in me.edges:
+            a, b = e.vertices
+            nbrs[a].append(b)
+            nbrs[b].append(a)
+        for _ in range(4):
+            cols = [(cols[i] + sum((cols[k] for k in nbrs[i]), Vector((0, 0, 0)))) / (1 + len(nbrs[i])) if nbrs[i] else cols[i]
+                    for i in range(len(cols))]
+        # depth gradient: a little lighter at the top, deeper and richer at the bottom
+        attr = me.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT')
+        for i, v in enumerate(me.vertices):
+            t = (v.co.z - z_lo) / max(z_hi - z_lo, 1e-6)
+            t = t * t * (3 - 2 * t)
+            c = cols[i]
+            out = []
+            if gradient:
+                top, bot = rgb(gradient[0]), rgb(gradient[1])
+                attr.data[i].color = (*[bot[k] + (top[k] - bot[k]) * t for k in range(3)], 1.0)
+                continue
+            for ch in c:
+                ch = max(ch, 0.0) ** (1 + 0.45 * (1 - t)) * (1 - 0.12 * (1 - t))
+                out.append(min(ch * (1 + 0.18 * t), 1.0))     # scale, never add white: black must stay black
+            attr.data[i].color = (*out, 1.0)
+        me.materials.clear()
+        me.materials.append(_skin_material(main['p']['rough'], main['p']['metal']))
+        for p in me.polygons:
+            p.use_smooth = True
+        o['soft'] = False
+        gone = {id(c['o']) for c in g if c is not main}
+        _parts[:] = [x for x in _parts if id(x) not in gone]
+    return len(groups)
+
+
+def _tri_count_eval(o):
+    deps = bpy.context.evaluated_depsgraph_get()
+    me = o.evaluated_get(deps).to_mesh()
+    n = sum(len(p.vertices) - 2 for p in me.polygons)
+    o.evaluated_get(deps).to_mesh_clear()
+    return n
+
+
 # ---------------------------------------------------------------- finish / export / render
 
 def _join():
@@ -288,13 +461,14 @@ def _tri_count(obj):
 
 
 def finish(name, height=1.0, hover=0.0, out_dir=None, max_tris=MAX_TRIS, max_bytes=MAX_BYTES, render=False,
-           normalize=True, span=None):
+           normalize=True, span=None, gradient=None):
     """Join all parts, floor on Z = hover, scale so the top is at `height`, export <name>.glb.
 
     hover > 0 leaves an air gap under a floating monster (gases, glowing orbs).
     normalize=False keeps the authored size and position (scenery, buildings).
     Returns a dict with the triangle count and file size. Raises if a budget is exceeded.
     """
+    skins = _fuse_soft(gradient) if FUSE and normalize else 0
     obj = _join()
     obj.name = name
     obj.data.name = name
@@ -324,8 +498,8 @@ def finish(name, height=1.0, hover=0.0, out_dir=None, max_tris=MAX_TRIS, max_byt
     size = os.path.getsize(path)
     if size > max_bytes:
         raise RuntimeError('%s: %d bytes, budget is %d' % (name, size, max_bytes))
-    info = {'name': name, 'tris': tris, 'bytes': size, 'materials': len(obj.data.materials)}
-    print('CHEMILIB_EXPORT %s tris=%d bytes=%d materials=%d' % (name, tris, size, len(obj.data.materials)))
+    info = {'name': name, 'tris': tris, 'bytes': size, 'materials': len(obj.data.materials), 'skins': skins}
+    print('CHEMILIB_EXPORT %s tris=%d bytes=%d materials=%d skins=%d' % (name, tris, size, len(obj.data.materials), skins))
     if render:
         render_preview(obj, name, span=span)
     return info

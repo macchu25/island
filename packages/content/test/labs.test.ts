@@ -20,6 +20,13 @@ describe('usefulItems', () => {
   it('live rules: furnace, pressure, Fe', () => {
     expect(usefulItems(loadCatalog().reactions, eco.labs)).toEqual(new Set(['furnace', 'pressure', 'catalyst:Fe']));
   });
+  it('a lab that a mining place uses is useful too: the cold room (Tháp tách khí)', () => {
+    expect(usefulItems(loadCatalog().reactions, eco.labs, eco.places)).toEqual(new Set(['furnace', 'pressure', 'cold', 'catalyst:Fe']));
+  });
+  it('every lab named by a place rule can be bought', () => {
+    const useful = usefulItems(loadCatalog().reactions, eco.labs, eco.places);
+    for (const pl of eco.places) if (pl.rule.kind === 'lab') expect(useful.has(pl.rule.labId), pl.id).toBe(true);
+  });
   it('with drafts: electrolysis too', () => {
     expect(usefulItems(loadCatalog({ includeDrafts: true }).reactions, eco.labs).has('electrolysis')).toBe(true);
   });

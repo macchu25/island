@@ -10,6 +10,8 @@ export function expeditionError(e: unknown): string {
     case 'INSUFFICIENT_MONSTERS': return 'Không đủ quái để gửi.';
     case 'NOT_READY': return 'Chuyến chưa xong.';
     case 'UNKNOWN_PLACE': return 'Không có nơi này.';
+    case 'UNKNOWN_OPTION': return 'Không có phương án này.';
+    case 'SENDER_NOT_ALLOWED': return 'Quái này không vào được nơi này.';
     default: return 'Có lỗi, thử lại.';
   }
 }

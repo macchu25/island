@@ -65,6 +65,10 @@ import { Glow, type GlowPoint } from '../src/island/c/Glow';
 import { parseIslandCManifest, type IslandCManifest } from '../src/island/c/manifest';
 import { LAYOUT } from '../src/island/layout';
 import type { Level } from '../src/island/c/quality';
+import { acquireLibrary, dropLibraryNow, releaseLibrary } from '../src/island/c/sharedLibrary';
+
+// The material library outlives a scene for 10 s (shared with the mining island): each test starts without the last one's.
+afterEach(() => dropLibraryNow());
 
 const MANIFEST_TEXT = readFileSync(join(__dirname, '../public/assets/island-c/manifest.json'), 'utf8');
 const MANIFEST = parseIslandCManifest(JSON.parse(MANIFEST_TEXT))!;
@@ -293,6 +297,18 @@ describe('island C scene', () => {
     expect(named(r.scene, 'metal')).toHaveLength(1);
     expect(named(r.scene, 'tuft-a')).toHaveLength(1);
     expect(counts.at(-1)).toEqual({ loaded: 3, failed: 1, total: 4, texturesFailed: 0 });
+  });
+
+  it('the home island takes the library the two islands share, and leaving the island does not dispose it', async () => {
+    // What the mining island left behind (or will take over): the one library of the page.
+    const lib = acquireLibrary(() => new MaterialLibrary(async () => new Texture()));
+    const setTier = vi.spyOn(lib, 'setTier');
+    const dispose = vi.spyOn(lib, 'dispose');
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={() => {}} />));
+    await vi.waitFor(() => expect(setTier).toHaveBeenCalled());
+    releaseLibrary(); // this test's own hold: the island is the only user now
+    await act(async () => { await r.unmount(); });
+    expect(dispose).not.toHaveBeenCalled();
   });
 
   it('loads base and textures first, then places by distance from the start view, then scatter', async () => {

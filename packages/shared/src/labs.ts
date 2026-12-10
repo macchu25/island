@@ -1,7 +1,7 @@
 import type { Conditions } from './conditions';
 import { CATALYSTS, PRESSURES_ATM, TEMPERATURES_C } from './conditions';
 import type { ReactionDef } from './domain';
-import type { Lab } from './economy';
+import type { Lab, Place } from './economy';
 
 type Range = { min: number; max: number } | undefined;
 const inRange = (v: number, r: Range) => !r || (v >= r.min && v <= r.max);
@@ -22,9 +22,13 @@ export function requiredItems(c: Conditions, labs: Lab[]): string[] {
   return out;
 }
 
-/** Items that at least one rule can only match with (its allowed values all lie in one lab's unlocks, or it lists the catalyst). */
-export function usefulItems(reactions: readonly ReactionDef[], labs: Lab[]): Set<string> {
+/**
+ * Items that at least one rule can only match with (its allowed values all lie in one lab's unlocks, or it lists the
+ * catalyst), plus every lab a mining place's `lab` rule names: that lab changes what the place gives.
+ */
+export function usefulItems(reactions: readonly ReactionDef[], labs: Lab[], places: readonly Pick<Place, 'rule'>[] = []): Set<string> {
   const useful = new Set<string>();
+  for (const { rule } of places) if (rule.kind === 'lab' && labs.some((l) => l.id === rule.labId)) useful.add(rule.labId);
   for (const r of reactions) {
     const rc = r.conditions;
     const temps: readonly number[] = TEMPERATURES_C.filter((v) => inRange(v, rc.temperatureC));

@@ -19,9 +19,11 @@ export interface IslandProbe {
   screenOf(name: string, lift?: number): { x: number; y: number } | null;
   /** World position of a node. Null if absent. */
   worldOf(name: string): { x: number; y: number; z: number } | null;
-  camera(): { target: { x: number; z: number }; distance: number; maxDistance: number };
+  camera(): { target: { x: number; y: number; z: number }; distance: number; maxDistance: number };
   /** How many frames the renderer has drawn since the page opened (three's gl.info.render.frame). */
   frames(): number;
+  /** Geometries and textures the renderer holds on the GPU right now (three's gl.info.memory). */
+  memory(): { geometries: number; textures: number };
   /** Forces a React re-render of the island scene (the parent of the camera controls), at a moment the test chooses. */
   rerender(): void;
   /** The island's current quality level (0..4); null on the classic island. */
@@ -43,7 +45,8 @@ interface OrbitLike {
   maxDistance: number;
 }
 
-export function E2EProbe({ onRerender, level }: { onRerender?: () => void; level?: number }) {
+/** `island`: the outline of the island on screen, for `limits.island` (default: home). */
+export function E2EProbe({ onRerender, level, island = LAYOUT.island }: { onRerender?: () => void; level?: number; island?: typeof LAYOUT.island }) {
   const levelRef = useRef<number | null>(level ?? null);
   levelRef.current = level ?? null;
   const scene = useThree((s) => s.scene);
@@ -59,6 +62,7 @@ export function E2EProbe({ onRerender, level }: { onRerender?: () => void; level
       gltfMonsters: () => islandMonsters().filter(hasGltf).length,
       loading: () => useProgress.getState().active,
       hasNode: (name) => scene.getObjectByName(name) !== undefined,
+      memory: () => ({ geometries: gl.info.memory.geometries, textures: gl.info.memory.textures }),
       screenOf: (name, lift = 0) => {
         const o = scene.getObjectByName(name);
         if (!o) return null;
@@ -75,17 +79,17 @@ export function E2EProbe({ onRerender, level }: { onRerender?: () => void; level
       },
       camera: () => {
         const t = controls?.target ?? new Vector3();
-        return { target: { x: t.x, z: t.z }, distance: camera.position.distanceTo(t), maxDistance: controls?.maxDistance ?? NaN };
+        return { target: { x: t.x, y: t.y, z: t.z }, distance: camera.position.distanceTo(t), maxDistance: controls?.maxDistance ?? NaN };
       },
       frames: () => gl.info.render.frame,
       rerender: () => onRerender?.(),
       level: () => levelRef.current,
-      limits: { island: LAYOUT.island, targetFraction: CAMERA_LIMITS.targetFraction, maxDistance: CAMERA_LIMITS.maxDistance, monsterScale: MONSTER_ISLAND_SCALE },
+      limits: { island, targetFraction: CAMERA_LIMITS.targetFraction, maxDistance: CAMERA_LIMITS.maxDistance, monsterScale: MONSTER_ISLAND_SCALE },
     };
     return () => {
       delete window.__island;
     };
-  }, [scene, camera, size, controls, gl, onRerender]);
+  }, [scene, camera, size, controls, gl, onRerender, island]);
   return null;
 }
 

@@ -2,6 +2,8 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { useMemo } from 'react';
 import { CanvasTexture, CircleGeometry, CylinderGeometry, MeshBasicMaterial } from 'three';
 import { useCatalog, useMe } from '../api/queries';
+import { fxSpecFor } from '../monsters/fx';
+import { MonsterFx, type FxItem } from '../monsters/MonsterFx';
 import { MonsterModel } from '../monsters/MonsterModel';
 import { useUi } from '../state/ui';
 import { CLICK_SLOP_PX, useHoverCursor } from './Buildings';
@@ -28,6 +30,11 @@ const BLOB_GEO = new CircleGeometry(0.55, 24).rotateX(-Math.PI / 2);
 let blobMat: MeshBasicMaterial | undefined;
 const blobMaterial = () =>
   (blobMat ??= new MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+/** The soft round shadow under a standing monster (the island's shadow map is static, so monsters do not cast into it). */
+export function BlobShadow() {
+  return <mesh geometry={BLOB_GEO} material={blobMaterial()} position={[0, 0.01, 0]} renderOrder={1} />;
+}
+
 const HIT_GEO = new CylinderGeometry(0.55, 0.55, 1.3, 10).translate(0, 0.65, 0);
 const HIT_MAT = new MeshBasicMaterial({ visible: false });
 
@@ -47,7 +54,7 @@ function IslandMonster({ p }: { p: Placed }) {
       scale={MONSTER_ISLAND_SCALE}
     >
       <MonsterModel monster={p.monster} label={p.label} badge={`×${p.count}`} phase={p.phase} />
-      <mesh geometry={BLOB_GEO} material={blobMaterial()} position={[0, 0.01, 0]} renderOrder={1} />
+      <BlobShadow />
       <mesh
         name="hit"
         geometry={HIT_GEO}
@@ -64,9 +71,22 @@ export function IslandMonsters() {
   const inventory = useMe().data?.inventory;
   const catalog = useCatalog().data;
   const placed = useMemo(() => (inventory && catalog ? placeOwned(catalog, inventory) : []), [inventory, catalog]);
+  // Aura, atoms and phase particles of every monster: one batch, laid out again only when the owned set changes.
+  const fx = useMemo<FxItem[]>(() => {
+    const chemById = new Map(catalog?.chemicals.map((c) => [c.id, c]));
+    return placed.flatMap((p) => {
+      const chemical = chemById.get(p.monster.chemicalId);
+      if (!chemical) return [];
+      return [{ key: chemical.id, assetKey: p.monster.assetKey, spec: fxSpecFor(chemical, p.monster), x: p.x, y: FLOOR_Y, z: p.z, scale: MONSTER_ISLAND_SCALE, phase: p.phase }];
+    });
+  }, [placed, catalog]);
   return (
-    <group name="island-monsters">
-      {placed.map((p) => <IslandMonster key={p.monster.id} p={p} />)}
-    </group>
+    <>
+      {/* Only monsters live in this group: tests and the e2e probe count its children. */}
+      <group name="island-monsters">
+        {placed.map((p) => <IslandMonster key={p.monster.id} p={p} />)}
+      </group>
+      <MonsterFx items={fx} />
+    </>
   );
 }

@@ -14,12 +14,12 @@ labs:
 floorPrices:
   # Elements (the extractor gives these): 1 to 3 Xu.
   h2: 1
-  he: 3
+  he: 2 # 20 Xu / 7 He (pressure chamber, noble sender) = 2.86
   c: 2
   n2: 2
   o2: 2
   f2: 3
-  ne: 2
+  ne: 1 # 20 Xu / 12 gases (cold room, gas sender) = 1.67
   na: 2
   mg: 2
   al: 2
@@ -27,7 +27,7 @@ floorPrices:
   p4: 3
   s8: 2
   cl2: 2
-  ar: 2
+  ar: 1 # as ne
   k: 2
   ca: 2
   fe: 2
@@ -60,12 +60,103 @@ floorPrices:
   hcl: 1
   nacl: 1
   nh3: 13
+# Each place has its own rule (docs/specs/2026-12-04-mining-island-design.md, section 5). `ruleText` says the rule,
+# `reason` says why the real place works that way: owner-approved sentences, no how-to, no real quantities.
+# The place's bonusHabitat (+50%) applies under every rule; a `sender` match gives the same +50%, never on top of it.
+# A choice place repeats its first option at place level (drops, durationS, fee): old clients read those fields.
 places:
-  - { id: sand, name: Bãi cát, drops: [{ chemicalId: sio2, count: 4 }], durationS: 600, fee: 0, permitPrice: 0, bonusHabitat: quarry }
-  - { id: salt, name: Hồ muối, drops: [{ chemicalId: nacl, count: 4 }], durationS: 600, fee: 0, permitPrice: 0, bonusHabitat: spring }
-  - { id: iron, name: Mỏ sắt, drops: [{ chemicalId: fe2o3, count: 3 }, { chemicalId: fe3o4, count: 2 }], durationS: 900, fee: 10, permitPrice: 0, bonusHabitat: metal }
-  - { id: copper, name: Mỏ đồng, drops: [{ chemicalId: cuo, count: 4 }], durationS: 900, fee: 10, permitPrice: 0, bonusHabitat: metal }
-  - { id: air, name: Tháp tách khí, drops: [{ chemicalId: n2, count: 2 }, { chemicalId: o2, count: 2 }, { chemicalId: ar, count: 1 }, { chemicalId: ne, count: 1 }], durationS: 1200, fee: 20, permitPrice: 60, bonusHabitat: gas }
-  - { id: well, name: Giếng khí tự nhiên, drops: [{ chemicalId: he, count: 3 }], durationS: 1200, fee: 20, permitPrice: 80, bonusHabitat: noble }
-  - { id: gold, name: Sông đãi vàng, drops: [{ chemicalId: au, count: 2 }, { chemicalId: ag, count: 2 }], durationS: 1800, fee: 30, permitPrice: 150, bonusHabitat: metal }
-  - { id: volcano, name: Miệng núi lửa, drops: [{ chemicalId: s8, count: 4 }], durationS: 1800, fee: 30, permitPrice: 100, bonusHabitat: crystal }
+  - id: sand
+    name: Bãi cát
+    drops: [{ chemicalId: sio2, count: 4 }]
+    durationS: 600
+    fee: 0
+    permitPrice: 0
+    bonusHabitat: quarry
+    rule: { kind: none }
+    ruleText: "Không có luật riêng: quái nào cũng đi được."
+    reason: "Cát thạch anh nằm sẵn trên bãi."
+  - id: salt
+    name: Hồ muối
+    drops: [{ chemicalId: nacl, count: 4 }]
+    durationS: 600
+    fee: 0
+    permitPrice: 0
+    bonusHabitat: spring
+    rule:
+      kind: choice
+      options:
+        - { id: short, label: Phơi ngắn, drops: [{ chemicalId: nacl, count: 4 }], durationS: 600, fee: 0 }
+        - { id: long, label: Phơi dài, drops: [{ chemicalId: nacl, count: 12 }], durationS: 3600, fee: 0 }
+    ruleText: "Chọn phơi ngắn hoặc phơi dài."
+    reason: "Nước bay hơi thì muối ở lại. Phơi lâu được nhiều."
+  - id: iron
+    name: Mỏ sắt
+    drops: [{ chemicalId: fe2o3, count: 5 }]
+    durationS: 900
+    fee: 10
+    permitPrice: 0
+    bonusHabitat: metal
+    rule:
+      kind: choice
+      options:
+        - { id: red, label: Vỉa đỏ, drops: [{ chemicalId: fe2o3, count: 5 }], durationS: 900, fee: 10 }
+        - { id: black, label: Vỉa đen, drops: [{ chemicalId: fe3o4, count: 5 }], durationS: 900, fee: 10 }
+    ruleText: "Chọn vỉa đỏ hoặc vỉa đen."
+    reason: "Sắt có hai loại quặng: quặng đỏ và quặng đen."
+  - id: copper
+    name: Mỏ đồng
+    drops: [{ chemicalId: cuo, count: 4 }]
+    durationS: 900
+    fee: 10
+    permitPrice: 0
+    bonusHabitat: metal
+    rule:
+      kind: choice
+      options:
+        - { id: shallow, label: Hầm nông, drops: [{ chemicalId: cuo, count: 4 }], durationS: 900, fee: 10 }
+        - { id: deep, label: Hầm sâu, drops: [{ chemicalId: cuo, count: 10 }], durationS: 1800, fee: 25 }
+    ruleText: "Chọn hầm nông hoặc hầm sâu."
+    reason: "Càng vào sâu trong hầm, quặng càng nhiều."
+  - id: air
+    name: Tháp tách khí
+    drops: [{ chemicalId: n2, count: 2 }, { chemicalId: o2, count: 2 }, { chemicalId: ar, count: 1 }, { chemicalId: ne, count: 1 }]
+    durationS: 1200
+    fee: 20
+    permitPrice: 60
+    bonusHabitat: gas
+    rule:
+      kind: lab
+      labId: cold
+      drops: [{ chemicalId: n2, count: 2 }, { chemicalId: o2, count: 2 }, { chemicalId: ar, count: 2 }, { chemicalId: ne, count: 2 }]
+    ruleText: "Có Phòng lạnh: Ar và Ne gấp đôi."
+    reason: "Không khí được làm lạnh để tách ra từng khí."
+  - id: well
+    name: Giếng khí tự nhiên
+    drops: [{ chemicalId: he, count: 3 }]
+    durationS: 1200
+    fee: 20
+    permitPrice: 80
+    bonusHabitat: noble
+    rule: { kind: lab, labId: pressure, drops: [{ chemicalId: he, count: 5 }] }
+    ruleText: "Có Buồng áp suất: 5 He thay vì 3."
+    reason: "Khí được nén lại để mang về nhiều hơn."
+  - id: gold
+    name: Sông đãi vàng
+    drops: [{ chemicalId: au, count: 2 }, { chemicalId: ag, count: 2 }]
+    durationS: 1800
+    fee: 30
+    permitPrice: 150
+    bonusHabitat: metal
+    rule: { kind: sender, match: { chemicalIds: [h2o] } }
+    ruleText: "Gửi quái Nước (H₂O): +50%."
+    reason: "Đãi vàng cần nước để rửa trôi cát."
+  - id: volcano
+    name: Miệng núi lửa
+    drops: [{ chemicalId: s8, count: 4 }]
+    durationS: 1800
+    fee: 30
+    permitPrice: 100
+    bonusHabitat: crystal
+    rule: { kind: gate, match: { phase: solid } }
+    ruleText: "Chỉ quái thể rắn được vào."
+    reason: "Miệng núi lửa rất nóng. Chỉ quái thể rắn chịu được."
