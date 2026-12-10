@@ -59,6 +59,9 @@ interface SoundStore extends SoundLevels {
   setMusic(v: number): void;
   /** "Hiệu ứng": sound effects and the island's ambience together. */
   setEffects(v: number): void;
+  /** The sound engine's own setters: one bus at a time, and the mute switch. */
+  setVolume(bus: 'music' | 'ambience' | 'sfx', v: number): void;
+  setMuted(muted: boolean): void;
   /** Read the storage again (another tab, a test). */
   reload(): void;
 }
@@ -66,8 +69,8 @@ interface SoundStore extends SoundLevels {
 const clamp = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
 
 /**
- * The sound settings the "Cài đặt" panel edits. Stored only: the game plays no sound yet; the sound engine (another
- * branch) reads the same key and shape.
+ * The sound settings the "Cài đặt" panel edits and the sound engine reads. The engine is not started yet (no audio
+ * files are chosen), so the game plays no sound; `master` is stored but the engine does not apply it yet.
  */
 export const useSoundSettings = create<SoundStore>((set, get) => {
   const save = (patch: Partial<SoundLevels>) => {
@@ -79,6 +82,8 @@ export const useSoundSettings = create<SoundStore>((set, get) => {
     setMaster: (v) => save({ master: clamp(v) }),
     setMusic: (v) => save({ music: clamp(v) }),
     setEffects: (v) => save({ sfx: clamp(v), ambience: clamp(v) }),
+    setVolume: (bus, v) => save({ [bus]: clamp(v) }),
+    setMuted: (muted) => save({ muted }),
     reload: () => set(readSound()),
   };
 });
