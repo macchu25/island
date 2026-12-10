@@ -32,15 +32,27 @@ def build(site,api):
         for j in range(7):
             C.torus((cx,cy,.55+j*(h-.72)/6),r+.012,.045,'brass',G)
     C.cyl((x,y,6.32),.09,.42,'brass',G,r_top=.024)
-    helix=[]
-    for i in range(121):
-        a=i*math.tau/24
-        helix.append((x+.735*math.cos(a),y+.735*math.sin(a),.40+i*.043))
-    frost=[]
-    for i,(a,b) in enumerate(zip(helix,helix[1:])):
-        beam(a,b,.086,'brass')
-        if i%24<13:
-            frost.append(beam(a,b,.104,'ice'))
+    # Sweep a circular pipe along the helix. The radial vector is perpendicular
+    # to its tangent, so the rings meet without twisting at the turn boundaries.
+    def coil(first, last, radius, material):
+        vertices, faces = [], []
+        sides = 8
+        for station in range(first, last+1):
+            angle = station*math.tau/24
+            radial = Vector((math.cos(angle), math.sin(angle), 0))
+            tangent = Vector((-.735*math.sin(angle), .735*math.cos(angle), .043*24/math.tau)).normalized()
+            normal = tangent.cross(radial)
+            center = Vector((x,y,.40+station*.043)) + .735*radial
+            for k in range(sides):
+                phi = k*math.tau/sides
+                vertices.append(tuple(center+radius*(math.cos(phi)*radial+math.sin(phi)*normal)))
+                if station > first:
+                    a = (station-first)*sides+k
+                    b = (station-first)*sides+(k+1)%sides
+                    faces.append((a-sides,b-sides,b,a))
+        return C.mesh('wound pipe',vertices,faces,material,G,smooth=True)
+    coil(0,120,.078,'brass')
+    frost = [coil(i,i+13,.095,'ice') for i in range(0,120,24)]
     C.cyl((x,y,3.90),1.10,.11,'brass',G,verts=32)
     for i in range(16):
         a=i*math.tau/16
@@ -65,4 +77,14 @@ def build(site,api):
         api.vapour('cold',cx,h,cz,.5,1.6,when=when)
     post_lamp(api,-2.31,-.49)
     post_lamp(api,2.22,1.09)
+    # The insulated transfer line arches between the two heads.
+    pipe=[(x,y,5.65),(x,1.77,5.65),(.18,1.77,5.65),(.87,1.77,5.06),(1.11,1.77,4.12)]
+    for a,b in zip(pipe,pipe[1:]):
+        beam(a,b,.19,'enamel')
+    for j in range(4):
+        C.torus((2.15,.08,.06+j*.064),.32,.036,'brass',G)
+    for z in (.3,.85):
+        C.box((1.45,-.54,z),(1.26,.08,.09),'timber',G)
+    for px in (.88,2.03):
+        beam((px,-.54,0),(px,-.54,1.02),.08)
     api.crates(-2.76,1.16)

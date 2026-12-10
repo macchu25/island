@@ -133,8 +133,8 @@
     },
     "copper": {
       "file": "copper.glb",
-      "tris": 8680,
-      "bytes": 229008,
+      "tris": 9104,
+      "bytes": 236684,
       "drawCalls": 8,
       "glows": [
         {
@@ -223,8 +223,8 @@
     },
     "gold": {
       "file": "gold.glb",
-      "tris": 3576,
-      "bytes": 74216,
+      "tris": 4832,
+      "bytes": 94204,
       "drawCalls": 7,
       "glows": [
         {
@@ -268,8 +268,8 @@
     },
     "air": {
       "file": "air.glb",
-      "tris": 11124,
-      "bytes": 188396,
+      "tris": 13112,
+      "bytes": 181724,
       "drawCalls": 7,
       "glows": [
         {
@@ -353,9 +353,9 @@
     },
     "well": {
       "file": "well.glb",
-      "tris": 6352,
-      "bytes": 100880,
-      "drawCalls": 8,
+      "tris": 8024,
+      "bytes": 123764,
+      "drawCalls": 9,
       "glows": [
         {
           "kind": "lantern",
@@ -436,8 +436,8 @@
     },
     "volcano": {
       "file": "volcano.glb",
-      "tris": 6916,
-      "bytes": 174296,
+      "tris": 9004,
+      "bytes": 205664,
       "drawCalls": 5,
       "glows": [
         {
@@ -516,7 +516,7 @@
           "h": 1.23
         }
       ],
-      "top": 7.59
+      "top": 7.661
     }
   },
   "terrain": {

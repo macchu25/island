@@ -43,9 +43,10 @@ def build(site,api):
         water(C.box((x-.64,y,z-.17),(.046,.72,.36),'water',G))
         for dx in (-.47,-.22,.03,.28,.53):
             C.box((x+dx,y,z+.016),(.046,.79,.039),'timber_dark',G)
-        for dx in (.04,.54):
+        for dx in (0,.50):
             ripples.append(C.box((x+dx,y,z+.034),(.035,.64,.012),'foam',G))
-        C.box((x-.62,y,z+.09),(.18,.97,.10),'timber',G)
+        for lip in (-.54,.54):
+            C.box((x+lip,y,z+.09),(.25,.96,.09),'timber',G)
     api.mover('ripples',ripples,'loop',(0,0,0),(-.50,0,0),1.6)
     pool=(-2.40,1)
     water(C.cyl((*pool,.07),.83,.07,'water',G,verts=32))
@@ -68,4 +69,17 @@ def build(site,api):
         C.box((2.48+dx,-.38,.56),(.07,.72,.23),'timber_dark',G)
     post_lamp(api,-3,-.49)
     post_lamp(api,1.60,1.92)
+    # Return wheel at the first drop, with paddles under the spillway.
+    hub=(-1.68,.48,.53)
+    for dy in (-.14,.14):
+        C.torus((hub[0],hub[1]+dy,hub[2]),.50,.052,'timber_dark',G,rot=(math.pi/2,0,0))
+    for j in range(10):
+        a=j*math.tau/10
+        px=hub[0]+.48*math.cos(a)
+        pz=hub[2]+.48*math.sin(a)
+        beam(hub,(px,hub[1],pz),.052)
+        C.box((px,hub[1],pz),(.20,.39,.05),'timber',G,rot=(0,-a,0))
+    for j in range(7):
+        a=j*math.tau/7
+        chunk(-2.02+.35*math.cos(a),-.46+.19*math.sin(a),.085,'brass',177+j)
     api.crates(-2.77,1.24)

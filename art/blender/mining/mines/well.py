@@ -70,4 +70,13 @@ def build(site,api):
     C.box((2.36,-.5,.13),(.86,.62,.13),'timber',G)
     post_lamp(api,-2.69,.29)
     post_lamp(api,2.40,.36)
+    # Windsock above the delivery cart and a rope coil beside its wheels.
+    beam((2.64,.68,0),(2.64,.68,2.36),.075)
+    for j in range(5):
+        C.cyl((2.63-.15*j,.68,2.32-.045*j),.16-.019*j,.18,'well_fabric' if j%2 else 'well_steel',G,
+              verts=12,r_top=.144-.019*j,rot=(0,-1.28,0))
+    for px in (1.94,2.78):
+        C.torus((px,-.48,.19),.15,.044,'well_steel',G,rot=(0,math.pi/2,0))
+    for j in range(3):
+        C.torus((-.38,-.18,.068+j*.048),.24,.032,'timber',G)
     api.crates(-1.65,-2.52)

@@ -104,4 +104,15 @@ def build(site,api):
     C.cyl((1.54,-.42,1.04),.24,.33,'timber',G,verts=12,r_top=.31)
     for height,radius in ((.92,.25),(1.15,.30)):
         C.torus((1.54,-.42,height),radius,.025,'brass',G,maj=12,mn=5)
+    # Split logs and a loaded low sled make the shallow drift read as a working entrance.
+    for px in (-2.91,-2.42):
+        beam((px,-1.23,.09),(px,-.38,.09),.09,'timber_dark')
+    for j in range(6):
+        C.box((-2.66,-1.15+.13*j,.17),(.62,.12,.09),'timber',G)
+    for j in range(5):
+        chunk(-2.64+.18*math.cos(j),-.82+.15*math.sin(j),.14,'copper_ore',219+j,z=.24)
+    for px,py,tilt in ((-.73,-.48,.14),(.18,-.64,-.08)):
+        tip=(px+tilt,py+.12,.76)
+        beam((px,py,.06),tip,.053)
+        beam((tip[0]-.16,tip[1],.70),(tip[0]+.16,tip[1],.82),.061,'brass')
     api.crates(0,3.88)

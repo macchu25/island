@@ -56,7 +56,22 @@ def build(site,api):
         a=i*math.tau/3
         api.glow('fire',.18+.22*math.cos(a),6.78,-1.49+.22*math.sin(a))
     api.vapour('hot',.18,7.35,-1.49,.90,2.6)
-    for side,a in enumerate((-1.03,-2.19)):
+    # Two exposed seams follow the rock surface from the vents toward the scree.
+    for bearing in (-1.03,-2.19):
+        seam, quads = [], []
+        for j in range(19):
+            t=.12+.17*j/18
+            angle=bearing+.038*math.sin(j*.83)
+            half_width=.012+.012*math.sin(math.pi*j/18)
+            for edge in (-1,1):
+                a=angle+edge*half_width
+                px,py,pz=point(t,a)
+                seam.append((px+.045*math.cos(a),py+.045*math.sin(a),pz+.015))
+            if j:
+                k=j*2
+                quads.append((k-2,k-1,k+1,k))
+        C.mesh('incandescent fissure',seam,quads,'fire',G,smooth=False)
+    for a in (-1.03,-2.19):
         x,y,z=point(.29,a)
         for j in range(7):
             angle=j*math.tau/7
@@ -81,4 +96,18 @@ def build(site,api):
         chunk(3.07+.16*math.sin(j*2),-1.62+.24*math.cos(j),.15,'sulphur',44+j,z=.28)
     post_lamp(api,-3.38,-2.48)
     post_lamp(api,3.71,-2.05)
+    # Sulphur chimneys flank the summit and broken basalt ribs line its gullies.
+    for i in range(12):
+        a=i*math.tau/12+.12
+        t=.54+.25*(.5+.5*math.sin(i*2.7))
+        x,y,z=point(t,a)
+        chunk(x,y,.24+.10*math.cos(a)**2,'rock',201+i,z=z-.08)
+    for j in range(16):
+        a=j*math.tau/16
+        x,y,z=point(1,a)
+        chunk(x,y,.13+.04*math.cos(3*a),'sulphur',253+j,z=z-.06)
+    for x,y in ((-3.13,-1.93),(2.57,-1.94)):
+        C.cyl((x,y,.24),.18,.40,'timber',G,verts=12,r_top=.27,caps=False)
+        C.torus((x,y,.44),.25,.033,'timber_dark',G,maj=12)
+        chunk(x,y,.16,'sulphur',309,z=.33)
     api.crates(0,4.92)
