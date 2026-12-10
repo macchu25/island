@@ -316,3 +316,13 @@ describe('well', () => {
     expect(f.top).toBeGreaterThan(3);
   });
 });
+
+describe('volcano', () => {
+  it('ships the volcano works and their rule effects', () => {
+    const f = manifest().files.volcano!;
+    expect(f).toBeDefined();
+    expect(f.top).toBeGreaterThan(7);
+    expect(f.glows.filter(g => g.kind === 'fire').length).toBeGreaterThanOrEqual(3);
+    expect(f.vapours?.filter(v => v.kind === 'hot').length).toBeGreaterThanOrEqual(2);
+  });
+});
