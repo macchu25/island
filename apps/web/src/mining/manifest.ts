@@ -1,8 +1,49 @@
 import { useQuery } from '@tanstack/react-query';
-import { parseFile, type IslandCFile } from '../island/c/manifest';
+import type { GlowPoint } from '../island/c/Glow';
+import { GLOW_KINDS, parseFile, type GlowKind, type IslandCFile } from '../island/c/manifest';
 import { MINING_LAYOUT } from './layout';
 
 export const MINING_DIR = '/assets/mining';
+
+type Vec3 = [number, number, number];
+
+/**
+ * A moving part of a mine file: the node `node` (its own node in the file), built at `a`. Positions in site space,
+ * three.js axes. `period` in seconds, `phase` a fraction of the period.
+ * - slide: moves by (b - a) x cartOffset (out and back, resting at each end); `shadow` draws a soft blob under it.
+ * - loop: moves by (b - a) x the fraction of the period, then jumps back; its content repeats every b - a.
+ * - spin: turns about the axis from a to b, one full turn per period.
+ * - sway: turns about that axis by `angle` (radians, at most 0.6) x a sine.
+ */
+export interface MineMotion {
+  node: string;
+  kind: MotionKind;
+  a: Vec3;
+  b: Vec3;
+  period: number;
+  phase?: number;
+  angle?: number;
+  shadow?: boolean;
+}
+export type MotionKind = 'slide' | 'loop' | 'spin' | 'sway';
+const MOTION_KINDS: readonly MotionKind[] = ['slide', 'loop', 'spin', 'sway'];
+
+/** A part shown only while `when` matches the site's flags (state.ts whenMatches). */
+export interface MineState {
+  node: string;
+  when: string;
+}
+
+/** A column of soft puffs: `cold` falls `h` from (x, y, z), `hot` rises `h`; `r` is the puff size. */
+export interface MineVapour {
+  kind: 'cold' | 'hot';
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  h: number;
+  when?: string;
+}
 
 /** One mine's file. Positions (glow points, the file's own geometry) are in site space: the site centre is the origin. */
 export interface MineFile extends IslandCFile {
@@ -10,6 +51,65 @@ export interface MineFile extends IslandCFile {
   yardTop: number;
   /** Where the crates of a finished trip stand (centre of the stack): flat ground of the model, checked by the pack. Null: the stand-in spot. */
   crates: { x: number; z: number } | null;
+  glows: (GlowPoint & { when?: string })[];
+  motions: MineMotion[];
+  states: MineState[];
+  vapours: MineVapour[];
+  /** The file's highest point; null when the file does not say (the site then uses its stand-in height). */
+  top: number | null;
+}
+
+/** `lab`, `trip` or `trip:<option id>`, each with an optional leading `!`. */
+export const WHEN = /^!?(lab|trip|trip:[a-z0-9_-]+)$/;
+const isWhen = (v: unknown): v is string => typeof v === 'string' && WHEN.test(v);
+const isVec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(isNum);
+/** Keeps `when` only when present; `ok` false when it is present and broken. */
+const whenOf = (v: Record<string, unknown>): { ok: boolean; when?: string } =>
+  v.when === undefined ? { ok: true } : isWhen(v.when) ? { ok: true, when: v.when } : { ok: false };
+
+function parseMotion(v: unknown): MineMotion | null {
+  if (!isObj(v) || typeof v.node !== 'string' || v.node === '' || !MOTION_KINDS.includes(v.kind as MotionKind)) return null;
+  const { a, b, period, phase, angle, shadow } = v;
+  if (!isVec3(a) || !isVec3(b) || Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) <= 0.01) return null;
+  if (!isNum(period) || period < 0.5 || period > 120) return null;
+  if (phase !== undefined && !isNum(phase)) return null;
+  const kind = v.kind as MotionKind;
+  if (kind === 'sway' && !(isNum(angle) && angle !== 0 && Math.abs(angle) <= 0.6)) return null;
+  return {
+    node: v.node, kind, a: [a[0], a[1], a[2]], b: [b[0], b[1], b[2]], period,
+    ...(phase !== undefined ? { phase } : {}),
+    ...(kind === 'sway' ? { angle: angle as number } : {}),
+    ...(shadow === true ? { shadow: true } : {}),
+  };
+}
+
+function parseState(v: unknown): MineState | null {
+  return isObj(v) && typeof v.node === 'string' && v.node !== '' && isWhen(v.when) ? { node: v.node, when: v.when } : null;
+}
+
+function parseVapour(v: unknown): MineVapour | null {
+  if (!isObj(v) || (v.kind !== 'cold' && v.kind !== 'hot')) return null;
+  const { x, y, z, r, h } = v;
+  if (![x, y, z, r, h].every(isNum) || (r as number) <= 0 || (h as number) <= 0) return null;
+  const w = whenOf(v);
+  if (!w.ok) return null;
+  return { kind: v.kind, x: x as number, y: y as number, z: z as number, r: r as number, h: h as number, ...(w.when ? { when: w.when } : {}) };
+}
+
+/** A list of entries, each read by `one`; a broken entry is dropped, a missing list is empty. */
+function listOf<T>(v: unknown, one: (x: unknown) => T | null): T[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((x) => {
+    const p = one(x);
+    return p ? [p] : [];
+  });
+}
+
+/** A glow point of a kind the game draws, with its `when` if it has one; a broken `when` drops the point. */
+function parseGlow(v: unknown): MineFile['glows'][number] | null {
+  if (!isObj(v) || !GLOW_KINDS.includes(v.kind as GlowKind) || ![v.x, v.y, v.z].every(isNum)) return null;
+  const w = whenOf(v);
+  return w.ok ? { kind: v.kind as GlowKind, x: v.x as number, y: v.y as number, z: v.z as number, ...(w.when ? { when: w.when } : {}) } : null;
 }
 
 export interface MiningManifest {
@@ -83,8 +183,18 @@ export function parseMiningManifest(body: unknown): MiningManifest | null {
   for (const [id, v] of Object.entries(body.files)) {
     const f = MINING_LAYOUT.sites[id] ? parseFile(v) : null;
     if (!f) continue;
-    const { yardTop: top, crates: c } = v as Record<string, unknown>;
-    files[id] = { ...f, yardTop: isNum(top) ? top : 0, crates: isObj(c) && isNum(c.x) && isNum(c.z) ? { x: c.x, z: c.z } : null };
+    const e = v as Record<string, unknown>;
+    const { yardTop, crates: c, top } = e;
+    files[id] = {
+      ...f,
+      glows: listOf(e.glows, parseGlow),
+      yardTop: isNum(yardTop) ? yardTop : 0,
+      crates: isObj(c) && isNum(c.x) && isNum(c.z) ? { x: c.x, z: c.z } : null,
+      motions: listOf(e.motions, parseMotion),
+      states: listOf(e.states, parseState),
+      vapours: listOf(e.vapours, parseVapour),
+      top: isNum(top) ? top : null,
+    };
   }
   return { version: 1, files, terrain: body.terrain === undefined ? null : parseTerrain(body.terrain), scatter: parseScatter(body.scatter) };
 }

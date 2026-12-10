@@ -2,6 +2,7 @@ import { useProgress } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { Vector3, type Object3D } from 'three';
+import { forceMineFlags, shownMineFlags } from '../mining/state';
 import { CAMERA_LIMITS } from './camera';
 import { LAYOUT } from './layout';
 import { MONSTER_ISLAND_SCALE } from './placement';
@@ -28,6 +29,10 @@ export interface IslandProbe {
   rerender(): void;
   /** The island's current quality level (0..4); null on the classic island. */
   level(): number | null;
+  /** Mining island: overrides the flags (`lab`, `trip`, `trip:<option>`) of site `id` until called with null. */
+  forceMineFlags(id: string, flags: string[] | null): void;
+  /** Mining island: the flags site `id` shows now, sorted; empty for a site that is not drawn. */
+  mineFlags(id: string): string[];
   limits: { island: typeof LAYOUT.island; targetFraction: number; maxDistance: number; monsterScale: number };
 }
 
@@ -84,6 +89,8 @@ export function E2EProbe({ onRerender, level, island = LAYOUT.island }: { onRere
       frames: () => gl.info.render.frame,
       rerender: () => onRerender?.(),
       level: () => levelRef.current,
+      forceMineFlags,
+      mineFlags: shownMineFlags,
       limits: { island, targetFraction: CAMERA_LIMITS.targetFraction, maxDistance: CAMERA_LIMITS.maxDistance, monsterScale: MONSTER_ISLAND_SCALE },
     };
     return () => {

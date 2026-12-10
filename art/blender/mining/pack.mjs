@@ -3,23 +3,31 @@
 //
 //   node art/blender/mining/pack.mjs [DIR]        (pnpm mining:pack)
 //
-// Reads DIR/sidecar.json (per mine: glow points, the measured yard height and the crate point, written by Blender) and the
+// Reads DIR/sidecar.json (per mine: glow points, the measured yard height, the crate point and, for a mine module, its
+// motions, state parts, vapours and highest point; written by Blender) and the
 // DIR/<mine>.glb files it names. A mine already in manifest.json and not in the sidecar keeps its entry, so one
 // mine can be rebuilt without the others. Deletes sidecar.json at the end: run the Blender export again before
 // packing a mine again.
-import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Logger, MathUtils, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 const DIR = resolve(process.argv[2] ?? 'apps/web/public/assets/mining');
-const BUDGET = { tris: 20000, bytes: 500_000, drawCalls: 6, yardTop: 0.1 };
+const BUDGET = { tris: 20000, bytes: 500_000, drawCalls: 10, yardTop: 0.1 };
 const GLOW_KINDS = ['lantern', 'fire'];
+// The game's own assets: a test mine (id starting with _) is never packed into it.
+const PUBLIC_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../../apps/web/public/assets/mining');
+// What a mine file's motions, state parts and vapours may say (apps/web/src/mining/manifest.ts reads the same).
+const MOTION_KINDS = ['slide', 'loop', 'spin', 'sway'];
+const VAPOUR_KINDS = ['cold', 'hot'];
+const WHEN = /^!?(lab|trip|trip:[a-z0-9_-]+)$/;
 // The island's ground (design 6.5): one file in island space.
 const TERRAIN_BUDGET = { tris: 40000, bytes: 1_500_000, drawCalls: 8 };
-const MINE_MATERIAL = /^(slot:[a-z-]+|glow:(lantern|fire))$/;
+const MINE_MATERIAL = /^(slot:[a-z-]+|glow:(lantern|fire)|water)$/;
 const TERRAIN_MATERIAL = /^(look:terrain|water|slot:[a-z-]+|glow:lantern)$/;
 // Plants and stones: one GPU-instanced node per kind.
 const SCATTER_BUDGET = { bytes: 600_000, kinds: 14 };
@@ -90,6 +98,54 @@ function topInside(doc, x0, x1, z0, z1) {
     }
   }
   return top;
+}
+
+const finite = (...xs) => xs.every((x) => typeof x === 'number' && Number.isFinite(x));
+const vec3 = (v) => Array.isArray(v) && v.length === 3 && finite(...v);
+
+/**
+ * The motions, state parts and vapours of a mine module and its highest point, checked: each node is a node of its
+ * own in the file with a mesh, each kind and `when` is one the game reads, every number is finite.
+ */
+function mineParts(info, doc, file) {
+  const meshNodes = new Set(doc.getRoot().listNodes().filter((n) => n.getMesh()).map((n) => n.getName()));
+  const named = new Set();
+  const node = (name, what) => {
+    if (typeof name !== 'string' || !meshNodes.has(name)) fail(`${file}: ${what} names node ${JSON.stringify(name)}, not a mesh node of the file`);
+    if (named.has(name)) fail(`${file}: node ${name} is named by two entries`);
+    named.add(name);
+  };
+  const when = (w, what) => {
+    if (w !== undefined && !(typeof w === 'string' && WHEN.test(w))) fail(`${file}: ${what}: when ${JSON.stringify(w)}`);
+  };
+  const motions = info.motions ?? [];
+  for (const m of motions) {
+    node(m.node, 'a motion');
+    if (!MOTION_KINDS.includes(m.kind)) fail(`${file}: motion ${m.node}: kind ${m.kind}`);
+    if (!vec3(m.a) || !vec3(m.b) || Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1], m.b[2] - m.a[2]) <= 0.01) fail(`${file}: motion ${m.node}: ends ${JSON.stringify([m.a, m.b])}`);
+    if (!finite(m.period) || m.period < 0.5 || m.period > 120) fail(`${file}: motion ${m.node}: period ${m.period}`);
+    if (m.phase !== undefined && !finite(m.phase)) fail(`${file}: motion ${m.node}: phase ${m.phase}`);
+    if (m.kind === 'sway' ? !(finite(m.angle) && m.angle !== 0 && Math.abs(m.angle) <= 0.6) : m.angle !== undefined) fail(`${file}: motion ${m.node}: angle ${m.angle}`);
+  }
+  const states = info.states ?? [];
+  for (const st of states) {
+    node(st.node, 'a state part');
+    if (st.when === undefined) fail(`${file}: state ${st.node} has no when`);
+    when(st.when, `state ${st.node}`);
+  }
+  const vapours = info.vapours ?? [];
+  for (const v of vapours) {
+    if (!VAPOUR_KINDS.includes(v.kind) || !finite(v.x, v.y, v.z, v.r, v.h) || v.r <= 0 || v.h <= 0) fail(`${file}: vapour ${JSON.stringify(v)}`);
+    when(v.when, 'a vapour');
+  }
+  for (const g of info.glows) when(g.when, 'a glow');
+  if (info.top !== undefined && !finite(info.top)) fail(`${file}: top ${info.top}`);
+  const out = {};
+  if (info.motions) out.motions = motions;
+  if (info.states) out.states = states;
+  if (info.vapours) out.vapours = vapours;
+  if (info.top !== undefined) out.top = info.top;
+  return out;
 }
 
 /** Every vertex of the file within `r` of (x, z), as heights (site space or island space: the file's own). */
@@ -272,6 +328,7 @@ for (const [id, info] of Object.entries(sidecar)) {
     await packScatter(info);
     continue;
   }
+  if (id.startsWith('_') && existsSync(PUBLIC_DIR) && realpathSync(DIR) === realpathSync(PUBLIC_DIR)) fail(`${id} is a test mine: it is never packed into ${DIR}`);
   const file = `${id}.glb`;
   const path = join(DIR, file);
   if (!existsSync(path)) fail(`${path} is missing`);
@@ -292,12 +349,14 @@ for (const [id, info] of Object.entries(sidecar)) {
   await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high' }));
   await io.write(path, doc);
   const bytes = statSync(path).size;
-  const back = measure(await io.read(path), file);
+  const read = await io.read(path);
+  const back = measure(read, file);
   if (back.tris !== raw.tris || back.drawCalls !== raw.drawCalls || back.nodes.join() !== raw.nodes.join()) {
     fail(`${file}: compression changed the file: ${JSON.stringify(raw)} -> ${JSON.stringify(back)}`);
   }
   for (const g of info.glows) if (!GLOW_KINDS.includes(g.kind)) fail(`${file}: glow kind ${g.kind}`);
-  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: info.glows, yardTop: info.yardTop, ...(c ? { crates: { x: c.x, z: c.z } } : {}) };
+  const parts = mineParts(info, read, file);
+  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: info.glows, yardTop: info.yardTop, ...(c ? { crates: { x: c.x, z: c.z } } : {}), ...parts };
   for (const [k, max] of Object.entries(BUDGET)) if (entry[k] > max) fail(`${file} ${k} ${entry[k]} > ${max}`);
   manifest.files[id] = entry;
   console.log(`${file}: ${back.tris} triangles, ${back.drawCalls} draw calls, ${before} -> ${bytes} bytes, nodes ${back.nodes.join(' ')}`);

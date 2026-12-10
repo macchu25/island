@@ -14,6 +14,8 @@ export interface Probe {
   memory(): { geometries: number; textures: number };
   rerender(): void;
   level(): number | null;
+  forceMineFlags(id: string, flags: string[] | null): void;
+  mineFlags(id: string): string[];
   limits: { island: { cx: number; cz: number; rx: number; rz: number }; targetFraction: number; maxDistance: number; monsterScale: number };
 }
 

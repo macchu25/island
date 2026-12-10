@@ -10,7 +10,10 @@ import { groundHeight } from '../src/mining/manifest';
  */
 const DIR = `${join(__dirname, '../public/assets/mining')}/`;
 
-interface Entry { file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number }[]; crates?: { x: number; z: number } }
+interface Entry {
+  file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number; when?: string }[]; crates?: { x: number; z: number };
+  motions?: { node: string; kind: string }[]; states?: { node: string; when: string }[]; vapours?: { kind: string }[]; top?: number;
+}
 interface ScatterEntry { file: string; bytes: number; kinds: { name: string; count: number; tris: number }[]; clear: number; lowest: number }
 interface TerrainEntry { file: string; tris: number; bytes: number; drawCalls: number; sites: Record<string, [number, number, number]>; river: { top: number; mouth: number }; heights: { x0: number; z0: number; step: number; nx: number; nz: number; y: number[] } }
 const manifest = (): { version: number; files: Record<string, Entry>; terrain?: TerrainEntry; scatter?: ScatterEntry } => JSON.parse(readFileSync(`${DIR}manifest.json`, 'utf8'));
@@ -35,13 +38,28 @@ describe('shipped mining files', () => {
     }
   });
 
-  it('every mine is inside the budget: 20,000 triangles, 500 KB, 6 draw calls, a flat yard', () => {
+  it('every mine is inside the budget: 20,000 triangles, 500 KB, 10 draw calls, a flat yard', () => {
     for (const [id, f] of Object.entries(manifest().files)) {
       expect(f.tris, id).toBeGreaterThan(0);
       expect(f.tris, id).toBeLessThanOrEqual(20_000);
       expect(f.bytes, id).toBeLessThanOrEqual(500_000);
-      expect(f.drawCalls, id).toBeLessThanOrEqual(6);
+      expect(f.drawCalls, id).toBeLessThanOrEqual(10);
       expect(f.yardTop, id).toBeLessThanOrEqual(0.1);
+    }
+  });
+
+  it('the whole island is at most 120 draw calls without monsters: every mine file, the terrain and one per scatter kind', () => {
+    const m = manifest();
+    const mines = Object.values(m.files).reduce((n, f) => n + f.drawCalls, 0);
+    expect(mines + m.terrain!.drawCalls + m.scatter!.kinds.length).toBeLessThanOrEqual(120);
+  });
+
+  it('every mine file holds only slot, lantern, fire and water materials, and every node its motions and states name', () => {
+    for (const [id, f] of Object.entries(manifest().files)) {
+      const G = gltf(f.file);
+      for (const mat of G.materials) expect(mat.name, id).toMatch(/^(slot:[a-z-]+|glow:(lantern|fire)|water)$/);
+      const names = new Set(G.nodes.map((n) => n.name));
+      for (const { node } of [...(f.motions ?? []), ...(f.states ?? [])]) expect(names.has(node), `${id}: ${node}`).toBe(true);
     }
   });
 
@@ -187,5 +205,18 @@ describe('shipped mining files', () => {
     expect(b[1]).toBeCloseTo(a[1], 4);
     // The cart runs toward the camera (+z): a model exported with a flipped axis fails here.
     expect(b[2] - a[2]).toBeGreaterThan(2.5);
+  });
+});
+
+describe('salt', () => {
+  // Hồ muối: two blocks of evaporation pans; the right one dries to a white crust while the long trip is on.
+  it('is a real model: a spinning wind pump, wet and dry pans for the long trip, lanterns and brine', () => {
+    const f = manifest().files.salt!;
+    expect(f).toBeDefined();
+    expect(f.motions?.find((m) => m.node === 'rotor')?.kind).toBe('spin');
+    expect(f.states?.find((s) => s.node === 'long-wet')?.when).toBe('!trip:long');
+    expect(f.states?.find((s) => s.node === 'long-dry')?.when).toBe('trip:long');
+    expect(f.glows.filter((g) => g.kind === 'lantern').length).toBeGreaterThanOrEqual(2);
+    expect(gltf(f.file).materials.map((m) => m.name)).toContain('water');
   });
 });
