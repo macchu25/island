@@ -153,6 +153,46 @@ describe('shipped mining files', () => {
     expect(manifest().terrain!.tris).toBeLessThanOrEqual(40_000);
   });
 
+  it('a walking route comes with the ground: from the pier along the path, over a bridge, to the rim of Mỏ sắt', () => {
+    const walk = (manifest().terrain as unknown as { walk: { points: [number, number, number][]; offPath: number; onDeck: number; decks: number } }).walk;
+    expect(walk).toBeDefined();
+    expect(walk.points.length).toBeGreaterThanOrEqual(60);
+    const [first, last] = [walk.points[0]!, walk.points.at(-1)!];
+    const pier = MINING_LAYOUT.pier;
+    const iron = MINING_LAYOUT.sites.iron!;
+    // Starts on the beach just inland of the pier's deck, ends outside the mine's disc (the yard is the monsters').
+    expect(Math.hypot(first[0] - pier.x, first[2] - pier.z)).toBeLessThan(4);
+    const gap = Math.hypot(last[0] - iron.x, last[2] - iron.z) - iron.r;
+    expect(gap).toBeGreaterThan(0.5);
+    expect(gap).toBeLessThan(2.5);
+    // Measured by the recipe: the route keeps to the path's middle, and to the middle of the bridge deck it crosses.
+    expect(walk.offPath).toBeLessThanOrEqual(1.0);
+    expect(walk.decks).toBe(1);
+    expect(walk.onDeck).toBeLessThanOrEqual(0.45);
+    // No step in the route is longer than half a unit, and none jumps in height.
+    for (let i = 1; i < walk.points.length; i += 1) {
+      const [a, b] = [walk.points[i - 1]!, walk.points[i]!];
+      expect(Math.hypot(b[0] - a[0], b[2] - a[2]), `step ${i}`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(b[1] - a[1]), `rise at ${i}`).toBeLessThanOrEqual(0.3);
+    }
+  });
+
+  it('the cat is a small file of named parts, each turning about its joint', () => {
+    const G = gltf('cat.glb');
+    const node = (name: string) => G.nodes.find((n) => n.name === name) as { translation?: number[]; children?: number[] } | undefined;
+    for (const name of ['cat', 'body', 'head', 'tail-1', 'tail-2', 'leg-fl', 'leg-fr', 'leg-bl', 'leg-br']) expect(node(name), name).toBeDefined();
+    // glTF axes: y up, the cat looks along +z. Hips are 0.22 up, front legs ahead of the back legs, left at +x.
+    const at = (name: string) => node(name)!.translation ?? [0, 0, 0];
+    for (const leg of ['leg-fl', 'leg-fr', 'leg-bl', 'leg-br']) expect(at(leg)[1], leg).toBeCloseTo(0.22, 2);
+    expect(at('leg-fl')[2]).toBeGreaterThan(at('leg-bl')[2]! + 0.2);
+    expect(at('leg-fl')[0]).toBeGreaterThan(0);
+    expect(at('leg-fr')[0]).toBeLessThan(0);
+    expect(at('head')[2]).toBeGreaterThan(0.15);
+    expect(at('tail-1')[2]).toBeLessThan(-0.15);
+    // The tail's second piece hangs on the first.
+    expect(node('tail-1')!.children?.map((i) => G.nodes[i]!.name)).toContain('tail-2');
+  });
+
   it('the land is dressed: lanterns, signposts and fences along the paths, cargo and a boat at the pier, stumps and logs at the woods', () => {
     // Counted by the recipe where it places them; every one keeps off the sites (the recipe refuses otherwise).
     const props = (manifest().terrain as unknown as { props: Record<string, number> }).props;

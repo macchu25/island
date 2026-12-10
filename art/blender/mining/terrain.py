@@ -267,11 +267,15 @@ def _site_edge(key, frm):
     return (s['x'] + (frm[0] - s['x']) / d * s['r'], s['z'] + (frm[1] - s['z']) / d * s['r'])
 
 
+WAY = {}                # named way points of the paths (the walking route follows some of them)
+
+
 def plan_paths():
     k = L['scale'] / 1.5                    # way points were set on the 1.5 island
     P = lambda x, z: (x * k, z * k)
     pier = (L['pier']['x'], L['pier']['z'] - 1.0)
     hub, west, east, mid, north = P(0, 25.5), P(1.5, 19), P(3.5, 14.5), P(-2, 9), P(-5, 0)
+    WAY.update(hub=hub, west=west, east=east, bend=P(10, 11.5), rise=P(16, 9.5))
     runs = [
         [pier, hub],
         [hub, P(8, 25.2), _site_edge('sand', P(8, 25.2))],
@@ -527,6 +531,7 @@ def crossings():
     return out
 
 
+BRIDGE_DECKS = []       # (x, z, tangent x, tangent z, deck height along the bridge), one per bridge
 BRIDGES = dict(count=0, planks=0, posts=0, piles=0, footings=0, rise=0.0, endGap=0.0, overWater=1e9)
 BRIDGE_HALF, BRIDGE_WIDE, BRIDGE_RISE, PLANK = 2.7, 1.5, 0.26, 0.06
 BRIDGE_POSTS = (-2.4, -1.2, 0.0, 1.2, 2.4)          # along the deck; the two inner ones stand on piles in the river
@@ -599,11 +604,46 @@ def build_bridge(n, x, z, tx, tz):
             raise RuntimeError('bridge %d: no room for a footing at %.1f (%.2f)' % (n, a, high - low))
         o = C.box((px, -pz, (low + high) / 2), (0.8, BRIDGE_WIDE + 0.5, high - low), 'rock', 'pier', rot=(0, 0, yaw), bevel=0.06)
         BRIDGES['footings'] += 1
+    BRIDGE_DECKS.append((x, z, tx, tz, top))
     BRIDGES['count'] += 1
     BRIDGES['rise'] = round(min(BRIDGES['rise'] or 9.0, top(0) - (top(-half) + top(half)) / 2), 3)
     BRIDGES['endGap'] = round(max(BRIDGES['endGap'], top(-half) - height(*at(-half, 0)), top(half) - height(*at(half, 0))), 3)
     if BRIDGES['endGap'] > 0.12:
         raise RuntimeError('bridge %d: a deck end hangs %.2f above the ground' % (n, BRIDGES['endGap']))
+
+
+WALK = dict(points=[], offPath=0.0, onDeck=0.0, decks=0, length=0.0)
+WALK_STEP, WALK_SHORT = 0.4, 1.3      # point spacing; the route stops this far before the mine's rim
+
+
+def build_walk():
+    """The route a small animal walks (apps/web/src/mining/MiningCat.tsx): from the beach at the pier along the
+    paths, over the bridge, to just outside Mỏ sắt. Heights are the ground's, and the deck's on a bridge. Run after
+    the bridges are built."""
+    start = (L['pier']['x'], L['pier']['z'] - 3.0)        # on the beach, inland of the pier's deck
+    raw = [start, WAY['hub'], WAY['west'], WAY['east'], WAY['bend'], WAY['rise'], _site_edge('iron', WAY['rise'])]
+    pts = C.resample(C.chaikin(raw, 2), WALK_STEP)
+    total = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
+    out, run, decks = [], 0.0, set()
+    for i, (x, z) in enumerate(pts):
+        if i:
+            run += math.hypot(x - pts[i - 1][0], z - pts[i - 1][1])
+        if run > total - WALK_SHORT:
+            break
+        y = height(x, z)
+        for n, (bx, bz, tx, tz, top) in enumerate(BRIDGE_DECKS):
+            a, b = (x - bx) * tx + (z - bz) * tz, -(x - bx) * tz + (z - bz) * tx
+            if abs(a) <= BRIDGE_HALF and abs(b) < BRIDGE_WIDE / 2:
+                y = max(y, top(a))
+                decks.add(n)
+                WALK['onDeck'] = max(WALK['onDeck'], abs(b))
+        WALK['offPath'] = max(WALK['offPath'], path_dist(x, z))
+        if y < SEA + 0.3:
+            raise RuntimeError('the walking route is in the water at (%.1f, %.1f)' % (x, z))
+        out.append([round(x, 2), round(y, 3), round(z, 2)])
+    WALK.update(points=out, decks=len(decks), length=round(run, 2), offPath=round(WALK['offPath'], 2), onDeck=round(WALK['onDeck'], 2))
+    if WALK['offPath'] > 1.0 or WALK['onDeck'] > 0.45:
+        raise RuntimeError('the walking route leaves the path (%.2f) or the deck\'s middle (%.2f)' % (WALK['offPath'], WALK['onDeck']))
 
 
 def build_woodwork():
@@ -854,6 +894,8 @@ def build_props():
         raise RuntimeError('a prop stands %.2f from a site edge, wanted 0.4' % PROPS['clear'])
     print('PROPS %s' % json.dumps(PROPS))
     print('BRIDGES %s' % json.dumps(BRIDGES))
+    build_walk()
+    print('WALK %s' % json.dumps({k: v for k, v in WALK.items() if k != 'points'}))
 
 
 def build_terrain():
@@ -966,7 +1008,7 @@ def main():
     sidecar['@terrain'] = dict(file='terrain.glb', flat=flat_points(), flatTol=FLAT_TOL, heights=grid,
                                sites={k: [s['x'], s['y'], s['z']] for k, s in SITES.items()},
                                props={k: (round(v, 2) if isinstance(v, float) else v) for k, v in PROPS.items()},
-                               bridges={k: (round(v, 2) if isinstance(v, float) else v) for k, v in BRIDGES.items()})
+                               bridges={k: (round(v, 2) if isinstance(v, float) else v) for k, v in BRIDGES.items()}, walk=WALK)
     placed = build_scatter()
     kinds, sstats = export_scatter(os.path.join(out_dir, 'scatter.glb'))
     sidecar['@scatter'] = dict(file='scatter.glb', kinds=[dict(name=k, **v) for k, v in sorted(kinds.items())],

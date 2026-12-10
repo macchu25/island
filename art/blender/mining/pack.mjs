@@ -219,7 +219,7 @@ async function packTerrain(info) {
       }
     }
   }
-  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: [], sites, heights: info.heights, props: info.props, bridges: info.bridges };
+  const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: [], sites, heights: info.heights, props: info.props, bridges: info.bridges, walk: info.walk };
   if (!(info.props?.clear >= 0.4)) fail(`${file}: a prop stands ${info.props?.clear} from a site edge`);
   if (Number.isFinite(river.top)) entry.river = { top: Math.round(river.top * 100) / 100, mouth: Math.round(river.mouth * 100) / 100 };
   for (const [k, max] of Object.entries(TERRAIN_BUDGET)) if (entry[k] > max) fail(`${file} ${k} ${entry[k]} > ${max}`);
