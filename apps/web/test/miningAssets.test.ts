@@ -293,3 +293,14 @@ describe('gold', () => {
     expect(f.states ?? []).toHaveLength(0);
   });
 });
+
+describe('air', () => {
+  it('ships the air works and their rule effects', () => {
+    const f = manifest().files.air!;
+    expect(f).toBeDefined();
+    expect(f.top).toBeGreaterThan(6);
+    expect(f.states).toContainEqual({node: 'frost', when: 'lab'});
+    expect(f.vapours?.filter(v => v.kind === 'cold').length).toBeGreaterThanOrEqual(2);
+    expect(f.vapours).toEqual(expect.arrayContaining([expect.objectContaining({kind: 'cold', when: 'lab'})]));
+  });
+});
