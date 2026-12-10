@@ -85,6 +85,51 @@
       ],
       "vapours": [],
       "top": 2.606
+    },
+    "sand": {
+      "file": "sand.glb",
+      "tris": 8628,
+      "bytes": 117592,
+      "drawCalls": 6,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -3.07,
+          "y": 1.25,
+          "z": 0.71
+        },
+        {
+          "kind": "lantern",
+          "x": 1.22,
+          "y": 1.25,
+          "z": -1.39
+        }
+      ],
+      "yardTop": 0,
+      "crates": {
+        "x": -2.76,
+        "z": 2.03
+      },
+      "motions": [
+        {
+          "node": "belt-load",
+          "kind": "loop",
+          "a": [
+            2.1,
+            0.405,
+            1.2
+          ],
+          "b": [
+            2.1,
+            0.597,
+            0.72
+          ],
+          "period": 2.4
+        }
+      ],
+      "states": [],
+      "vapours": [],
+      "top": 1.905
     }
   },
   "terrain": {

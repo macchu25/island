@@ -12,7 +12,7 @@ const DIR = `${join(__dirname, '../public/assets/mining')}/`;
 
 interface Entry {
   file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number; when?: string }[]; crates?: { x: number; z: number };
-  motions?: { node: string; kind: string }[]; states?: { node: string; when: string }[]; vapours?: { kind: string }[]; top?: number;
+  motions?: { node: string; kind: string; a: number[]; b: number[]; period: number }[]; states?: { node: string; when: string }[]; vapours?: { kind: string }[]; top?: number;
 }
 interface ScatterEntry { file: string; bytes: number; kinds: { name: string; count: number; tris: number }[]; clear: number; lowest: number }
 interface TerrainEntry { file: string; tris: number; bytes: number; drawCalls: number; sites: Record<string, [number, number, number]>; river: { top: number; mouth: number }; heights: { x0: number; z0: number; step: number; nx: number; nz: number; y: number[] } }
@@ -258,5 +258,17 @@ describe('salt', () => {
     expect(f.states?.find((s) => s.node === 'long-dry')?.when).toBe('trip:long');
     expect(f.glows.filter((g) => g.kind === 'lantern').length).toBeGreaterThanOrEqual(2);
     expect(gltf(f.file).materials.map((m) => m.name)).toContain('water');
+  });
+});
+
+describe('sand', () => {
+  it('moves sand one short repeat along the belt and keeps a low silhouette', () => {
+    const f = manifest().files.sand!;
+    expect(f).toBeDefined();
+    const belt = f.motions?.find(m => m.node === 'belt-load');
+    expect(belt?.kind).toBe('loop');
+    expect(Math.hypot(...belt!.b.map((v, i) => v - belt!.a[i]!))).toBeLessThan(1);
+    expect(f.states ?? []).toHaveLength(0);
+    expect(f.top).toBeLessThan(2.2);
   });
 });
