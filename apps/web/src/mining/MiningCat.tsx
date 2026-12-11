@@ -1,7 +1,7 @@
 import { useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
-import { Suspense, useMemo, useRef } from 'react';
-import type { Group, Mesh } from 'three';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
+import type { Group, Mesh, SkinnedMesh } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { e2eProbeEnabled } from '../island/E2EProbe';
 import { BlobShadow } from '../island/IslandMonsters';
@@ -51,6 +51,14 @@ function LoadedCat({ points }: { points: readonly RoutePoint[] }) {
     () => rig && { front: rig.frame.front * CAT_SCALE, back: rig.frame.back * CAT_SCALE, halfFront: rig.frame.halfFront * CAT_SCALE, halfBack: rig.frame.halfBack * CAT_SCALE },
     [rig],
   );
+  // This cat's own skeleton sends its bone matrices to the GPU as a texture: released when the cat leaves (the
+  // renderer makes it again if the skeleton is drawn again). The geometry and materials are the cached file's.
+  useEffect(() => {
+    if (!rig) return undefined;
+    return () => rig.scene.traverse((o) => {
+      if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).skeleton.dispose();
+    });
+  }, [rig]);
   const root = useRef<Group>(null);
   const still = useMemo(() => prefersReducedMotion(), []);
   const pinned = useMemo(() => pinnedClock(), []);

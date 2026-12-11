@@ -1,5 +1,5 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { Bone, Group, Object3D, Vector3 } from 'three';
+import { Bone, BufferGeometry, Group, MeshBasicMaterial, Object3D, Skeleton, SkinnedMesh, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -138,6 +138,26 @@ describe('the cat on the island', () => {
     expect(snap()).toEqual(first);
     expect(find(r, 'body').position.y).toBeLessThan(0.31 - 0.04);             // down on its belly
     expect(find(r, 'mining-cat').position.z).toBeCloseTo(catPose(loop(route), frame, 0).body.z, 6);
+  });
+
+  it('leaving the island gives back what this cat\'s own skeleton holds on the GPU', async () => {
+    // Every visit makes its own copy of the skeleton (its bone matrices go to the GPU as a texture): a copy that
+    // is not released is one texture leaked per trip.
+    const bones: Bone[] = [];
+    file.scene.traverse((o) => { if ((o as Bone).isBone) bones.push(o as Bone); });
+    const skin = new SkinnedMesh(new BufferGeometry(), new MeshBasicMaterial());
+    skin.name = 'cat-skin';
+    skin.bind(new Skeleton(bones));
+    file.scene.add(skin);
+    const r = await ReactThreeTestRenderer.create(<MiningCat points={route} />);
+    await step(r, 2, 0.1);
+    const mine = find(r, 'cat-skin') as SkinnedMesh;
+    expect(mine.skeleton).not.toBe(skin.skeleton);
+    const [released, shared] = [vi.spyOn(mine.skeleton, 'dispose'), vi.spyOn(skin.skeleton, 'dispose')];
+    const [geometry, material] = [vi.spyOn(skin.geometry, 'dispose'), vi.spyOn(skin.material as MeshBasicMaterial, 'dispose')];
+    await ReactThreeTestRenderer.act(async () => { await r.unmount(); });
+    expect(released).toHaveBeenCalledTimes(1);
+    for (const kept of [shared, geometry, material]) expect(kept).not.toHaveBeenCalled();     // the cached file stays whole
   });
 
   it('without a route there is no cat', async () => {
