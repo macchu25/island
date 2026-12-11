@@ -26,8 +26,20 @@ vi.mock('@react-three/drei', async (orig) => ({
   useGLTF: (url: string) => {
     load.urls.push(url);
     if (url.endsWith('cat.glb')) {
+      // The cat's skeleton, as bare nodes: each leg is a chain hanging 0.1 per bone, the rest sit on the root.
       const cat = new Group();
       cat.name = 'cat';
+      const bone = (name: string, parent: Group, x = 0, y = 0, z = 0) => {
+        const b = new Group();
+        b.name = name;
+        b.position.set(x, y, z);
+        parent.add(b);
+        return b;
+      };
+      for (const name of ['body', 'pelvis', 'chest', 'belly', 'head', 'earL', 'earR', 'tail1', 'tail2', 'tail3', 'tail4']) bone(name, cat, 0, 0.3, 0);
+      for (const [leg, x, z] of [['FL', 0.16, 0.2], ['FR', -0.16, 0.2], ['BL', 0.18, -0.22], ['BR', -0.18, -0.22]] as const) {
+        bone(`paw${leg}`, bone(`leg${leg}2`, bone(`leg${leg}1`, cat, x, 0.3, z), 0, -0.15, 0), 0, -0.11, 0);
+      }
       return { scene: cat };
     }
     if (url.endsWith('scatter.glb')) {

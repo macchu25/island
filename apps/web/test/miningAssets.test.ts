@@ -177,20 +177,32 @@ describe('shipped mining files', () => {
     }
   });
 
-  it('the cat is a small file of named parts, each turning about its joint', () => {
-    const G = gltf('cat.glb');
-    const node = (name: string) => G.nodes.find((n) => n.name === name) as { translation?: number[]; children?: number[] } | undefined;
-    for (const name of ['cat', 'body', 'head', 'tail-1', 'tail-2', 'leg-fl', 'leg-fr', 'leg-bl', 'leg-br']) expect(node(name), name).toBeDefined();
-    // glTF axes: y up, the cat looks along +z. Hips are 0.22 up, front legs ahead of the back legs, left at +x.
-    const at = (name: string) => node(name)!.translation ?? [0, 0, 0];
-    for (const leg of ['leg-fl', 'leg-fr', 'leg-bl', 'leg-br']) expect(at(leg)[1], leg).toBeCloseTo(0.22, 2);
-    expect(at('leg-fl')[2]).toBeGreaterThan(at('leg-bl')[2]! + 0.2);
-    expect(at('leg-fl')[0]).toBeGreaterThan(0);
-    expect(at('leg-fr')[0]).toBeLessThan(0);
-    expect(at('head')[2]).toBeGreaterThan(0.15);
-    expect(at('tail-1')[2]).toBeLessThan(-0.15);
-    // The tail's second piece hangs on the first.
-    expect(node('tail-1')!.children?.map((i) => G.nodes[i]!.name)).toContain('tail-2');
+  it('the cat is one skin over a skeleton: every bone the game bends is a joint of it, hung on the right parent', () => {
+    const G = gltf('cat.glb') as unknown as {
+      nodes: { name: string; children?: number[]; skin?: number; mesh?: number }[];
+      skins?: { joints: number[] }[];
+      meshes: { primitives: { attributes: Record<string, number> }[] }[];
+      animations?: unknown[];
+    };
+    expect(G.skins).toHaveLength(1);
+    expect(G.meshes).toHaveLength(1);
+    expect(G.animations ?? []).toHaveLength(0);                 // the game moves it; nothing is stored
+    const joints = G.skins![0]!.joints.map((i) => G.nodes[i]!.name);
+    const legs = ['FL', 'FR', 'BL', 'BR'].flatMap((l) => [`leg${l}1`, `leg${l}2`, `paw${l}`]);
+    const bones = ['body', 'pelvis', 'chest', 'belly', 'head', 'earL', 'earR', 'tail1', 'tail2', 'tail3', 'tail4', ...legs];
+    expect([...joints].sort()).toEqual([...bones].sort());
+    const parentOf = (name: string) => G.nodes.find((n) => n.children?.some((i) => G.nodes[i]!.name === name))?.name;
+    expect(parentOf('body')).toBe('cat');
+    for (const [child, parent] of [['pelvis', 'body'], ['chest', 'body'], ['belly', 'body'], ['head', 'chest'], ['earL', 'head'], ['tail1', 'pelvis'], ['tail4', 'tail3'],
+      ['legFL1', 'chest'], ['legBR1', 'pelvis'], ['legFL2', 'legFL1'], ['pawFL', 'legFL2']] as const) expect(parentOf(child), child).toBe(parent);
+    // Every piece of the skin is bound to the bones and carries its colour in the vertices or its own material.
+    const skinned = G.nodes.filter((n) => n.skin !== undefined);
+    expect(skinned).toHaveLength(1);
+    for (const p of G.meshes[0]!.primitives) {
+      expect(p.attributes.JOINTS_0).toBeDefined();
+      expect(p.attributes.WEIGHTS_0).toBeDefined();
+    }
+    expect(statSync(`${DIR}cat.glb`).size).toBeLessThan(400_000);
   });
 
   it('the land is dressed: lanterns, signposts and fences along the paths, cargo and a boat at the pier, stumps and logs at the woods', () => {
