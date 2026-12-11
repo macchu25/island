@@ -86,7 +86,7 @@ for side, s in (('L', 1), ('R', -1)):
         toe = (x * s, y - 0.08, ANKLE_Z)
         BONES['leg%s1' % n] = (hip, knee, parent, seg(hip, knee, 0.07))
         BONES['leg%s2' % n] = (knee, ankle, 'leg%s1' % n, seg(knee, (x * s, y, 0.09), 0.075))
-        BONES['paw' + n] = (ankle, toe, 'leg%s2' % n, seg((x * s, y + 0.01, 0.035), (x * s, y - 0.06, 0.035), 0.075))
+        BONES['paw' + n] = (ankle, toe, 'leg%s2' % n, seg((x * s, y + 0.02, 0.04), (x * s, y - 0.05, 0.04), 0.08))
 
 SHARP = 8           # how fast a bone's pull falls off outside its region
 KEEP = 0.03         # a pull under this share of the total is dropped
@@ -123,7 +123,7 @@ def shapes():
         L.sphere((s * 0.235, 0.20, 0.24), 0.15, fur, scale=(0.7, 1.1, 1.0))               # haunches
         for x, y in ((FRONT_X, FRONT_Y), (BACK_X, BACK_Y)):
             L.capsule((s * x, y, 0.20), (s * x, y, 0.075), 0.072, fur, verts=10)
-            L.sphere((s * x, y - 0.035, 0.047), 0.078, cream, scale=(1.0, 1.3, 0.6))     # paws
+            L.sphere((s * x, y - 0.02, 0.05), 0.08, cream, scale=(1.0, 1.08, 0.66))     # paws
     front.append(L.sphere((0, -0.575, 0.43), 0.07, cream, scale=(1.5, 0.6, 0.85)))       # muzzle
     for a, b in zip(TAIL, TAIL[1:]):
         L.capsule(a, b, 0.06, fur, verts=10)

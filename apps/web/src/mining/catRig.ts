@@ -189,7 +189,7 @@ export function applyPose(rig: CatRig, group: Object3D, pose: CatPose, seconds: 
     q2.setFromUnitVectors(v1.copy(l.down2).applyQuaternion(groupQ), v3).multiply(groupQ).multiply(l.lower.world);
     l.lower.node.quaternion.copy(q3.copy(q1).invert()).multiply(q2);
     // The paw stays level, toes down a little while it is in the air.
-    turn.setFromEuler(euler.set(0.5 * foot.lift, 0, 0, 'YXZ'));
+    turn.setFromEuler(euler.set(0.3 * foot.lift, 0, 0, 'YXZ'));
     q1.copy(groupQ).multiply(turn).multiply(l.paw.world);
     l.paw.node.quaternion.copy(q2.invert()).multiply(q1);
   }

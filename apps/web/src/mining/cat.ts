@@ -13,11 +13,11 @@ export const CAT_SPEED = 0.7;
 /** Seconds lying at each stop. */
 export const CAT_REST_S = 8;
 /** Ground covered by one step cycle (all four feet once). The real stride is the nearest that fits the loop. */
-export const CAT_STRIDE = 0.42;
+export const CAT_STRIDE = 0.38;
 /** The share of a cycle a foot is on the ground. Over 0.75, three feet are always down. */
 export const CAT_DUTY = 0.8;
-/** How far from the route's middle the cat keeps, to its right. */
-export const CAT_LANE = 0.2;
+/** How far from the route's middle the cat keeps, to its right. Small: the cat is 1 wide and a bridge deck 1.5. */
+export const CAT_LANE = 0.12;
 /** Seconds to gather speed, and to slow to a stop. */
 const ACCEL_S = 1.4;
 /** Seconds to lie down, and to get up, inside a rest. */
