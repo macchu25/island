@@ -16,8 +16,11 @@ export const CAT_REST_S = 7;
 export const CAT_STRIDE = 0.36;
 /** The share of a cycle a foot is on the ground. Over 0.5, the cat never has both feet in the air. */
 export const CAT_DUTY = 0.6;
-/** How far from the route's middle a cat keeps, to its right. Small: a cat is 1 wide and a bridge deck 1.5. */
-export const CAT_LANE = 0.1;
+/**
+ * How far from the route's middle a cat keeps, to its right. Small: with what it carries a cat is up to 1.26 wide
+ * and a bridge deck 1.5, so it turns round almost on the spot at each end.
+ */
+export const CAT_LANE = 0.04;
 /** Seconds to gather speed, and to slow to a stop. */
 const ACCEL_S = 1.0;
 /** Seconds to settle into its work, and to straighten up again, inside a rest. */

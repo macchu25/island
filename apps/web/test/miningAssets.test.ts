@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CAT_LANE } from '../src/mining/cat';
 import { CAT_BONES } from '../src/mining/catRig';
+import { CAT_SCALE } from '../src/mining/MiningCats';
 import { MINING_LAYOUT } from '../src/mining/layout';
 import { groundHeight } from '../src/mining/manifest';
 
@@ -204,6 +206,18 @@ describe('shipped mining files', () => {
     }
     expect(G.materials!.length).toBeLessThanOrEqual(8);          // each is a draw call, for every cat on the island
     expect(statSync(`${DIR}${name}`).size).toBeLessThan(450_000);
+  });
+
+  it.each(['engineer', 'thief'])('the %s cat, with all it wears and carries, fits between a bridge\'s rails on its lane', (kind) => {
+    const G = gltf(`cat-${kind}.glb`) as unknown as { accessors: { min?: number[]; max?: number[] }[]; meshes: { primitives: { attributes: Record<string, number> }[] }[] };
+    // The widest point to either side of the cat's middle, at rest, in the model's units (the skeleton sits at the file's origin).
+    const reach = Math.max(...G.meshes[0]!.primitives.flatMap((p) => {
+      const a = G.accessors[p.attributes.POSITION!]!;
+      return [Math.abs(a.min![0]!), Math.abs(a.max![0]!)];
+    }));
+    const DECK_HALF = 0.75;          // art/blender/mining/terrain.py: BRIDGE_WIDE = 1.5, the rails stand on its edges
+    const SWAY = 0.04;               // the hips' shift over the standing foot, on the island
+    expect(reach * CAT_SCALE + CAT_LANE + SWAY).toBeLessThanOrEqual(DECK_HALF - 0.03);
   });
 
   it('the old four-legged sample cat is gone', () => {
