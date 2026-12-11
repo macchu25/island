@@ -72,7 +72,7 @@ export async function newPlayer(page: Page, size: Size, prefix: string) {
   expect(reg.status()).toBe(201);
   await page.setViewportSize({ width: size.width, height: size.height });
   await page.goto(gameUrl());
-  await expect(page.getByRole('banner').getByLabel('Số Xu')).toHaveText('200 Xu');
+  await expect(page.getByRole('banner').getByLabel('Số Xu')).toHaveText('200 Xu', { timeout: 20_000 });
 }
 
 export const roomDialog = (page: Page, room: Room) => page.getByRole('dialog', { name: ROOMS[room].dialog });

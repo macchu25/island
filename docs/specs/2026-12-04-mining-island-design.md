@@ -345,7 +345,7 @@ Quyết định của builder (đổi được):
 
 Kế hoạch: `docs/superpowers/plans/2026-12-09-mining-seven-mines.md`.
 
-Trên preview Windows ngày 2026-12-11, cả tám mô hình đã tải, các mỏ đều mở và sân trống. Ở góc nhìn đầu đảo, mức chất lượng 4, WebGL ghi nhận 254.836 tam giác và 108 lệnh vẽ trong một khung hình. Tổng theo manifest là 73 lệnh vẽ cho mô hình mỏ, nền và scatter. Các tệp mỏ, nền và scatter chiếm 2.094.992 byte.
+Trên preview Windows ngày 2026-12-11, cả tám mô hình đã tải, các mỏ đều mở và sân trống. Ở góc nhìn đầu đảo, mức chất lượng 4, WebGL ghi nhận 254.836 tam giác và 108 lệnh vẽ trong một khung hình. Với tài khoản mới ở bài kiểm thử Chromium (800 × 450 pixel CSS, DPR 2), cùng mức chất lượng 4, phép đo là 248.122 tam giác và 101 lệnh vẽ. Tổng theo manifest là 73 lệnh vẽ cho mô hình mỏ, nền và scatter. Các tệp mỏ, nền và scatter chiếm 2.094.992 byte.
 
 ### 6.7 Kiểm thử Lát B
 

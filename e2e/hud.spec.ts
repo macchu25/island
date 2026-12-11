@@ -101,11 +101,14 @@ const coverage = (page: Page) => page.evaluate(() => {
 });
 
 /** The quests answer 3 s late: a cold load, where the start view is computed before the quest panel has drawn. */
-async function slowQuests(page: Page) {
+async function holdQuests(page: Page) {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => { release = resolve; });
   await page.route('**/api/quests', async (route) => {
-    await new Promise((r) => setTimeout(r, 3_000));
+    await pending;
     await route.fallback();
   });
+  return release;
 }
 
 /* ---------- Assertions (part of `pnpm e2e`) ---------- */
@@ -314,13 +317,16 @@ for (const size of [DESKTOP, WIDE]) {
   test(`start view at ${size.name}, quests loading late: the quest slot already has its size; no HUD plate covers a building; the island drags from a gap between HUD plates`, async ({ page }) => {
     test.setTimeout(120_000);
     await newPlayer(page, size, 'hudcam');
-    await slowQuests(page);
-    // While the quests load (the start view is computed then), the empty quest slot already holds the panel's first size.
-    await page.goto(gameUrl('e2e=1'));
-    await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
+    const releaseQuests = await holdQuests(page);
     const slot = page.locator('.hud-slot-quests');
-    await expect(slot).toHaveAttribute('data-pending', 'true');
-    expect((await box(slot)).height, 'quest slot height while the quests load').toBeGreaterThanOrEqual(280);
+    try {
+      await page.goto(gameUrl('e2e=1'));
+      await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
+      await expect(slot).toHaveAttribute('data-pending', 'true');
+      expect((await box(slot)).height, 'quest slot height while the quests load').toBeGreaterThanOrEqual(280);
+    } finally {
+      releaseQuests();
+    }
     await openIsland(page, 6, true);
     await expect(slot).not.toHaveAttribute('data-pending');
     // The panel's first state: open.
