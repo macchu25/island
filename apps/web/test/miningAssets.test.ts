@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CAT_BONES } from '../src/mining/catRig';
 import { MINING_LAYOUT } from '../src/mining/layout';
 import { groundHeight } from '../src/mining/manifest';
 
@@ -177,32 +178,36 @@ describe('shipped mining files', () => {
     }
   });
 
-  it('the cat is one skin over a skeleton: every bone the game bends is a joint of it, hung on the right parent', () => {
-    const G = gltf('cat.glb') as unknown as {
+  it.each(['engineer', 'thief'])('the %s cat is one skin over the cats\' skeleton: every bone the game bends is a joint of it, hung on the right parent', (kind) => {
+    const name = `cat-${kind}.glb`;
+    const G = gltf(name) as unknown as {
       nodes: { name: string; children?: number[]; skin?: number; mesh?: number }[];
       skins?: { joints: number[] }[];
       meshes: { primitives: { attributes: Record<string, number> }[] }[];
+      materials?: unknown[];
       animations?: unknown[];
     };
     expect(G.skins).toHaveLength(1);
     expect(G.meshes).toHaveLength(1);
     expect(G.animations ?? []).toHaveLength(0);                 // the game moves it; nothing is stored
     const joints = G.skins![0]!.joints.map((i) => G.nodes[i]!.name);
-    const legs = ['FL', 'FR', 'BL', 'BR'].flatMap((l) => [`leg${l}1`, `leg${l}2`, `paw${l}`]);
-    const bones = ['body', 'pelvis', 'chest', 'belly', 'head', 'earL', 'earR', 'tail1', 'tail2', 'tail3', 'tail4', ...legs];
-    expect([...joints].sort()).toEqual([...bones].sort());
-    const parentOf = (name: string) => G.nodes.find((n) => n.children?.some((i) => G.nodes[i]!.name === name))?.name;
-    expect(parentOf('body')).toBe('cat');
-    for (const [child, parent] of [['pelvis', 'body'], ['chest', 'body'], ['belly', 'body'], ['head', 'chest'], ['earL', 'head'], ['tail1', 'pelvis'], ['tail4', 'tail3'],
-      ['legFL1', 'chest'], ['legBR1', 'pelvis'], ['legFL2', 'legFL1'], ['pawFL', 'legFL2']] as const) expect(parentOf(child), child).toBe(parent);
-    // Every piece of the skin is bound to the bones and carries its colour in the vertices or its own material.
-    const skinned = G.nodes.filter((n) => n.skin !== undefined);
-    expect(skinned).toHaveLength(1);
+    expect([...joints].sort()).toEqual([...CAT_BONES].sort());
+    const parentOf = (bone: string) => G.nodes.find((n) => n.children?.some((i) => G.nodes[i]!.name === bone))?.name;
+    expect(parentOf('hips')).toBe('cat');
+    for (const [child, parent] of [['chest', 'hips'], ['head', 'chest'], ['cape', 'chest'], ['earL', 'head'], ['tail1', 'hips'], ['tail3', 'tail2'],
+      ['armL1', 'chest'], ['armR2', 'armR1'], ['legL1', 'hips'], ['legR2', 'legR1'], ['footR', 'legR2']] as const) expect(parentOf(child), child).toBe(parent);
+    // Every piece of the skin and the costume is bound to the bones.
+    expect(G.nodes.filter((n) => n.skin !== undefined)).toHaveLength(1);
     for (const p of G.meshes[0]!.primitives) {
       expect(p.attributes.JOINTS_0).toBeDefined();
       expect(p.attributes.WEIGHTS_0).toBeDefined();
     }
-    expect(statSync(`${DIR}cat.glb`).size).toBeLessThan(400_000);
+    expect(G.materials!.length).toBeLessThanOrEqual(8);          // each is a draw call, for every cat on the island
+    expect(statSync(`${DIR}${name}`).size).toBeLessThan(450_000);
+  });
+
+  it('the old four-legged sample cat is gone', () => {
+    expect(existsSync(`${DIR}cat.glb`)).toBe(false);
   });
 
   it('the land is dressed: lanterns, signposts and fences along the paths, cargo and a boat at the pier, stumps and logs at the woods', () => {

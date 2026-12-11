@@ -6,17 +6,32 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { e2eProbeEnabled } from '../island/E2EProbe';
 import { BlobShadow } from '../island/IslandMonsters';
 import { ModelBoundary } from '../monsters/ModelBoundary';
-import { catPose, loop, restPose, type CatFrame, type RoutePoint } from './cat';
-import { applyPose, readRig } from './catRig';
+import { catPose, loop, restPose, stretch, type CatFrame, type RoutePoint } from './cat';
+import { applyPose, readRig, type CatKind } from './catRig';
 import { MINING_DIR } from './manifest';
 import { prefersReducedMotion } from './motion';
 
-export const CAT_URL = `${MINING_DIR}/cat.glb`;
-/** The cat's size on the island: a fat cat about as tall as a working monster and wider, so it reads from the start view. */
+/** A cat's size on the island: about as tall as a working monster, so it reads from the start view. */
 export const CAT_SCALE = 1.5;
 
+export interface CatSpec {
+  kind: CatKind;
+  /** The stretch of the terrain's route it keeps to, as shares of the route's length. The stretches do not touch, so two cats never meet. */
+  span: readonly [from: number, to: number];
+  /** How many seconds into its round it is when the island is drawn. */
+  start: number;
+}
+
+/** The island's cats (samples): the thief prowls from the pier inland, the engineer goes over the bridge to Mỏ sắt. */
+export const CATS: readonly CatSpec[] = [
+  { kind: 'thief', span: [0.03, 0.46], start: 0 },
+  { kind: 'engineer', span: [0.56, 1], start: 12 },
+];
+
+export const catUrl = (kind: CatKind) => `${MINING_DIR}/cat-${kind}.glb`;
+
 /**
- * With the test probe on, the cat's clock can stand at a time (screenshots, tests): `cat=<seconds>` in the address,
+ * With the test probe on, the cats' clock can stand at a time (screenshots, tests): `cat=<seconds>` in the address,
  * or `window.__catSeconds` set while the page runs (a strip of frames without reloading). Read once: the probe's
  * switch and the address do not change while the page lives.
  */
@@ -30,14 +45,14 @@ function pinnedClock(): (() => number | null) | null {
   };
 }
 
-/** Starts the file's download early, beside the terrain's, so the cat is there when the ground is. */
-export function preloadCat(): void {
-  (useGLTF as unknown as { preload?: (url: string) => void }).preload?.(CAT_URL);
+/** Starts the files' downloads early, beside the terrain's, so the cats are there when the ground is. */
+export function preloadCats(): void {
+  for (const cat of CATS) (useGLTF as unknown as { preload?: (url: string) => void }).preload?.(catUrl(cat.kind));
 }
 
-function LoadedCat({ points }: { points: readonly RoutePoint[] }) {
-  const gltf = useGLTF(CAT_URL);
-  const route = useMemo(() => loop(points), [points]);
+function LoadedCat({ points, cat }: { points: readonly RoutePoint[]; cat: CatSpec }) {
+  const gltf = useGLTF(catUrl(cat.kind));
+  const route = useMemo(() => loop(stretch(points, cat.span[0], cat.span[1])), [points, cat]);
   // A skeleton-aware copy: the skin's geometry and materials stay shared with the cached file, the bones are this cat's own.
   const rig = useMemo(() => {
     const copy = cloneSkinned(gltf.scene);
@@ -47,10 +62,7 @@ function LoadedCat({ points }: { points: readonly RoutePoint[] }) {
     });
     return readRig(copy);
   }, [gltf.scene]);
-  const frame = useMemo<CatFrame | null>(
-    () => rig && { front: rig.frame.front * CAT_SCALE, back: rig.frame.back * CAT_SCALE, halfFront: rig.frame.halfFront * CAT_SCALE, halfBack: rig.frame.halfBack * CAT_SCALE },
-    [rig],
-  );
+  const frame = useMemo<CatFrame | null>(() => rig && { half: rig.frame.half * CAT_SCALE }, [rig]);
   // This cat's own skeleton sends its bone matrices to the GPU as a texture: released when the cat leaves (the
   // renderer makes it again if the skeleton is drawn again). The geometry and materials are the cached file's.
   useEffect(() => {
@@ -70,16 +82,16 @@ function LoadedCat({ points }: { points: readonly RoutePoint[] }) {
     const g = root.current;
     if (!g || !rig || !frame) return;
     clock.current += Math.min(delta, 0.25);
-    const seconds = pinned?.() ?? clock.current;
-    if (still) applyPose(rig, g, restPose(route, frame), 0, 0);
-    else applyPose(rig, g, catPose(route, frame, seconds), seconds, 1);
+    const seconds = (pinned?.() ?? clock.current) + cat.start;
+    if (still) applyPose(rig, g, restPose(route, frame), 0, 0, cat.kind);
+    else applyPose(rig, g, catPose(route, frame, seconds), seconds, 1, cat.kind);
   });
 
   if (!rig) return null;
   return (
-    <group ref={root} name="mining-cat" scale={CAT_SCALE}>
+    <group ref={root} name={`mining-cat-${cat.kind}`} scale={CAT_SCALE}>
       <primitive object={rig.scene} />
-      <group scale={[0.95, 1, 1.25]}>
+      <group scale={0.62}>
         <BlobShadow />
       </group>
     </group>
@@ -87,18 +99,22 @@ function LoadedCat({ points }: { points: readonly RoutePoint[] }) {
 }
 
 /**
- * The island's cat (a sample): a fat tabby that walks the terrain's route from the pier over the bridge to Mỏ sắt
- * and back, and lies down for a while at each end. Drawn only on the terrain (the route's heights are the
- * terrain's); a file that fails, is late, or has no skeleton draws nothing. With reduced motion it lies at the
- * start of the route.
+ * The island's cats (samples): upright cats with a job each, walking their own stretch of the terrain's route and
+ * busy for a while at each end of it. Drawn only on the terrain (the route's heights are the terrain's); a file
+ * that fails, is late, or has no skeleton draws no cat and leaves the other one alone. With reduced motion each
+ * stands at the start of its stretch.
  */
-export function MiningCat({ points }: { points: readonly RoutePoint[] }) {
+export function MiningCats({ points }: { points: readonly RoutePoint[] }) {
   if (points.length < 2) return null;
   return (
-    <ModelBoundary fallback={null}>
-      <Suspense fallback={null}>
-        <LoadedCat points={points} />
-      </Suspense>
-    </ModelBoundary>
+    <>
+      {CATS.map((cat) => (
+        <ModelBoundary key={cat.kind} fallback={null}>
+          <Suspense fallback={null}>
+            <LoadedCat points={points} cat={cat} />
+          </Suspense>
+        </ModelBoundary>
+      ))}
+    </>
   );
 }

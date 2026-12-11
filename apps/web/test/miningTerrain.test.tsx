@@ -25,8 +25,8 @@ vi.mock('@react-three/drei', async (orig) => ({
   ...(await orig<typeof import('@react-three/drei')>()),
   useGLTF: (url: string) => {
     load.urls.push(url);
-    if (url.endsWith('cat.glb')) {
-      // The cat's skeleton, as bare nodes: each leg is a chain hanging 0.1 per bone, the rest sit on the root.
+    if (/cat-\w+\.glb$/.test(url)) {
+      // A cat's skeleton, as bare nodes: each leg is a chain hanging 0.1 per bone, the rest sit on the root.
       const cat = new Group();
       cat.name = 'cat';
       const bone = (name: string, parent: Group, x = 0, y = 0, z = 0) => {
@@ -36,10 +36,8 @@ vi.mock('@react-three/drei', async (orig) => ({
         parent.add(b);
         return b;
       };
-      for (const name of ['body', 'pelvis', 'chest', 'belly', 'head', 'earL', 'earR', 'tail1', 'tail2', 'tail3', 'tail4']) bone(name, cat, 0, 0.3, 0);
-      for (const [leg, x, z] of [['FL', 0.16, 0.2], ['FR', -0.16, 0.2], ['BL', 0.18, -0.22], ['BR', -0.18, -0.22]] as const) {
-        bone(`paw${leg}`, bone(`leg${leg}2`, bone(`leg${leg}1`, cat, x, 0.3, z), 0, -0.15, 0), 0, -0.11, 0);
-      }
+      for (const name of ['hips', 'chest', 'head', 'cape', 'earL', 'earR', 'armL1', 'armL2', 'armR1', 'armR2', 'tail1', 'tail2', 'tail3']) bone(name, cat, 0, 0.3, 0);
+      for (const [leg, x] of [['L', 0.1], ['R', -0.1]] as const) bone(`foot${leg}`, bone(`leg${leg}2`, bone(`leg${leg}1`, cat, x, 0.25, 0), 0, -0.1, 0), 0, -0.1, 0);
       return { scene: cat };
     }
     if (url.endsWith('scatter.glb')) {
@@ -173,9 +171,9 @@ describe('the ground of the mining island', () => {
     expect(onPending).not.toHaveBeenCalled();
   });
 
-  it('the cat is on the island only when the terrain is drawn and brings a walking route', async () => {
-    const has = (r: Awaited<ReturnType<typeof world>>) => r.scene.findAll((n) => n.instance.name === 'mining-cat').length;
-    expect(has(await world({ version: 1, files: {}, terrain: { ...TERRAIN, walk: WALK } }))).toBe(1);
+  it('the cats are on the island only when the terrain is drawn and brings a walking route', async () => {
+    const has = (r: Awaited<ReturnType<typeof world>>) => r.scene.findAll((n) => String(n.instance.name).startsWith('mining-cat-')).length;
+    expect(has(await world({ version: 1, files: {}, terrain: { ...TERRAIN, walk: WALK } }))).toBe(2);
     expect(has(await world({ version: 1, files: {}, terrain: TERRAIN }))).toBe(0);
     expect(has(await world({ version: 1, files: {} }))).toBe(0);            // the flat stand-in ground: no route to walk
   });

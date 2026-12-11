@@ -1,14 +1,41 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CAT_DUTY, CAT_LANE, CAT_REST_S, CAT_SPEED, CAT_STRIDE, LEGS, catBody, catClock, catPeriod, catPose, footAt, gaitOf, loop, restPose,
+  CAT_DUTY, CAT_LANE, CAT_REST_S, CAT_SPEED, CAT_STRIDE, LEGS, catBody, catClock, catPeriod, catPose, footAt, gaitOf, loop, restPose, stretch,
   type CatFrame, type Leg, type RoutePoint,
 } from '../src/mining/cat';
 
 const straight: RoutePoint[] = [[0, 0.5, 0], [0, 0.5, 10], [0, 0.5, 20]];
 const bent: RoutePoint[] = [[0, 0, 0], [0, 0, 6], [2, 0.3, 9], [6, 0.6, 10], [12, 0.6, 10]];
-/** Shoulders 0.3 ahead of the cat's centre, hips 0.33 behind; the feet 0.24 and 0.27 to each side. */
-const frame: CatFrame = { front: 0.3, back: 0.33, halfFront: 0.24, halfBack: 0.27 };
+/** The cat walks upright: its feet stand 0.15 to each side of its middle. */
+const frame: CatFrame = { half: 0.15 };
 const CAP = Math.PI * CAT_LANE;
+
+describe('a stretch of the route', () => {
+  it('is the part of the route between two shares of its length, with its ends cut where they fall', () => {
+    expect(stretch(straight, 0.25, 0.75)).toEqual([[0, 0.5, 5], [0, 0.5, 10], [0, 0.5, 15]]);
+    expect(stretch(straight, 0, 1)).toEqual(straight);
+    expect(stretch(straight, 0.5, 1)).toEqual([[0, 0.5, 10], [0, 0.5, 20]]);
+  });
+
+  it('takes the heights of the ground at its ends, and measures along the ground', () => {
+    const cut = stretch([[0, 0, 0], [0, 2, 20], [10, 2, 20]], 0.25, 0.5);
+    expect(cut[0]![1]).toBeCloseTo(0.75, 9);
+    expect(cut[0]![2]).toBeCloseTo(7.5, 9);
+    expect(cut[1]![1]).toBeCloseTo(1.5, 9);
+    expect(cut).toHaveLength(2);
+  });
+
+  it('two stretches with a gap between their shares do not touch', () => {
+    const [a, b] = [stretch(bent, 0, 0.45), stretch(bent, 0.55, 1)];
+    const [end, start] = [a[a.length - 1]!, b[0]!];
+    expect(Math.hypot(start[0] - end[0], start[2] - end[2])).toBeGreaterThan(1);
+  });
+
+  it('needs a part with some length', () => {
+    expect(() => stretch(straight, 0.5, 0.5)).toThrow(/share/);
+    expect(() => stretch(straight, -0.1, 0.5)).toThrow(/share/);
+  });
+});
 
 describe('the cat\'s loop', () => {
   it('goes out on the right of the route, turns round the far end in a half circle, and comes back on the other side', () => {
@@ -47,7 +74,7 @@ describe('the cat\'s loop', () => {
 describe('the cat\'s clock', () => {
   const l = loop(straight);
 
-  it('walks to the far stop, lies down, walks on to the near stop, lies down: one round is one loop', () => {
+  it('walks to the far stop, is busy there, walks on to the near stop, is busy there: one round is one loop', () => {
     const T = catPeriod(l);
     expect(catClock(l, 0)).toEqual({ distance: 0, speed: 0, rest: 0 });
     const far = catClock(l, T / 2 - CAT_REST_S / 2);
@@ -80,18 +107,17 @@ describe('the cat\'s walk', () => {
   const g = gaitOf(l);
   const swinging = (phase: number) => LEGS.filter((leg) => footAt(l, frame, leg, g.distance(phase)).swing > 0);
 
-  it('is a four-beat walk: back left, front left, back right, front right lift one after another, a quarter cycle apart', () => {
+  it('is a walk on two feet: the left and the right lift in turn, half a cycle apart', () => {
     // A foot is in the air for the last (1 - CAT_DUTY) of its cycle; the middle of each leg's swing:
-    expect(swinging(5.9)).toEqual(['bl']);
-    expect(swinging(5.65)).toEqual(['fl']);
-    expect(swinging(5.4)).toEqual(['br']);
-    expect(swinging(5.15)).toEqual(['fr']);
+    expect(swinging(5.8)).toEqual(['l']);
+    expect(swinging(5.3)).toEqual(['r']);
   });
 
-  it('keeps at least three feet on the ground, and all four at a whole cycle', () => {
+  it('always has a foot on the ground, and both between two steps and at a whole cycle', () => {
     for (let p = 3; p < 5; p += 0.01) expect(swinging(p).length).toBeLessThanOrEqual(1);
     expect(swinging(4)).toEqual([]);
-    expect(CAT_DUTY).toBeGreaterThan(0.75);
+    expect(swinging(4.55)).toEqual([]);
+    expect(CAT_DUTY).toBeGreaterThan(0.5);
   });
 
   it('takes whole step cycles between the stops, close to the cat\'s stride', () => {
@@ -125,49 +151,43 @@ describe('the cat\'s walk', () => {
   it('a foot in the air travels from its last place to its next, highest in the middle', () => {
     const s = loop(straight);
     const gs = gaitOf(s);
-    const at = (p: number) => footAt(s, frame, 'bl', gs.distance(p));
-    const [from, mid, to] = [at(6.5), at(6.9), at(7.2)];
+    const at = (p: number) => footAt(s, frame, 'l', gs.distance(p));
+    const [from, mid, to] = [at(6.5), at(6.8), at(7.1)];
     expect(mid.swing).toBeCloseTo(0.5, 6);
     expect(mid.lift).toBeCloseTo(1, 6);
     expect(mid.z).toBeCloseTo((from.z + to.z) / 2, 6);
     expect(to.z - from.z).toBeCloseTo(s.stop / gs.cycles[0], 6);       // one stride ahead
-    expect(at(6.82).lift).toBeGreaterThan(0);
-    expect(at(6.82).lift).toBeLessThan(mid.lift);
+    expect(at(6.7).lift).toBeGreaterThan(0);
+    expect(at(6.7).lift).toBeLessThan(mid.lift);
   });
 
-  it('a foot is planted where its hip will be in the middle of its time on the ground', () => {
+  it('a foot is planted beside where the body will be in the middle of its time on the ground', () => {
     const s = loop(straight);
     const gs = gaitOf(s);
-    for (const [leg, side, along, half] of [['bl', 1, -frame.back, frame.halfBack], ['fr', -1, frame.front, frame.halfFront]] as const) {
-      const p = 9 - { bl: 0, fl: 0.25, br: 0.5, fr: 0.75 }[leg] + CAT_DUTY / 2;            // the middle of the leg's stance
-      const d = gs.distance(p);
-      const [f, b] = [footAt(s, frame, leg, d), catBody(s, frame, d)];
+    for (const [leg, side, lands] of [['l', 1, 0], ['r', -1, 0.5]] as const) {
+      const d = gs.distance(9 - lands + CAT_DUTY / 2);                  // the middle of the leg's stance
+      const [f, b] = [footAt(s, frame, leg, d), catBody(s, d)];
       expect(f.swing).toBe(0);
-      expect(f.z).toBeCloseTo(b.z + along, 6);
-      expect(f.x).toBeCloseTo(b.x + side * half, 6);       // the left is +x on the way out
+      expect(f.z).toBeCloseTo(b.z, 6);
+      expect(f.x).toBeCloseTo(b.x + side * frame.half, 6);              // the left is +x on the way out
     }
   });
 });
 
 describe('the cat\'s body', () => {
-  it('lies along the loop from its hips to its shoulders', () => {
+  it('stands on the loop and faces along it', () => {
     const s = loop(straight);
-    const b = catBody(s, frame, CAP + 8);
+    const b = catBody(s, CAP + 8);
     expect(b.x).toBeCloseTo(-CAT_LANE, 3);
     expect(b.y).toBeCloseTo(0.5, 9);
     expect(b.yaw).toBeCloseTo(0, 3);
-    expect(b.pitch).toBeCloseTo(0, 9);
-    expect(b.bend).toBeCloseTo(0, 3);
+    expect(b.slope).toBeCloseTo(0, 9);
   });
 
-  it('pitches with a slope and bends through a turn', () => {
+  it('knows the slope it walks on: up on the way up, down on the way back', () => {
     const hill = loop([[0, 0, 0], [0, 2, 20]]);
-    const up = catBody(hill, frame, CAP + 8);
-    expect(up.pitch).toBeCloseTo(Math.atan(0.1), 2);           // nose up on the way up
-    expect(catBody(hill, frame, hill.stop + CAP + 8).pitch).toBeCloseTo(-Math.atan(0.1), 2);
-    const s = loop(straight);
-    const turning = catBody(s, frame, s.stop + CAP / 2);
-    expect(Math.abs(turning.bend)).toBeGreaterThan(0.5);
+    expect(catBody(hill, CAP + 8).slope).toBeCloseTo(Math.atan(0.1), 2);
+    expect(catBody(hill, hill.stop + CAP + 8).slope).toBeCloseTo(-Math.atan(0.1), 2);
   });
 });
 
@@ -179,12 +199,12 @@ describe('the cat at a time', () => {
     const c = catClock(l, 6);
     expect(p.moving).toBeCloseTo(1, 6);
     expect(p.rest).toBe(0);
-    expect(p.body).toEqual(catBody(l, frame, c.distance));
+    expect(p.body).toEqual(catBody(l, c.distance));
     for (const leg of LEGS) expect(p.feet[leg]).toEqual(footAt(l, frame, leg, c.distance));
     expect(p.phase).toBeCloseTo(gaitOf(l).phase(c.distance), 9);
   });
 
-  it('at a stop it lies down on four planted feet and stays where it is', () => {
+  it('at a stop it is busy on two planted feet and stays where it is', () => {
     const T = catPeriod(l);
     const [a, b] = [catPose(l, frame, T / 2 - CAT_REST_S + 1), catPose(l, frame, T / 2 - 1)];
     for (const p of [a, b]) {
@@ -200,11 +220,11 @@ describe('the cat at a time', () => {
     expect(catPose(l, frame, T / 2 - CAT_REST_S / 2).rest).toBe(1);
   });
 
-  it('with reduced motion it lies at the near stop', () => {
+  it('with reduced motion it stands at the near stop', () => {
     const p = restPose(l, frame);
-    expect(p.rest).toBe(1);
+    expect(p.rest).toBe(0);
     expect(p.moving).toBe(0);
-    expect(p.body).toEqual(catBody(l, frame, 0));
+    expect(p.body).toEqual(catBody(l, 0));
     for (const leg of LEGS) expect(p.feet[leg].swing).toBe(0);
   });
 });

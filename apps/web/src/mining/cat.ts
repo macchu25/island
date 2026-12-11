@@ -1,29 +1,29 @@
 /*
- * Where the mining island's cat is and where each of its feet stands at a time: pure numbers, no three.js.
+ * Where one of the mining island's cats is and where each of its feet stands at a time: pure numbers, no three.js.
  *
- * The cat walks a closed loop made from the route that comes with the terrain (manifest `terrain.walk`): out on the
- * right of the route, round the far end, back on the other side, round the near end. It lies down for a while at
- * the end of each side. Its walk is a cat's: four beats (back left, front left, back right, front right), each foot
- * on the ground for most of its cycle and planted at a fixed place on the ground while it is down. Everything is a
- * function of the time, so a test or a screenshot can stand at any moment. MiningCat.tsx bends the skeleton to it.
+ * A cat walks upright on a closed loop made from a stretch of the route that comes with the terrain (manifest
+ * `terrain.walk`): out on the right of the route, round the far end, back on the other side, round the near end.
+ * It is busy for a while at the end of each side. Its walk has two beats (left, right), each foot on the ground
+ * for more than half its cycle and planted at a fixed place on the ground while it is down. Everything is a
+ * function of the time, so a test or a screenshot can stand at any moment. MiningCats.tsx bends the skeleton to it.
  */
 
 /** Ground units per second at a full walk. */
-export const CAT_SPEED = 0.7;
-/** Seconds lying at each stop. */
-export const CAT_REST_S = 8;
-/** Ground covered by one step cycle (all four feet once). The real stride is the nearest that fits the loop. */
-export const CAT_STRIDE = 0.38;
-/** The share of a cycle a foot is on the ground. Over 0.75, three feet are always down. */
-export const CAT_DUTY = 0.8;
-/** How far from the route's middle the cat keeps, to its right. Small: the cat is 1 wide and a bridge deck 1.5. */
-export const CAT_LANE = 0.12;
+export const CAT_SPEED = 0.55;
+/** Seconds busy at each stop. */
+export const CAT_REST_S = 7;
+/** Ground covered by one step cycle (both feet once). The real stride is the nearest that fits the loop. */
+export const CAT_STRIDE = 0.36;
+/** The share of a cycle a foot is on the ground. Over 0.5, the cat never has both feet in the air. */
+export const CAT_DUTY = 0.6;
+/** How far from the route's middle a cat keeps, to its right. Small: a cat is 1 wide and a bridge deck 1.5. */
+export const CAT_LANE = 0.1;
 /** Seconds to gather speed, and to slow to a stop. */
-const ACCEL_S = 1.4;
-/** Seconds to lie down, and to get up, inside a rest. */
-const LIE_S = 1.3;
+const ACCEL_S = 1.0;
+/** Seconds to settle into its work, and to straighten up again, inside a rest. */
+const LIE_S = 0.9;
 /** The heading at a point is the mean direction of the line this far behind and ahead of it. */
-const TURN_SPAN = 0.45;
+const TURN_SPAN = 0.3;
 const TURN_SAMPLES = 6;
 /** Straight pieces in each half circle at the loop's ends. */
 const CAP_STEPS = 12;
@@ -45,17 +45,14 @@ export interface Loop {
   at(distance: number): TrackPoint;
 }
 
-export const LEGS = ['bl', 'fl', 'br', 'fr'] as const;
+export const LEGS = ['l', 'r'] as const;
 export type Leg = (typeof LEGS)[number];
-/** When in the cycle each foot comes down: the walk's four beats. */
-const LEG_PHASE: Record<Leg, number> = { bl: 0, fl: 0.25, br: 0.5, fr: 0.75 };
+/** When in the cycle each foot comes down: the walk's two beats. */
+const LEG_PHASE: Record<Leg, number> = { l: 0, r: 0.5 };
 
-/** The cat's build, in ground units: shoulders ahead of its centre, hips behind it, and half the width between a pair of feet. */
+/** The cat's build, in ground units: half the width between its feet. */
 export interface CatFrame {
-  front: number;
-  back: number;
-  halfFront: number;
-  halfBack: number;
+  half: number;
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -63,7 +60,29 @@ const smooth = (v: number) => {
   const t = clamp01(v);
   return t * t * (3 - 2 * t);
 };
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * The part of a route between two shares (0 to 1) of its length along the ground: each cat keeps to its own
+ * stretch, so two cats never meet.
+ */
+export function stretch(points: readonly RoutePoint[], from: number, to: number): RoutePoint[] {
+  if (!(from >= 0 && to <= 1 && to > from)) throw new Error('a stretch runs from a share to a greater share, both within 0 and 1');
+  const run: number[] = [0];
+  for (let i = 1; i < points.length; i += 1) run.push(run[i - 1]! + Math.hypot(points[i]![0] - points[i - 1]![0], points[i]![2] - points[i - 1]![2]));
+  const total = run[run.length - 1]!;
+  const [a, b] = [from * total, to * total];
+  const cut = (d: number): RoutePoint => {
+    let i = 1;
+    while (i < points.length - 1 && run[i]! < d) i += 1;
+    const [p, q] = [points[i - 1]!, points[i]!];
+    const span = run[i]! - run[i - 1]!;
+    const t = span > 0 ? (d - run[i - 1]!) / span : 0;
+    return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+  };
+  const eps = 1e-9 * Math.max(1, total);
+  const inside = points.filter((_, i) => run[i]! > a + eps && run[i]! < b - eps);
+  return [from === 0 ? points[0]! : cut(a), ...inside, to === 1 ? points[points.length - 1]! : cut(b)];
+}
 
 export function loop(points: readonly RoutePoint[], lane: number = CAT_LANE): Loop {
   if (points.length < 2) throw new Error('a route needs two points');
@@ -131,7 +150,7 @@ export function loop(points: readonly RoutePoint[], lane: number = CAT_LANE): Lo
   };
 }
 
-/** The step cycle along the loop: a whole number of cycles on each side, so the cat stands on four feet at both stops. */
+/** The step cycle along the loop: a whole number of cycles on each side, so the cat stands on both feet at both stops. */
 export interface Gait {
   cycles: readonly [out: number, back: number];
   /** The cycle count at a distance (it keeps growing round after round). */
@@ -175,13 +194,10 @@ export interface Foot {
   cycle: number;
 }
 
-/** Where a foot stands in one of its cycles: under its hip as the hip will be half way through the foot's time down. */
+/** Where a foot stands in one of its cycles: beside the body as the body will be half way through the foot's time down. */
 function plant(l: Loop, f: CatFrame, leg: Leg, cycle: number) {
-  const front = leg === 'fl' || leg === 'fr';
-  const left = leg === 'fl' || leg === 'bl';
-  const d = gaitOf(l).distance(cycle - LEG_PHASE[leg] + CAT_DUTY / 2);
-  const p = l.at(d + (front ? f.front : -f.back));
-  const reach = (left ? 1 : -1) * (front ? f.halfFront : f.halfBack);
+  const p = l.at(gaitOf(l).distance(cycle - LEG_PHASE[leg] + CAT_DUTY / 2));
+  const reach = leg === 'l' ? f.half : -f.half;
   return { x: p.x + Math.cos(p.yaw) * reach, y: p.y, z: p.z - Math.sin(p.yaw) * reach };
 }
 
@@ -198,31 +214,23 @@ export function footAt(l: Loop, f: CatFrame, leg: Leg, distance: number): Foot {
 }
 
 export interface CatBody extends TrackPoint {
-  /** Nose up, in radians, on a slope. */
-  pitch: number;
-  /** How much the loop turns between the hips and the shoulders: the spine bends by this. */
-  bend: number;
+  /** The slope of the ground it walks on, in radians: up is positive. */
+  slope: number;
 }
 
-export function catBody(l: Loop, f: CatFrame, distance: number): CatBody {
-  const [s, h] = [l.at(distance + f.front), l.at(distance - f.back)];
-  const k = f.back / (f.front + f.back);
-  const [dx, dz] = [s.x - h.x, s.z - h.z];
-  return {
-    x: h.x + dx * k,
-    y: h.y + (s.y - h.y) * k,
-    z: h.z + dz * k,
-    yaw: Math.atan2(dx, dz),
-    pitch: Math.atan2(s.y - h.y, Math.hypot(dx, dz) || 1),
-    bend: wrap(s.yaw - h.yaw),
-  };
+/** How far behind and ahead of the cat the ground's slope is read. */
+const SLOPE_SPAN = 0.25;
+
+export function catBody(l: Loop, distance: number): CatBody {
+  const [here, a, b] = [l.at(distance), l.at(distance - SLOPE_SPAN), l.at(distance + SLOPE_SPAN)];
+  return { ...here, slope: Math.atan2(b.y - a.y, Math.hypot(b.x - a.x, b.z - a.z) || 1) };
 }
 
 export interface CatClock {
   /** Ground covered since the start; it keeps growing round after round. */
   distance: number;
   speed: number;
-  /** 0 on its feet, 1 lying down. */
+  /** 0 walking or standing, 1 busy with its work at a stop. */
   rest: number;
 }
 
@@ -274,13 +282,13 @@ export interface CatPose {
   phase: number;
   /** 0 standing, 1 at a full walk. */
   moving: number;
-  /** 0 on its feet, 1 lying down. */
+  /** 0 walking or standing, 1 busy with its work at a stop. */
   rest: number;
 }
 
 function poseAt(l: Loop, f: CatFrame, c: CatClock): CatPose {
   const feet = Object.fromEntries(LEGS.map((leg) => [leg, footAt(l, f, leg, c.distance)])) as Record<Leg, Foot>;
-  return { body: catBody(l, f, c.distance), feet, phase: gaitOf(l).phase(c.distance), moving: c.speed / CAT_SPEED, rest: c.rest };
+  return { body: catBody(l, c.distance), feet, phase: gaitOf(l).phase(c.distance), moving: c.speed / CAT_SPEED, rest: c.rest };
 }
 
 /** The cat `seconds` after it set out from the near stop. */
@@ -288,7 +296,7 @@ export function catPose(l: Loop, f: CatFrame, seconds: number): CatPose {
   return poseAt(l, f, catClock(l, seconds));
 }
 
-/** With reduced motion: lying at the near stop. */
+/** With reduced motion: standing at the near stop. */
 export function restPose(l: Loop, f: CatFrame): CatPose {
-  return poseAt(l, f, { distance: 0, speed: 0, rest: 1 });
+  return poseAt(l, f, { distance: 0, speed: 0, rest: 0 });
 }
