@@ -45,7 +45,8 @@ async function zoomTowards(page: Page, node: string, steps: number) {
 }
 
 test('the island shows all 46 owned species as .glb models; clicking one opens its own detail', async ({ page }) => {
-  test.setTimeout(300_000);
+  // This case captures 46 models across multiple scene reloads under software WebGL.
+  test.setTimeout(480_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await register(page, 'island');
@@ -188,7 +189,16 @@ test('the workshop building opens the workshop panel; the island draws no frames
   await centreOn(page, 'building-workshop');
   await page.screenshot({ path: `${OUT}island-workshop.png` });
   expect(await framesOver(page, 10), 'the island draws while no room is open').toBeGreaterThan(0);
-  const camera = await islandProbe(page, (pr: Probe) => pr.camera());
+  const cameraState = () => islandProbe(page, (pr: Probe) => pr.camera());
+  // Wait for the workshop pan to settle before comparing the view across the room.
+  let camera = await cameraState();
+  await expect.poll(async () => {
+    await framesOver(page, 3);
+    const next = await cameraState();
+    const shift = Math.hypot(next.target.x - camera.target.x, next.target.z - camera.target.z);
+    camera = next;
+    return shift;
+  }, { timeout: 30_000 }).toBeLessThan(0.002);
   const pt = await pointAt(page, 'building-workshop', 1.5);
   await page.mouse.click(pt.x, pt.y);
   const dialog = page.getByRole('dialog', { name: 'Xưởng chế tạo' });

@@ -39,8 +39,10 @@ test('title screen: wordmark, five monsters, tabs and the form; the game chunk l
 
   await page.getByLabel('Email').fill(user.email);
   await page.getByLabel('Mật khẩu').fill(user.password);
+  const login = page.waitForResponse('**/api/auth/login');
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await expect(page.getByRole('banner').getByText(user.displayName)).toBeVisible();
+  expect((await login).ok()).toBe(true);
+  await expect(page.getByRole('banner').getByText(user.displayName)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('banner').getByLabel('Số Xu')).toHaveText('200 Xu');
   await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
 });

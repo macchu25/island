@@ -12,7 +12,7 @@ const DIR = `${join(__dirname, '../public/assets/mining')}/`;
 
 interface Entry {
   file: string; tris: number; bytes: number; drawCalls: number; yardTop: number; glows: { kind: string; x: number; y: number; z: number; when?: string }[]; crates?: { x: number; z: number };
-  motions?: { node: string; kind: string }[]; states?: { node: string; when: string }[]; vapours?: { kind: string }[]; top?: number;
+  motions?: { node: string; kind: string; a: number[]; b: number[]; period: number }[]; states?: { node: string; when: string }[]; vapours?: { kind: string }[]; top?: number;
 }
 interface ScatterEntry { file: string; bytes: number; kinds: { name: string; count: number; tris: number }[]; clear: number; lowest: number }
 interface TerrainEntry { file: string; tris: number; bytes: number; drawCalls: number; sites: Record<string, [number, number, number]>; river: { top: number; mouth: number }; heights: { x0: number; z0: number; step: number; nx: number; nz: number; y: number[] } }
@@ -29,7 +29,7 @@ describe('shipped mining files', () => {
   it('the manifest lists Mỏ sắt, and every listed mine is a site of the layout with its file on disk', () => {
     const m = manifest();
     expect(m.version).toBe(1);
-    expect(Object.keys(m.files)).toContain('iron');
+    expect(Object.keys(m.files).sort()).toEqual(Object.keys(MINING_LAYOUT.sites).sort());
     for (const [id, f] of Object.entries(m.files)) {
       expect(MINING_LAYOUT.sites[id], id).toBeDefined();
       expect(f.file).toBe(`${id}.glb`);
@@ -258,5 +258,71 @@ describe('salt', () => {
     expect(f.states?.find((s) => s.node === 'long-dry')?.when).toBe('trip:long');
     expect(f.glows.filter((g) => g.kind === 'lantern').length).toBeGreaterThanOrEqual(2);
     expect(gltf(f.file).materials.map((m) => m.name)).toContain('water');
+  });
+});
+
+describe('sand', () => {
+  it('moves sand one short repeat along the belt and keeps a low silhouette', () => {
+    const f = manifest().files.sand!;
+    expect(f).toBeDefined();
+    const belt = f.motions?.find(m => m.node === 'belt-load');
+    expect(belt?.kind).toBe('loop');
+    expect(Math.hypot(...belt!.b.map((v, i) => v - belt!.a[i]!))).toBeLessThan(1);
+    expect(f.states ?? []).toHaveLength(0);
+    expect(f.top).toBeLessThan(2.2);
+  });
+});
+
+describe('copper', () => {
+  it('hangs two lamps and lights the occupied tunnel', () => {
+    const f = manifest().files.copper!;
+    expect(f).toBeDefined();
+    expect(f.motions?.filter(m => m.kind === 'sway').map(m => m.node).sort()).toEqual(['lamp-deep', 'lamp-shallow']);
+    expect(f.glows.filter(g => g.when === 'trip:deep').length).toBeGreaterThanOrEqual(3);
+    expect(f.glows.filter(g => g.when === 'trip:shallow').length).toBeGreaterThanOrEqual(1);
+    expect(f.top).toBeGreaterThan(3);
+  });
+});
+
+describe('gold', () => {
+  it('ships the gold works and their rule effects', () => {
+    const f = manifest().files.gold!;
+    expect(f).toBeDefined();
+    expect(f.motions?.find(m => m.node === 'ripples')?.kind).toBe('loop');
+    expect(gltf(f.file).materials.map(m => m.name)).toContain('water');
+    expect(f.states ?? []).toHaveLength(0);
+  });
+});
+
+describe('air', () => {
+  it('ships the air works and their rule effects', () => {
+    const f = manifest().files.air!;
+    expect(f).toBeDefined();
+    expect(f.top).toBeGreaterThan(6);
+    expect(f.states).toContainEqual({node: 'frost', when: 'lab'});
+    expect(f.vapours?.filter(v => v.kind === 'cold').length).toBeGreaterThanOrEqual(2);
+    expect(f.vapours).toEqual(expect.arrayContaining([expect.objectContaining({kind: 'cold', when: 'lab'})]));
+  });
+});
+
+describe('well', () => {
+  it('ships the well works and their rule effects', () => {
+    const f = manifest().files.well!;
+    expect(f).toBeDefined();
+    const swings = f.motions?.filter(m => m.kind === 'sway') ?? [];
+    expect(swings).toHaveLength(3);
+    expect(new Set(swings.map(m => m.period)).size).toBe(3);
+    expect(f.states).toContainEqual({node: 'tanks', when: 'lab'});
+    expect(f.top).toBeGreaterThan(3);
+  });
+});
+
+describe('volcano', () => {
+  it('ships the volcano works and their rule effects', () => {
+    const f = manifest().files.volcano!;
+    expect(f).toBeDefined();
+    expect(f.top).toBeGreaterThan(7);
+    expect(f.glows.filter(g => g.kind === 'fire').length).toBeGreaterThanOrEqual(3);
+    expect(f.vapours?.filter(v => v.kind === 'hot').length).toBeGreaterThanOrEqual(2);
   });
 });
