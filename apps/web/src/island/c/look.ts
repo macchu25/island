@@ -18,6 +18,12 @@ export function dirFrom(azimuthDeg: number, elevationDeg: number): Vector3 {
   return new Vector3(Math.cos(a) * Math.cos(e), Math.sin(e), -Math.sin(a) * Math.cos(e));
 }
 
+/**
+ * The home island's size over the 21 x 17 island the look's distances were tuned for (fog, sea): the larger of the
+ * two radius ratios. 36.5 x 29.5 gives 1.74.
+ */
+export const HOME_SCALE = Math.max(LAYOUT.island.rx / 21, LAYOUT.island.rz / 17);
+
 export const SUN = {
   azimuth: 158,
   elevation: 17,
@@ -29,11 +35,18 @@ export const SUN = {
   normalBias: 0.04,
   radius: 3,
   /**
-   * Shadow camera box (viewer values). The viewer centres it on the corner; here it is centred on the island
-   * centre, where the same box covers the whole island seen from a 17 degree sun: across the light about
-   * +-18 is needed (+-26 given), up the light about +-13 (+-18 given), along the light 40..80 (20..110 given).
+   * Shadow camera box around the island centre, in light space. The mining island's box (+-38 across the light,
+   * +-27 up it, for a 30 x 24 island) scaled by the home island's radii: +-46.2 x +-33.2 for 36.5 x 29.5. Along the
+   * light the island spans about 23..97 from the 60-unit sun (peaks included); 5..135 as on the mining island.
    */
-  box: { left: -26, right: 26, top: 18, bottom: -18, near: 20, far: 110 },
+  box: {
+    left: -38 * (LAYOUT.island.rx / 30),
+    right: 38 * (LAYOUT.island.rx / 30),
+    top: 27 * (LAYOUT.island.rz / 24),
+    bottom: -27 * (LAYOUT.island.rz / 24),
+    near: 5,
+    far: 135,
+  },
 } as const;
 
 export const FILL = { azimuth: SUN.azimuth + 160, elevation: 38, color: [0.55, 0.62, 1.0] as Rgb, intensity: 0.45 } as const;
@@ -50,8 +63,10 @@ export const SKY = {
   strength: 0.8,
 } as const;
 
-/** Fog colour = horizon x factor. */
+/** Fog colour = horizon x factor. Distances from the camera, tuned for the 21 x 17 island (the mining island keeps them). */
 export const FOG = { factor: 0.8, near: 90, far: 330 } as const;
+/** The home island's fog: FOG's distances times HOME_SCALE (157..574), so the far shore at the zoom-out limit stays clear. */
+export const HOME_FOG = { factor: FOG.factor, near: FOG.near * HOME_SCALE, far: FOG.far * HOME_SCALE } as const;
 
 export const TONE = { mapping: AgXToneMapping, exposure: 1.0 } as const;
 
@@ -59,12 +74,13 @@ export const TONE = { mapping: AgXToneMapping, exposure: 1.0 } as const;
 export const ENV_INTENSITY = 0.5;
 
 /**
- * The cheap sea drawn instead of the detailed water (the owner's call: water off unless `water=1`): one disc at
- * the exported water height, unlit single colour (linear RGB), fogged into the horizon, no shadow, no environment.
+ * The sea (the owner's call: no detailed sea water): one disc at the old exported water height, unlit single colour
+ * (linear RGB), fogged into the horizon, no shadow, no environment. Its radius (556) follows the home fog's far
+ * distance, so its edge is lost in the fog; the mining island draws the same disc.
  */
-export const FLAT_SEA = { color: [0.17, 0.28, 0.36] as Rgb, y: -1.25, radius: 320, segments: 64 } as const;
+export const FLAT_SEA = { color: [0.17, 0.28, 0.36] as Rgb, y: -1.25, radius: 320 * HOME_SCALE, segments: 64 } as const;
 
-/** Water material: the exported vertex colours (deep-teal gradient, foam) and roughness, stronger sky reflection. */
+/** Water material (the terrain's river and pond): the exported vertex colours and roughness, stronger sky reflection. */
 export const WATER = { envMapIntensity: 1.1, maxRoughness: 0.15 } as const;
 
 /** `glow:<kind>` meshes are drawn unlit: colour = exported emissive x this factor (the viewer's emissiveIntensity). */

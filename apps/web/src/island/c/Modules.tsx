@@ -11,6 +11,8 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
+import { scatterCount } from '../../mining/Terrain';
+import { terrainMaterial } from '../../mining/terrainMaterial';
 import { startView } from '../camera';
 import { e2eProbeEnabled } from '../E2EProbe';
 import { LAYOUT, type BuildingId } from '../layout';
@@ -29,7 +31,7 @@ declare global {
   }
 }
 
-/** Load keys: `base`, one per place file (a LAYOUT plot id), `scatter`. */
+/** Load keys: `terrain`, one per place file (a LAYOUT plot id), `scatter`. */
 export type ModuleKey = string;
 
 /**
@@ -38,29 +40,29 @@ export type ModuleKey = string;
  */
 export interface FileCounts { loaded: number; failed: number; total: number; texturesFailed: number }
 
-const BUILDINGS = LAYOUT.buildings as Record<string, { x: number; z: number } | undefined>;
-const HABITATS = LAYOUT.habitats as Record<string, { x: number; z: number } | undefined>;
+const BUILDINGS = LAYOUT.buildings as Record<string, { x: number; y: number; z: number } | undefined>;
+const HABITATS = LAYOUT.habitats as Record<string, { x: number; y: number; z: number } | undefined>;
 
-/** Plot centre of a place key (building or habitat), or null when LAYOUT has no such plot. */
-export function plotOf(key: string): { x: number; z: number; building: boolean } | null {
+/** Plot centre of a place key (building or habitat) at its ground height, or null when LAYOUT has no such plot. */
+export function plotOf(key: string): { x: number; y: number; z: number; building: boolean } | null {
   const b = BUILDINGS[key];
-  if (b) return { x: b.x, z: b.z, building: true };
+  if (b) return { x: b.x, y: b.y, z: b.z, building: true };
   const h = HABITATS[key];
-  return h ? { x: h.x, z: h.z, building: false } : null;
+  return h ? { x: h.x, y: h.y, z: h.z, building: false } : null;
 }
 
-/** Load order: base, then place files nearest the start view target first, then scatter. */
+/** Load order: the terrain, then place files nearest the start view target first, then scatter. */
 export function loadOrder(manifest: IslandCManifest, target: { x: number; z: number }): ModuleKey[] {
   const places = Object.keys(manifest.files)
-    .filter((k) => k !== 'base' && plotOf(k))
+    .filter((k) => plotOf(k))
     .map((k) => ({ k, d: Math.hypot(plotOf(k)!.x - target.x, plotOf(k)!.z - target.z) }))
     .sort((a, b) => a.d - b.d || a.k.localeCompare(b.k))
     .map((p) => p.k);
-  return ['base', ...places, ...(manifest.scatter ? ['scatter'] : [])];
+  return ['terrain', ...places, ...(manifest.scatter ? ['scatter'] : [])];
 }
 
 const urlOf = (manifest: IslandCManifest, key: ModuleKey) =>
-  `${ISLAND_C_DIR}/${key === 'scatter' ? manifest.scatter!.file : manifest.files[key]!.file}`;
+  `${ISLAND_C_DIR}/${key === 'terrain' ? manifest.terrain.file : key === 'scatter' ? manifest.scatter!.file : manifest.files[key]!.file}`;
 
 /**
  * Code-defined looks for the non-slot materials. One derived material per exported material, so the
@@ -120,14 +122,14 @@ function make(orig: Material): Material {
   return new MeshBasicMaterial({ name: orig.name, color, side: orig.side });
 }
 
-/** True for a mesh drawn with the exported `water` material (the detailed water). */
+/** True for a mesh drawn with the exported `water` material (a river, a pond, the mining island's water). */
 export const isWaterMesh = (o: Object3D): boolean => {
   const mesh = o as Mesh;
   if (!mesh.isMesh) return false;
   return (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => m?.name === 'water');
 };
 
-/** Takes every detailed water mesh out of `root` (a childless mesh is removed, one with children is hidden and renamed). */
+/** Takes every water mesh out of `root` (a childless mesh is removed, one with children is hidden and renamed). */
 export function stripWater(root: Object3D): void {
   const found: Object3D[] = [];
   root.traverse((o) => {
@@ -144,7 +146,8 @@ export function stripWater(root: Object3D): void {
 
 /**
  * Shadow flags, code-defined looks, then the shared slot materials. Works on a clone of the cached scene.
- * Without `water` the detailed water is taken out first (the flat sea replaces it).
+ * Without `water` every water mesh is taken out first. Both islands keep it: the home terrain's river and pond, the
+ * mining terrain's river.
  */
 export function prepare(root: Object3D, library: MaterialLibrary, looks: Looks, water: boolean): Object3D {
   if (!water) stripWater(root);
@@ -168,7 +171,6 @@ interface Loader {
   manifest: IslandCManifest;
   /** The level whose scatter share is drawn (the scene stage of a level change). */
   sceneLevel: Level;
-  water: boolean;
   library: MaterialLibrary;
   looks: Looks;
   active: (key: ModuleKey) => boolean;
@@ -188,7 +190,7 @@ const LoaderContext = createContext<Loader | null>(null);
 export const STEP_IDLE_MS = 250;
 
 /**
- * Owns the material library and the load queue. Order: the level's textures and `base` together, then
+ * Owns the material library and the load queue. Order: the level's textures and the terrain together, then
  * place files one at a time (nearest the start view first), then scatter. A file that fails, or has not
  * loaded LOAD_TIMEOUT_MS after its turn came, is skipped (and never drawn later). `onReady` fires once, when
  * every listed file has loaded or failed. `onFiles` receives the counts after every change.
@@ -208,15 +210,12 @@ export function ModuleLoader({
   onFiles,
   onScene,
   onTextures,
-  water = false,
   children,
 }: {
   manifest: IslandCManifest;
   level: Level;
   sceneLevel?: Level;
   generation?: number;
-  /** The detailed water from base.glb (`water=1`); off draws the flat sea. */
-  water?: boolean;
   onTextures?: (level: Level) => void;
   onReady?: () => void;
   onFile?: (key: ModuleKey, ok: boolean) => void;
@@ -255,8 +254,8 @@ export function ModuleLoader({
   }, [own, generation]);
   // One texture step per rendered frame (at most one upload); a timer steps it only while the frame loop is stopped.
   useFrame(({ scene }) => {
-    // Only the detailed water takes the environment; with it off there is no per-frame work.
-    if (water) own?.looks.syncEnvironment(scene.environment);
+    // The terrain's water (river, pond) reflects the sky; this assigns only when the environment changed.
+    own?.looks.syncEnvironment(scene.environment);
     own?.library.step();
   });
   useEffect(() => {
@@ -328,7 +327,6 @@ export function ModuleLoader({
     return {
       manifest,
       sceneLevel,
-      water,
       library: own.library,
       looks: own.looks,
       settle,
@@ -342,7 +340,7 @@ export function ModuleLoader({
         return texturesDone && order.slice(0, i).every((p) => p in settled);
       },
     };
-  }, [own, manifest, sceneLevel, water, settle, onScene, settled, order, texturesDone]);
+  }, [own, manifest, sceneLevel, settle, onScene, settled, order, texturesDone]);
   if (!value) return null;
   return <LoaderContext.Provider value={value}>{children}</LoaderContext.Provider>;
 }
@@ -367,11 +365,28 @@ class FileBoundary extends Component<{ onError: () => void; children: ReactNode 
 }
 
 function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; position?: [number, number, number]; onTop?: (top: number) => void }) {
-  const { library, looks, settle, sceneLevel, water, onScene } = useLoaderContext();
+  const { library, looks, settle, sceneLevel, onScene } = useLoaderContext();
   const gl = useThree((s) => s.gl);
   // No Draco loader (nothing is Draco-compressed, and its decoder lives on a CDN); meshopt decodes from inlined wasm.
   const gltf = useGLTF(url, false, true);
-  const scene = useMemo(() => prepare(gltf.scene.clone(true), library, looks, water), [gltf.scene, library, looks, water]);
+  // Water is kept: the terrain's river and pond (place files have none).
+  const { scene, ground } = useMemo(() => {
+    const root = prepare(gltf.scene.clone(true), library, looks, true);
+    if (k !== 'terrain') return { scene: root, ground: null };
+    // The ground mixes three slot textures by the file's weights (the mining terrain material, unchanged).
+    const material = terrainMaterial();
+    (material.userData.sync as (l: MaterialLibrary) => void)(library);
+    root.traverse((o) => {
+      const mesh = o as Mesh;
+      if (mesh.isMesh && (mesh.material as Material).name === 'look:terrain') mesh.material = material;
+    });
+    return { scene: root, ground: material };
+  }, [gltf.scene, library, looks, k]);
+  useEffect(() => () => ground?.dispose(), [ground]);
+  // The library swaps its maps when the texture set changes: the ground follows every frame (three assignments).
+  useFrame(() => {
+    if (ground) (ground.userData.sync as (l: MaterialLibrary) => void)(library);
+  });
   useEffect(() => {
     settle(k, true);
     gl.shadowMap.needsUpdate = true;
@@ -386,17 +401,21 @@ function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; po
     const box = new Box3().setFromObject(scene);
     if (!box.isEmpty()) onTop(box.max.y);
   }, [scene, onTop]);
-  // Scatter: draw the first share of each kind (the export shuffled instance order, so any prefix is spread out).
+  // Scatter: draw the level's share of each kind, as the mining island does (scatterCount; the export shuffled the
+  // instance order, so any prefix is spread out).
   // The shadow refresh for a level change belongs to the sun (its own stage, one refresh per change). A layout
   // effect, so the new count is in place at the commit of the scene stage, never a frame later.
   useLayoutEffect(() => {
     if (k !== 'scatter') return;
     scene.traverse((o) => {
       const im = o as InstancedMesh;
-      if (im.isInstancedMesh) im.count = Math.ceil((im.userData.total as number) * LEVELS[sceneLevel].scatterFraction);
+      if (im.isInstancedMesh) im.count = scatterCount(im.userData.total as number, sceneLevel);
     });
   }, [scene, k, sceneLevel]);
-  return <primitive object={scene} position={position ?? [0, 0, 0]} />;
+  const drawn = <primitive object={scene} position={position ?? [0, 0, 0]} />;
+  if (k === 'terrain') return <group name="home-terrain">{drawn}</group>;
+  if (k === 'scatter') return <group name="home-scatter">{drawn}</group>;
+  return drawn;
 }
 
 /** One file of the queue: nothing until its turn, nothing if it fails or times out. */
@@ -421,7 +440,7 @@ function ModuleFile({ k, position, onTop }: { k: ModuleKey; position?: [number, 
   );
 }
 
-/** The cheap sea (water off): one unlit fogged disc at the water height, named `sea` for the scene contract. */
+/** The sea: one unlit fogged disc at the water height, named `sea` for the scene contract. */
 function FlatSea() {
   const { cx, cz } = LAYOUT.island;
   const color = useMemo(() => lin(FLAT_SEA.color), []);
@@ -434,36 +453,21 @@ function FlatSea() {
 }
 
 /**
- * Used only when base.glb fails (design 4: the primitive fallback still renders): a flat sea with the same
- * name as the real one, and the classic primitive island with its plot discs, under island C lighting.
+ * The terrain, the sea and the habitat place files at their plot (they belong in the `terrain` group). When
+ * terrain.glb fails (design 4: the primitive fallback still renders), the classic primitive island with a plinth
+ * under every plot stands in for it, under island C lighting.
  */
-function FallbackSea() {
-  const { cx, cz } = LAYOUT.island;
-  return (
-    <mesh name="sea" rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.9, cz]}>
-      <circleGeometry args={[160, 48]} />
-      <meshStandardMaterial color="#1f5f66" roughness={0.15} />
-    </mesh>
-  );
-}
-
-/** World-space files and habitat place files (they belong in the `terrain` group). */
 export function Modules() {
   const ctx = useLoaderContext();
-  const habitats = Object.keys(ctx.manifest.files).filter((k) => k !== 'base' && plotOf(k) && !plotOf(k)!.building);
+  const habitats = Object.keys(ctx.manifest.files).filter((k) => plotOf(k) && !plotOf(k)!.building);
   return (
     <group name="island-c">
-      <ModuleFile k="base" />
-      {!ctx.water && <FlatSea />}
-      {ctx.failed('base') && (
-        <>
-          {ctx.water && <FallbackSea />}
-          <FallbackIsland />
-        </>
-      )}
+      <ModuleFile k="terrain" />
+      <FlatSea />
+      {ctx.failed('terrain') && <FallbackIsland />}
       {habitats.map((k) => {
         const p = plotOf(k)!;
-        return <ModuleFile key={k} k={k} position={[p.x, 0, p.z]} />;
+        return <ModuleFile key={k} k={k} position={[p.x, p.y, p.z]} />;
       })}
       {ctx.manifest.scatter && <ModuleFile k="scatter" />}
     </group>

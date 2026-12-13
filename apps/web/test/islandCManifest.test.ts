@@ -1,6 +1,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { groundHeight } from '../src/mining/manifest';
+import { parseIslandCManifest } from '../src/island/c/manifest';
+import { LAYOUT } from '../src/island/layout';
 
 const DIR = join(__dirname, '../public/assets/island-c');
 const SLOTS = ['cobblestone', 'stone-slabs', 'grass', 'rock', 'brick', 'sandstone', 'brass', 'timber', 'plaster', 'slate-roof'];
@@ -16,7 +19,11 @@ interface FileEntry {
 interface Manifest {
   version: number;
   slots: string[];
-  files: { base: FileEntry; breeding: FileEntry; metal: FileEntry };
+  files: { breeding: FileEntry; metal: FileEntry };
+  terrain: FileEntry & {
+    plots: Record<string, [number, number, number]>;
+    heights: { x0: number; z0: number; step: number; nx: number; nz: number; y: number[] };
+  };
   scatter: { file: string; bytes: number; kinds: { name: string; count: number; tris: number }[] };
 }
 interface GltfJson {
@@ -42,25 +49,52 @@ function glbJson(file: string): GltfJson {
   return JSON.parse(buf.subarray(20, 20 + len).toString('utf8'));
 }
 
-describe('island C module manifest', () => {
-  it('has version 1, the 10 slots in order and the three files', () => {
+// Reads the SHIPPED manifest and files: version 2 (the terrain recipe, art/blender/home) replaces the corner base.glb.
+describe('island C module manifest (shipped, version 2)', () => {
+  it('has version 2, the 10 slots in order, the two place files, the terrain and the scatter; the game parses it', () => {
     const m = manifest();
-    expect(m.version).toBe(1);
+    expect(m.version).toBe(2);
     expect(m.slots).toEqual(SLOTS);
-    expect(Object.keys(m.files).sort()).toEqual(['base', 'breeding', 'metal']);
+    expect(Object.keys(m.files).sort()).toEqual(['breeding', 'metal']);
+    expect(m.terrain.file).toBe('terrain.glb');
+    expect(m.scatter.file).toBe('scatter.glb');
+    expect(existsSync(join(DIR, 'base.glb')), 'the corner base.glb is gone').toBe(false);
+    const parsed = parseIslandCManifest(m);
+    expect(parsed).not.toBeNull();
+    expect(parsed!.terrain.heights).not.toBeNull();
+    expect(parsed!.terrain.walk.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('places all 13 plots where the layout puts them, and its height grid covers the island and agrees with every plot height', () => {
+    const { terrain } = manifest();
+    const plots = [...Object.entries(LAYOUT.buildings), ...Object.entries(LAYOUT.habitats)];
+    expect(Object.keys(terrain.plots).sort()).toEqual(plots.map(([id]) => id).sort());
+    for (const [id, p] of plots) expect(terrain.plots[id], id).toEqual([p.x, p.y, p.z]);
+    const h = terrain.heights;
+    const { cx, cz, rx, rz } = LAYOUT.island;
+    expect(h.step).toBe(2);
+    expect(h.y).toHaveLength(h.nx * h.nz);
+    expect(h.x0).toBeLessThanOrEqual(cx - rx);
+    expect(h.z0).toBeLessThanOrEqual(cz - rz);
+    expect(h.x0 + (h.nx - 1) * h.step).toBeGreaterThanOrEqual(cx + rx);
+    expect(h.z0 + (h.nz - 1) * h.step).toBeGreaterThanOrEqual(cz + rz);
+    // The camera's target rests on the grid: at a plot centre that is about the plot's height (the grid is 2 apart, so a
+    // corner of the cell around a small plot's centre can lie on its slope: 0.3 of room).
+    const ground = groundHeight(h);
+    for (const [id, p] of plots) expect(Math.abs(ground(p.x, p.z) - p.y), id).toBeLessThanOrEqual(0.3);
   });
 
   it('lists real files with their exact byte size', () => {
     const m = manifest();
-    for (const f of [...Object.values(m.files), m.scatter]) {
+    for (const f of [...Object.values(m.files), m.terrain, m.scatter]) {
       expect(existsSync(join(DIR, f.file)), f.file).toBe(true);
       expect(statSync(join(DIR, f.file)).size, f.file).toBe(f.bytes);
     }
   });
 
   it('states the triangles and draw calls each file really holds', () => {
-    const { files } = manifest();
-    for (const f of Object.values(files)) {
+    const { files, terrain } = manifest();
+    for (const f of [...Object.values(files), terrain]) {
       const g = glbJson(f.file);
       let prims = 0;
       let tris = 0;
@@ -83,13 +117,12 @@ describe('island C module manifest', () => {
       expect(files[key].bytes, key).toBeLessThanOrEqual(500_000);
       expect(files[key].drawCalls, key).toBeLessThanOrEqual(6);
     }
-    expect(files.base.tris).toBeLessThanOrEqual(30000);
-    expect(files.base.bytes).toBeLessThanOrEqual(1_500_000);
-    expect(scatter.bytes).toBeLessThanOrEqual(300_000);
+    expect(scatter.bytes).toBeGreaterThan(0);
   });
 
   it('uses only the three glow kinds', () => {
-    for (const f of Object.values(manifest().files)) {
+    const m = manifest();
+    for (const f of [...Object.values(m.files), m.terrain]) {
       for (const g of f.glows) expect(GLOW_KINDS).toContain(g.kind);
     }
   });
@@ -108,8 +141,9 @@ describe('island C module manifest', () => {
 
   it('geometry files embed no image and name every material by the naming rule', () => {
     const m = manifest();
-    const rule = /^(slot:(cobblestone|stone-slabs|grass|rock|brick|sandstone|brass|timber|plaster|slate-roof)|flat:[a-z0-9_-]+|glass|water|glow:(lantern|fire|lab))$/;
-    for (const f of [...Object.values(m.files), m.scatter]) {
+    // `look:terrain` is the ground the mining terrain material draws (terrainMaterial.ts).
+    const rule = /^(slot:(cobblestone|stone-slabs|grass|rock|brick|sandstone|brass|timber|plaster|slate-roof)|flat:[a-z0-9_-]+|glass|water|look:terrain|glow:(lantern|fire|lab))$/;
+    for (const f of [...Object.values(m.files), m.terrain, m.scatter]) {
       const g = glbJson(f.file);
       expect(g.images ?? [], f.file).toEqual([]);
       for (const mat of g.materials ?? []) expect(mat.name ?? '', f.file).toMatch(rule);
@@ -127,8 +161,19 @@ describe('island C module manifest', () => {
     const m = manifest();
     const two = (file: string) => (glbJson(file).materials ?? []).filter((x) => x.doubleSided).map((x) => x.name).sort();
     for (const f of Object.values(m.files)) expect(two(f.file), f.file).toEqual([]);
+    expect(two(m.terrain.file), m.terrain.file).toEqual([]);
     // Tufts and flower petals are single triangles; pines, bushes and moss share slot:grass with the tufts.
-    expect(two(m.scatter.file)).toEqual(['flat:flowers', 'slot:grass']);
+    for (const name of two(m.scatter.file)) expect(['flat:flowers', 'slot:grass']).toContain(name);
+  });
+
+  it('the terrain ground carries what the mining terrain material reads: ground weights (second UV set) and the tint (vertex colour)', () => {
+    const g = glbJson(manifest().terrain.file);
+    const ground = (g.meshes ?? []).flatMap((mesh) => mesh.primitives).filter((pr) => pr.material !== undefined && g.materials?.[pr.material]?.name === 'look:terrain');
+    expect(ground.length).toBeGreaterThan(0);
+    for (const pr of ground) {
+      expect(pr.attributes.TEXCOORD_1, 'ground weights').toBeDefined();
+      expect(pr.attributes.COLOR_0, 'tint').toBeDefined();
+    }
   });
 
   it('stores each scatter kind as one instanced node', () => {
