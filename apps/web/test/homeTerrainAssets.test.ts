@@ -81,7 +81,7 @@ describe('shipped home island ground (island-c)', () => {
     }
   });
 
-  it('the highest point of the grid is at least 8 and stands in the back half of the island', () => {
+  it('the highest point of the grid is at least 12 and stands in the back half of the island', () => {
     const g = manifest.terrain.heights;
     let top = -Infinity;
     let at = -1;
@@ -91,7 +91,7 @@ describe('shipped home island ground (island-c)', () => {
         at = k;
       }
     });
-    expect(top).toBeGreaterThanOrEqual(8);
+    expect(top).toBeGreaterThanOrEqual(12);
     const z = g.z0 + Math.floor(at / g.nx) * g.step;
     expect(z).toBeLessThan(layout.island.cz);
   });
@@ -115,7 +115,9 @@ describe('shipped home island ground (island-c)', () => {
     expect(manifest.terrain.bridges.count).toBe(2);
     expect(manifest.terrain.bridges.clearWidth).toBeGreaterThanOrEqual(2.2);
     expect(manifest.terrain.river.top).toBeGreaterThan(manifest.terrain.river.mouth);
-    expect(manifest.terrain.river.mouth).toBeLessThanOrEqual(-1.2);
+    // The water mesh ends at the shoreline, just above the sea (-1.25): the sea plane fills the bed from there.
+    expect(manifest.terrain.river.mouth).toBeLessThanOrEqual(-1.0);
+    expect(manifest.terrain.river.mouth).toBeGreaterThan(-1.25);
   });
 
   it('files on disk match the manifest and stay in budget', () => {

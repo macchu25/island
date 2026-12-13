@@ -171,10 +171,10 @@ def peak_h(p, x, z):
     return h
 
 
-# A big peak's profile, summit to foot: (distance as a part of the foot radius, height as a part of h). A broad upper
-# mass falls in a steep band from about mid-height (rock faces), then low shoulders (grass) run out to the foot.
+# A big peak's profile, summit to foot: (distance as a part of the foot radius, height as a part of h). A clear summit
+# over a steep upper half (rock faces), then low shoulders (grass) run out to the foot.
 # Between two points the curve is half straight, half smoothstep, so each point is a ledge.
-MASSIF = [(0.0, 1.0), (0.12, 0.97), (0.3, 0.86), (0.5, 0.56), (0.68, 0.26), (0.85, 0.08), (1.0, 0.0)]
+MASSIF = [(0.0, 1.0), (0.08, 0.95), (0.25, 0.72), (0.5, 0.38), (0.7, 0.16), (0.85, 0.05), (1.0, 0.0)]
 
 
 def massif(t):
@@ -750,7 +750,9 @@ def build_water():
     verts, faces = [], []
     n = len(RIVER)
     for i, (x, z, level, half) in enumerate(RIVER):
-        if i > 2 and height_dry(*RIVER[i - 1][:2]) < SEA - 0.05:    # the shoreline: the sea covers the rest
+        # The shoreline: the water mesh stops before its surface comes down to the sea's level. From there the bed
+        # lies under the sea plane, which fills it, so no river surface lies on (or just under) the open sea.
+        if i > 2 and (level <= SEA + 0.02 or height_dry(x, z) <= SEA + 0.05):
             break
         ax, az = RIVER[max(i - 1, 0)][:2]
         bx, bz = RIVER[min(i + 1, n - 1)][:2]
