@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { CylinderGeometry, MeshBasicMaterial } from 'three';
 import { useUi } from '../state/ui';
 import { HABITAT_IDS, type HabitatId } from './habitats';
-import { IslandAsset } from './IslandAsset';
 import { BUILDING_IDS, LAYOUT } from './layout';
 import { Sign } from './Sign';
 import { habitatSignAnchor } from './signs';
@@ -30,7 +29,9 @@ const PLINTH_TOP = 0.03;
 const PLINTH_FOOT = -0.6;
 
 /**
- * Primitive island used until island.glb exists, and on island C when the terrain file fails: an ellipse of grass on
+ * The classic island's ground (`island=classic`, and the page when island C cannot load), and island C's ground when
+ * its terrain file fails. The old `island.glb` (the 21 x 17 island) no longer fits the layout and is never loaded;
+ * the file stays on disk. An ellipse of grass on
  * a sand rim, and a plinth under every plot that rises to the plot's ground height, so monsters, buildings and signs
  * (which stand at that height) are never in the air. Habitat plinths take the theme colour.
  */
@@ -82,7 +83,7 @@ export function Terrain({ model }: { model?: ReactNode }) {
             <circleGeometry args={[160, 48]} />
             <meshStandardMaterial color="#4fb3d9" roughness={0.35} metalness={0.05} />
           </mesh>
-          <IslandAsset assetKey="island" fallback={<FallbackIsland />} />
+          <FallbackIsland />
         </>
       )}
       {HABITAT_IDS.map((h) => {
