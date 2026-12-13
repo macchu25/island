@@ -307,7 +307,7 @@ describe('island C scene', () => {
     expect(counts.at(-1)).toEqual({ loaded: 4, failed: 0, total: 4, texturesFailed: 2 });
   });
 
-  it('when terrain.glb fails the classic primitive island, with a plinth up to every plot, renders under the island C files', async () => {
+  it('when terrain.glb fails the classic primitive island, with a plinth up to every plot, renders under the island C files; no plants', async () => {
     failing.add('/assets/island-c/terrain.glb');
     const onReady = vi.fn();
     const counts: FileCounts[] = [];
@@ -325,8 +325,10 @@ describe('island C scene', () => {
     expect(named(r.scene, 'sea')).toHaveLength(1);
     expect(named(r.scene, 'ground')).toHaveLength(0);
     expect(named(r.scene, 'metal')).toHaveLength(1);
-    expect(named(r.scene, 'tuft-a')).toHaveLength(1);
-    expect(counts.at(-1)).toEqual({ loaded: 3, failed: 1, total: 4, texturesFailed: 0 });
+    // The plants stand on the terrain's heights: without it they are not drawn (they would float), and count as failed.
+    expect(named(r.scene, 'tuft-a')).toHaveLength(0);
+    expect(gltfUrls.some((u) => u.endsWith('scatter.glb'))).toBe(false);
+    expect(counts.at(-1)).toEqual({ loaded: 2, failed: 2, total: 4, texturesFailed: 0 });
   });
 
   it('the home island takes the library the two islands share, and leaving the island does not dispose it', async () => {

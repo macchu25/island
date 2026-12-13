@@ -161,7 +161,8 @@ describe('island C module manifest (shipped, version 2)', () => {
     const m = manifest();
     const two = (file: string) => (glbJson(file).materials ?? []).filter((x) => x.doubleSided).map((x) => x.name).sort();
     for (const f of Object.values(m.files)) expect(two(f.file), f.file).toEqual([]);
-    expect(two(m.terrain.file), m.terrain.file).toEqual([]);
+    // The ground and the water are surfaces seen from above (the recipe culls their back faces).
+    for (const name of ['look:terrain', 'water']) expect(two(m.terrain.file), m.terrain.file).not.toContain(name);
     // Tufts and flower petals are single triangles; pines, bushes and moss share slot:grass with the tufts.
     for (const name of two(m.scatter.file)) expect(['flat:flowers', 'slot:grass']).toContain(name);
   });

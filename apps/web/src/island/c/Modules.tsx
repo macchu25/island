@@ -455,11 +455,19 @@ function FlatSea() {
 /**
  * The terrain, the sea and the habitat place files at their plot (they belong in the `terrain` group). When
  * terrain.glb fails (design 4: the primitive fallback still renders), the classic primitive island with a plinth
- * under every plot stands in for it, under island C lighting.
+ * under every plot stands in for it, under island C lighting. The plants are then not drawn (they stand on the
+ * terrain's heights, up to the peaks, and would float over the flat fallback): scatter counts as failed, so the
+ * queue still settles.
  */
 export function Modules() {
   const ctx = useLoaderContext();
   const habitats = Object.keys(ctx.manifest.files).filter((k) => plotOf(k) && !plotOf(k)!.building);
+  const noGround = ctx.failed('terrain');
+  const { settle } = ctx;
+  const hasScatter = !!ctx.manifest.scatter;
+  useEffect(() => {
+    if (noGround && hasScatter) settle('scatter', false);
+  }, [noGround, hasScatter, settle]);
   return (
     <group name="island-c">
       <ModuleFile k="terrain" />
@@ -469,7 +477,7 @@ export function Modules() {
         const p = plotOf(k)!;
         return <ModuleFile key={k} k={k} position={[p.x, p.y, p.z]} />;
       })}
-      {ctx.manifest.scatter && <ModuleFile k="scatter" />}
+      {hasScatter && !noGround && <ModuleFile k="scatter" />}
     </group>
   );
 }
