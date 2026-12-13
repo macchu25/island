@@ -162,21 +162,27 @@ def peak_h(p, x, z):
         return 0.0
     big = p['h'] >= 4.0
     if big:
-        # concave flanks under a small round summit (the coarse camera grid round the top stays high)
-        tc = max(0.0, t - 0.13) / 0.87
-        prof = (1.0 - tc) ** 1.1 * (1.0 - 0.06 * smoothstep(0.0, 0.13, t))
-        prof = lerp(prof, 1.0 - smoothstep(0.0, 1.0, t), 0.3)
+        prof = massif(t)
     else:
         prof = 1.0 - smoothstep(0.0, 1.0, t)
     h = p['h'] * prof
     rid = 1.0 - abs(n2(x * 0.3, z * 0.3, s + 2))
-    h += p['h'] * (0.2 if big else 0.06) * 4 * t * (1 - t) * (rid * rid - 0.45)
-    if big:                                              # ledges: grass shoulders and rock risers
-        step = 1.15
-        q = h / step
-        terr = (math.floor(q) + smoothstep(0.35, 0.65, q - math.floor(q))) * step
-        h = lerp(h, terr, 0.75 * smoothstep(0.14, 0.3, t) * (1.0 - smoothstep(0.8, 0.96, t)))
+    h += p['h'] * (0.16 if big else 0.06) * 4 * t * (1 - t) * smoothstep(0.12, 0.3, t) * (rid * rid - 0.45)
     return h
+
+
+# A big peak's profile, summit to foot: (distance as a part of the foot radius, height as a part of h). A broad upper
+# mass falls in a steep band from about mid-height (rock faces), then low shoulders (grass) run out to the foot.
+# Between two points the curve is half straight, half smoothstep, so each point is a ledge.
+MASSIF = [(0.0, 1.0), (0.12, 0.97), (0.3, 0.86), (0.5, 0.56), (0.68, 0.26), (0.85, 0.08), (1.0, 0.0)]
+
+
+def massif(t):
+    for (t0, h0), (t1, h1) in zip(MASSIF, MASSIF[1:]):
+        if t <= t1:
+            u = (t - t0) / (t1 - t0)
+            return h0 + (h1 - h0) * (0.5 * u + 0.5 * u * u * (3 - 2 * u))
+    return 0.0
 
 
 def smax(a, b, k=0.5):
@@ -189,13 +195,33 @@ def base_h(x, z):
     num = den = 0.0
     for p in PLOTS.values():
         w = 1.0 / ((x - p['x']) ** 2 + (z - p['z']) ** 2 + 16.0) ** 1.6
-        num += w * p['y']
+        num += w * (p['y'] - back_rise(p['z']))
         den += w
-    h = num / den
+    h = back_rise(z) + num / den
     gap = plot_gap(x, z)
     h += smoothstep(1.5, 8.0, gap) * (0.45 + 0.75 * n2(x * 0.075, z * 0.075, 1.7))
     h += 0.16 * n2(x * 0.21, z * 0.21, 5.3)
     return h
+
+
+def back_rise(z):
+    """The land's trend: level in front, rising toward the back mountains (the plots' own heights stay anchored)."""
+    return 3.0 * smoothstep(ISL['cz'] + 0.15 * ISL['rz'], ISL['cz'] - 0.8 * ISL['rz'], z)
+
+
+# A high plot sits on a shoulder: the land behind it (away from the camera) comes up, outside its flat ground.
+RISE = dict(gas=1.2, noble=1.5, workshop=1.5, crystal=1.1, spring=0.8, quarry=1.0, metal=0.5)
+
+
+def rise_bump(key, p, x, z):
+    rise = RISE.get(key, 0.0)
+    lx, lz = x - p['x'], z - p['z']
+    rho = math.hypot(lx, lz)
+    if not rise or rho < 1e-6:
+        return 0.0
+    r0 = p['r'] + FLAT_PAD
+    back = smoothstep(-0.35, 0.25, -lz / rho)
+    return rise * back * smoothstep(r0 + 0.2, r0 + 2.6, rho) * (1.0 - smoothstep(p['r'] + 3.5, p['r'] + 9.0, rho))
 
 
 def plot_k(p, x, z, blend=BLEND):
@@ -239,10 +265,22 @@ def height_dry(x, z):
     d = math.hypot(x - POND['x'], z - POND['z'])
     if d < POND['r'] + 4.0:
         h = lerp(h, POND_GROUND, 1.0 - smoothstep(POND['r'] + 0.8, POND['r'] + 4.0, d))
+    ks = {}
     for key, p in PLOTS.items():
         k = plot_k(p, x, z, DOCK_BLEND if key == 'dock' else BLEND)
+        ks[key] = k
         if k > 0:
             h = lerp(h, p['y'], k)
+    for key in RISE:
+        b = rise_bump(key, PLOTS[key], x, z)
+        if b > 0:
+            for other, k in ks.items():             # never on another plot's flat ground
+                if other != key:
+                    b *= 1.0 - k
+            b *= 1.0 - smoothstep(0.85, 0.95, f)       # nor at the shore
+            for pk in PEAKS:                        # nor up a peak: its own height rises there
+                b *= smoothstep(0.35 * pk['r'], 0.95 * pk['r'], math.hypot(x - pk['x'], z - pk['z']))
+            h += b
     if d < POND['r'] + 1.5:                     # the pond's shallow bowl
         bowl = POND_LEVEL - 0.42 + 0.47 * smoothstep(0.0, POND['r'], d) + max(0.0, d - POND['r']) * 0.5
         h = min(h, bowl)
@@ -377,6 +415,11 @@ def ground(x, z, h, slope):
     # bare rock on the high ground at the back: all of it where steep, patchy on the flat ledges
     high = smoothstep(3.5, 4.5, h + 0.8 * a) * back * lerp(0.6, 1.0, smoothstep(0.3, 0.7, slope))
     rock = max(smoothstep(0.7, 1.05, slope + 0.15 * b), high)
+    for p in PEAKS:                                     # rock faces from about mid-height up on the big peaks
+        if p['h'] >= 4.0:
+            d = math.hypot(x - p['x'], z - p['z'])
+            if d < p['r'] * 1.05:
+                rock = max(rock, smoothstep(0.38, 0.52, h / p['h'] + 0.06 * a) * (1.0 - smoothstep(0.75 * p['r'], 1.05 * p['r'], d)))
     sand = beach * (1.0 - rock)
     reach = [(key, p, plot_reach(key, p, x, z)) for key, p in PLOTS.items()]
     for key, p, w in reach:
@@ -456,7 +499,8 @@ def path_dist(x, z):
 
 # ---------------------------------------------------------------- plants and stones
 # At most 2,600 instances in all (pack.mjs): the counts below add up to 2,590.
-PINES, BUSHES, TUFTS, FLOWERS, PEBBLES, BOULDERS = 260, 150, 840, 520, 130, 90
+PINES, BUSHES, TUFTS, FLOWERS, PEBBLES, BOULDERS = 260, 150, 800, 520, 130, 90
+FOOT_BOULDERS = 40
 EDGING, REEDS, RIVER_STONES, SHORE_ROCKS = 280, 200, 50, 80
 PINE_TIERS = 7
 KINDS_MAX = 14
@@ -550,6 +594,18 @@ def want_boulder(x, z, h):
     grass, rock, _ = weights(x, z, h)
     high = smoothstep(2.5, 4.5, h)                      # the bare high ground at the back
     return max(smoothstep(0.35, 0.8, rock) * (0.25 + 0.35 * high), 0.03)
+
+
+def want_foot_boulder(x, z, h):
+    """Big boulders round the foot of the big peaks, fallen from their faces."""
+    if site_gap(x, z) < 1.5 or in_front(x, z, 4.5) or path_dist(x, z) < 2.0:
+        return 0.0
+    best = 0.0
+    for p in PEAKS:
+        if p['h'] >= 4.0:
+            t = math.hypot(x - p['x'], z - p['z']) / p['r']
+            best = max(best, smoothstep(0.55, 0.7, t) * (1.0 - smoothstep(0.95, 1.15, t)))
+    return best
 
 
 def want_edging(x, z, h):
@@ -647,6 +703,7 @@ def build_scatter():
         flowers=scatter(('flowers_y', 'flowers_w', 'flowers_p'), FLOWERS, 504, want_flower, 0.9, 1.4),
         pebbles=scatter(('pebble_a',), PEBBLES, 505, want_pebble, 0.08, 0.2, tilt=0.3),
         boulders=scatter(('boulder_a', 'boulder_b', 'block_a'), BOULDERS, 506, want_boulder, 0.3, 0.95, sink=0.12, tilt=0.2),
+        footBoulders=scatter(('boulder_a', 'boulder_b', 'block_a'), FOOT_BOULDERS, 511, want_foot_boulder, 0.9, 1.5, sink=0.2, tilt=0.2),
         edging=scatter(('pebble_a',), EDGING, 507, want_edging, 0.11, 0.27, tilt=0.3),
         reeds=scatter(('tuft_c',), REEDS, 508, want_reed, 2.2, 3.4, tilt=0.12, water_min=0.0),
         riverStones=scatter(('boulder_a', 'block_a'), RIVER_STONES, 509, want_river_stone, 0.16, 0.38, sink=0.08, tilt=0.25, water_min=0.0),
@@ -693,7 +750,7 @@ def build_water():
     verts, faces = [], []
     n = len(RIVER)
     for i, (x, z, level, half) in enumerate(RIVER):
-        if i > 2 and island_f(x, z) > 1.0:          # past the outline the sea plane covers it
+        if i > 2 and height_dry(*RIVER[i - 1][:2]) < SEA - 0.05:    # the shoreline: the sea covers the rest
             break
         ax, az = RIVER[max(i - 1, 0)][:2]
         bx, bz = RIVER[min(i + 1, n - 1)][:2]
@@ -1435,6 +1492,9 @@ def render_stills(out_dir, terrain, water):
         bpy.context.active_object.data.materials.append(disc_b if p['group'] == 'buildings' else disc_h)
     C.setup_world(sc)
     C.setup_lights(sc)
+    for ob in sc.objects:                           # the render's open sea at the game's level (FLAT_SEA.y)
+        if ob.type == 'MESH' and ob.name.startswith('Plane'):
+            ob.location.z = SEA
     C.setup_render(sc, quick=True)
     sc.render.resolution_percentage = 100
     sc.render.resolution_x, sc.render.resolution_y = 1600, 1000
