@@ -38,7 +38,9 @@ async function centreOn(page: Page, node: string) {
   await page.waitForTimeout(1_200);
 }
 
+/** Wheels in towards `node`. A node outside the start view (the gas hill, the quarry) is first brought into view. */
 async function zoomTowards(page: Page, node: string, steps: number) {
+  await bringIntoView(page, node);
   const p = await pointAt(page, node);
   await page.mouse.move(p.x, p.y);
   for (let i = 0; i < steps; i++) {

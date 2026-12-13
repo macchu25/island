@@ -38,11 +38,11 @@ async function register(page: Page, prefix: string) {
 
 /** A click on a scene node, at its position raised by `lift`. */
 /**
- * Clicks a node. One outside the view is first brought into it with the wheel: the home island's dock is on its west
- * shore, outside the home start view (a node already in view costs nothing).
+ * Clicks a node. The home island's dock is on its west shore, outside the home start view: it is first brought into
+ * view (a dock already in view costs nothing). Mining sites are clicked where they are, as before.
  */
 async function clickNode(page: Page, node: string, lift = 0.6) {
-  await bringIntoView(page, node, lift);
+  if (node === 'hit-dock') await bringIntoView(page, node, lift);
   const box = (await page.getByTestId('island').locator('canvas').boundingBox())!;
   const p = await islandProbe(page, (pr: Probe, a: { node: string; lift: number }) => pr.screenOf(a.node, a.lift), { node, lift });
   expect(p, node).not.toBeNull();

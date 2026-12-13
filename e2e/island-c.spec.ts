@@ -2,7 +2,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { gameUrl } from './helpers/game';
 import { mockBreeding, openRoom, roomDialog, sessionsMix } from './helpers/rooms';
 import { ownEverySpecies } from './ownAll';
-import { islandProbe, openIsland, type Probe } from './probe';
+import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
 
 // Island C is the default map (no `island` parameter); the classic island only behind `?island=classic`.
 // Under software GL the full island with its stand-ins draws about 6 to 14 frames a second, so these tests force
@@ -326,6 +326,8 @@ test('island C: a monster click opens the detail card; closing it leaves the isl
   await page.setViewportSize({ width: 1280, height: 720 });
   await openDefault(page, 6);
   const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
+  // The gas habitat (Đồi mây) is on the hill at the back, outside the start view: zoom out to it first.
+  await bringIntoView(page, 'island-monster-h2', 0.5 * scale);
   const pt = await pointAt(page, 'island-monster-h2', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   const detail = page.locator('[role="dialog"][aria-modal="true"]:has(.cdx-detail)');
