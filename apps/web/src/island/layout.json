@@ -1,21 +1,252 @@
 {
-  "_doc": "Single source of truth for the island. Units are three.js world units, Y up, the camera looks from +Z towards -Z. x and z are ground coordinates, r is the radius of the plot. The Blender island script reads this file (Blender x = x, Blender y = -z). Monsters are about 1 unit tall. Grass is at y = 0; habitat floors and building plazas are 0.025 above it, and monsters stand on that floor.",
-  "island": { "cx": 0, "cz": -4, "rx": 21, "rz": 17 },
+  "_doc": "Single source of truth for the home island. Units are three.js world units, Y up, the camera looks from +Z towards -Z. x and z are ground coordinates, y is the ground height of the plot (the terrain is flat at that height inside r), r is the radius of the plot. The Blender recipes read this file (Blender x = x, Blender y = -z): art/blender/home/terrain.py builds the ground from island, river, pond and peaks. Monsters are about 1 unit tall. Habitat floors and building plazas are 0.025 above the plot's y, and monsters stand on that floor. start lists the plots the opening camera view must show; zooming out shows them all. river is the course from the source to the sea as [x, z] points; peaks are hill and mountain tops (h above the sea-level land, r the foot radius). paths is the path graph: each entry runs from plot to plot through optional [x, z] way points; a path that crosses the river does so on a bridge.",
+  "island": {
+    "cx": 0,
+    "cz": -4,
+    "rx": 36.5,
+    "rz": 29.5
+  },
   "buildings": {
-    "breeding": { "x": 0, "z": 0, "r": 3.0, "label": "Phòng lai tạo" },
-    "extractor": { "x": -6.5, "z": 6.5, "r": 2.2, "label": "Máy chiết nguyên tố" },
-    "codex": { "x": 6.5, "z": 6.5, "r": 2.2, "label": "Thư viện Codex" },
-    "market": { "x": 0, "z": 8.5, "r": 2.2, "label": "Chợ" },
-    "dock": { "x": -16, "z": 6, "r": 2.2, "label": "Bến khai thác", "sign": { "x": 1.3, "z": -0.9 } },
-    "workshop": { "x": 7.5, "z": -15.5, "r": 2.2, "label": "Xưởng chế tạo" }
+    "breeding": {
+      "x": 0,
+      "y": 0.5,
+      "z": 3,
+      "r": 3.0,
+      "label": "Phòng lai tạo"
+    },
+    "extractor": {
+      "x": -9.5,
+      "y": 0.3,
+      "z": 10.5,
+      "r": 2.2,
+      "label": "Máy chiết nguyên tố"
+    },
+    "codex": {
+      "x": 8.5,
+      "y": 0.3,
+      "z": 11,
+      "r": 2.2,
+      "label": "Thư viện Codex"
+    },
+    "market": {
+      "x": 0,
+      "y": 0.2,
+      "z": 15.5,
+      "r": 2.2,
+      "label": "Chợ"
+    },
+    "dock": {
+      "x": -31,
+      "y": 0.0,
+      "z": 7,
+      "r": 2.2,
+      "label": "Bến khai thác",
+      "sign": {
+        "x": 1.3,
+        "z": -0.9
+      }
+    },
+    "workshop": {
+      "x": 25,
+      "y": 3.0,
+      "z": -17,
+      "r": 2.2,
+      "label": "Xưởng chế tạo"
+    }
   },
   "habitats": {
-    "metal": { "x": -11, "z": -2, "r": 4.6, "label": "Lò kim loại", "theme": "forge plateau: dark stone floor, anvil rocks, warm glow" },
-    "quarry": { "x": 11, "z": -2, "r": 5.0, "label": "Mỏ khoáng chất", "theme": "stepped pale stone terrace with mineral veins (solid compounds)" },
-    "crystal": { "x": -4.5, "z": -9.5, "r": 3.0, "label": "Vườn tinh thể", "theme": "crystal garden: geodes and gem clusters on dark soil (solid non-metal elements)" },
-    "spring": { "x": 4.5, "z": -9.5, "r": 3.2, "label": "Suối hợp chất", "theme": "shallow pond with stepping stones and mist (liquid and gas compounds)" },
-    "gas": { "x": 0, "z": -15.5, "r": 2.8, "label": "Đồi mây", "theme": "breezy hilltop meadow with small cloud puffs and a windsock (gas elements)" },
-    "noble": { "x": -13.5, "z": -11, "r": 2.8, "label": "Hang khí hiếm", "theme": "calm glowing lantern pavilion, neon-coloured light posts (noble gases)" },
-    "halogen": { "x": 13.5, "z": -11, "r": 2.8, "label": "Nhà kính halogen", "theme": "greenhouse plot with a low glass fence and coloured vapour vents (halogens)" }
-  }
+    "metal": {
+      "x": -19,
+      "y": 1.0,
+      "z": -4,
+      "r": 4.6,
+      "label": "Lò kim loại",
+      "theme": "forge plateau: dark stone floor, anvil rocks, warm glow"
+    },
+    "quarry": {
+      "x": 26,
+      "y": 2.0,
+      "z": -3,
+      "r": 5.0,
+      "label": "Mỏ khoáng chất",
+      "theme": "stepped pale stone terrace with mineral veins (solid compounds)"
+    },
+    "crystal": {
+      "x": -8,
+      "y": 2.2,
+      "z": -15,
+      "r": 3.0,
+      "label": "Vườn tinh thể",
+      "theme": "crystal garden: geodes and gem clusters on dark soil (solid non-metal elements)"
+    },
+    "spring": {
+      "x": 4.5,
+      "y": 1.8,
+      "z": -11,
+      "r": 3.2,
+      "label": "Suối hợp chất",
+      "theme": "shallow pond with stepping stones and mist (liquid and gas compounds)"
+    },
+    "gas": {
+      "x": -1,
+      "y": 5.5,
+      "z": -25,
+      "r": 2.8,
+      "label": "Đồi mây",
+      "theme": "breezy hilltop meadow with small cloud puffs and a windsock (gas elements)"
+    },
+    "noble": {
+      "x": -24,
+      "y": 3.0,
+      "z": -17,
+      "r": 2.8,
+      "label": "Hang khí hiếm",
+      "theme": "calm glowing lantern pavilion, neon-coloured light posts (noble gases)"
+    },
+    "halogen": {
+      "x": 22.5,
+      "y": 0.6,
+      "z": 9,
+      "r": 2.8,
+      "label": "Nhà kính halogen",
+      "theme": "greenhouse plot with a low glass fence and coloured vapour vents (halogens)"
+    }
+  },
+  "start": [
+    "breeding",
+    "extractor",
+    "codex",
+    "market",
+    "metal",
+    "crystal",
+    "spring"
+  ],
+  "river": [
+    [13.5, -23],
+    [13.5, -16],
+    [14, -9],
+    [17, -2],
+    [15, 5],
+    [16.5, 12],
+    [15.5, 18],
+    [15, 24.5]
+  ],
+  "pond": {
+    "x": -8.5,
+    "z": -4.5,
+    "r": 2.6
+  },
+  "peaks": [
+    {
+      "name": "east",
+      "x": 17,
+      "z": -27,
+      "h": 9.0,
+      "r": 9.0
+    },
+    {
+      "name": "west",
+      "x": -13,
+      "z": -26,
+      "h": 7.5,
+      "r": 8.0
+    },
+    {
+      "name": "cave",
+      "x": -27,
+      "z": -22,
+      "h": 5.0,
+      "r": 5.0
+    },
+    {
+      "name": "quarry",
+      "x": 31,
+      "z": -11,
+      "h": 4.5,
+      "r": 5.5
+    },
+    {
+      "name": "knoll",
+      "x": -20,
+      "z": 17,
+      "h": 2.6,
+      "r": 5.0
+    }
+  ],
+  "paths": [
+    [
+      "breeding",
+      "market"
+    ],
+    [
+      "breeding",
+      "extractor"
+    ],
+    [
+      "breeding",
+      "codex"
+    ],
+    [
+      "breeding",
+      [-9, 1],
+      "metal"
+    ],
+    [
+      "metal",
+      [-26, 2],
+      "dock"
+    ],
+    [
+      "extractor",
+      [-20, 10.5],
+      "dock"
+    ],
+    [
+      "breeding",
+      [3, -4],
+      "spring"
+    ],
+    [
+      "spring",
+      [-2, -13],
+      "crystal"
+    ],
+    [
+      "crystal",
+      [-16, -17],
+      "noble"
+    ],
+    [
+      "crystal",
+      [-13, -9],
+      "metal"
+    ],
+    [
+      "spring",
+      [2, -18],
+      "gas"
+    ],
+    [
+      "codex",
+      [16.1, 10.2],
+      "halogen"
+    ],
+    [
+      "spring",
+      [9.5, -6.5],
+      [15.3, -6],
+      [21, -5],
+      "quarry"
+    ],
+    [
+      "quarry",
+      [27, -11],
+      "workshop"
+    ],
+    [
+      "halogen",
+      [25, 4],
+      "quarry"
+    ]
+  ]
 }
