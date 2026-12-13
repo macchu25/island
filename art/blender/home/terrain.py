@@ -264,7 +264,8 @@ _pond_level()
 
 # The river: the layout's course from its source on the east mountain to the sea.
 RIVER_BED = 0.35
-BRIDGE_WIDE, BRIDGE_RISE, PLANK = 2.5, 0.3, 0.06
+BRIDGE_WIDE, BRIDGE_RISE, PLANK = 2.5, 0.6, 0.06
+BEAM_DROP = 0.36       # the cross beam under an inner post: its underside this far below the deck's top
 
 
 def plan_river():
@@ -373,7 +374,9 @@ def ground(x, z, h, slope):
     b = n2(x * 0.23, z * 0.23, 3.0)
     beach = max(beach_k(x, z, h), 1.0 - smoothstep(-0.9, -0.3, h + 0.2 * a))
     back = smoothstep(-0.05 * ISL['rz'], -0.45 * ISL['rz'], z - ISL['cz'])
-    rock = max(smoothstep(0.7, 1.05, slope + 0.15 * b), smoothstep(4.9, 6.0, h + 0.8 * a) * back)
+    # bare rock on the high ground at the back: all of it where steep, patchy on the flat ledges
+    high = smoothstep(3.5, 4.5, h + 0.8 * a) * back * lerp(0.6, 1.0, smoothstep(0.3, 0.7, slope))
+    rock = max(smoothstep(0.7, 1.05, slope + 0.15 * b), high)
     sand = beach * (1.0 - rock)
     reach = [(key, p, plot_reach(key, p, x, z)) for key, p in PLOTS.items()]
     for key, p, w in reach:
@@ -828,8 +831,9 @@ def build_bridge(n, bp):
                 BRIDGES['piles'] += 1
         if wet and not end:
             px, pz = at(a, 0)
-            C.box((px, -pz, top(a) - PLANK - 0.23), (0.14, BRIDGE_WIDE + 0.3, 0.14), 'timber_dark', 'pier', rot=(0, 0, yaw))
-            BRIDGES['overWater'] = min(BRIDGES['overWater'], top(a) - PLANK - river_at(px, pz)[1])
+            C.box((px, -pz, top(a) - BEAM_DROP + 0.07), (0.14, BRIDGE_WIDE + 0.3, 0.14), 'timber_dark', 'pier', rot=(0, 0, yaw))
+            # the lowest timber across the river (the cross beam's underside) above the water
+            BRIDGES['overWater'] = min(BRIDGES['overWater'], top(a) - BEAM_DROP - river_at(px, pz)[1])
     for b in (-side, side):
         for a0, a1 in zip(posts, posts[1:]):
             beam(a0, a1, b, 0.62, (0.07, 0.09), 'timber')
@@ -850,6 +854,8 @@ def build_bridge(n, bp):
     BRIDGES['endGap'] = round(max(BRIDGES['endGap'], top(-half) - height(*at(-half, 0)), top(half) - height(*at(half, 0))), 3)
     if BRIDGES['endGap'] > 0.12:
         raise RuntimeError('bridge %d: a deck end hangs %.2f above the ground' % (n, BRIDGES['endGap']))
+    if BRIDGES['overWater'] < 0.08:
+        raise RuntimeError('bridge %d: its cross beams are %.2f above the water, wanted 0.08' % (n, BRIDGES['overWater']))
 
 
 def deck_at(x, z):
