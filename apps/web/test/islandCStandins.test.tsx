@@ -527,6 +527,11 @@ describe('stand-ins and the readout on the page', () => {
     const extractor = named(r.scene, 'standin-place-extractor')[0]!;
     expect(extractor.position.toArray()).toEqual([LAYOUT.buildings.extractor.x, LAYOUT.buildings.extractor.y, LAYOUT.buildings.extractor.z]);
     expect(extractor.scale.x).toBeCloseTo(2.2 / 3.0, 10);
+    // A copy starts at its placement: the source scene's own plot position is not carried along.
+    for (const id of ['quarry', 'halogen'] as const) {
+      const copy = named(r.scene, `standin-place-${id}`)[0]!.children[0]!;
+      expect(copy.position.toArray(), id).toEqual([0, 0, 0]);
+    }
     const gas = named(r.scene, 'standin-place-gas')[0]!;
     expect(gas.position.toArray()).toEqual([LAYOUT.habitats.gas.x, 5.5, LAYOUT.habitats.gas.z]);
     expect(named(r.scene, 'standin-place-workshop')[0]!.position.y).toBe(3);

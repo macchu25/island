@@ -74,7 +74,8 @@ function Copies({ source, placements }: { source: Object3D; placements: Placemen
     <>
       {placements.map((p, i) => (
         <group key={p.name} name={p.name} position={p.position} scale={p.scale}>
-          <primitive object={copies[i]!} />
+          {/* The source scene carries its own plot's position (Modules sets it on the object): a copy starts at its placement. */}
+          <primitive object={copies[i]!} position={[0, 0, 0]} />
         </group>
       ))}
     </>
