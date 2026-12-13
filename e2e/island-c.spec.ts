@@ -37,12 +37,12 @@ function recordRequests(page: Page) {
 
 /**
  * The default page (no `island` parameter) at quality level 0, with the probe: waits until `count` monsters stand on
- * the island on their .glb and island C has every file and its stand-ins (the last base and scatter copies exist).
+ * the island on their .glb and island C has every file and its stand-ins (the terrain, and the copies on the far plots).
  */
 async function openDefault(page: Page, count: number) {
   await page.goto(gameUrl('e2e=1&quality=0', null));
   await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
-  const nodes = ['island-c', 'standins', 'standin-base-3', 'standin-scatter-3', 'standin-place-extractor'];
+  const nodes = ['island-c', 'home-terrain', 'home-scatter', 'standins', 'standin-place-extractor', 'standin-place-gas'];
   await expect
     .poll(
       () =>
@@ -129,14 +129,16 @@ test('island C is the default map: buildings open their dialogs, monsters stand 
   await marketDialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(marketDialog).toHaveCount(0);
 
-  // Sodium lives in the metal habitat; its monster stands on the habitat floor.
+  // Sodium lives in the metal habitat; its monster stands on the habitat floor: the plot's ground height (1.0 in the
+  // layout) plus 0.025.
   const na = await islandProbe(page, (pr: Probe) => pr.worldOf('island-monster-na'));
   expect(na, 'sodium monster is on the island').not.toBeNull();
-  expect(Math.abs(na!.y - 0.025)).toBeLessThan(0.001);
+  expect(Math.abs(na!.y - 1.025)).toBeLessThan(0.001);
 
   // Every request stays on the test server; the island C files all came back 200.
   expect(rec.offOrigin()).toEqual([]);
-  for (const f of ['manifest.json', 'base.glb', 'breeding.glb', 'metal.glb', 'scatter.glb']) expect(responses.get(`/assets/island-c/${f}`), f).toBe(200);
+  for (const f of ['manifest.json', 'terrain.glb', 'breeding.glb', 'metal.glb', 'scatter.glb']) expect(responses.get(`/assets/island-c/${f}`), f).toBe(200);
+  expect(responses.has('/assets/island-c/base.glb'), 'the corner base.glb is not asked for').toBe(false);
 
   expect(errors, 'uncaught page errors').toEqual([]);
 });

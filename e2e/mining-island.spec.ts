@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gameUrl } from './helpers/game';
 import { DESKTOP, shotTimeouts } from './helpers/rooms';
-import { islandProbe, openIsland, type Probe } from './probe';
+import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
 
 /**
  * The mining island behind the `mining=1` switch (docs/specs/2026-12-04-mining-island-design.md, section 6, step 1):
@@ -37,7 +37,12 @@ async function register(page: Page, prefix: string) {
 }
 
 /** A click on a scene node, at its position raised by `lift`. */
+/**
+ * Clicks a node. One outside the view is first brought into it with the wheel: the home island's dock is on its west
+ * shore, outside the home start view (a node already in view costs nothing).
+ */
 async function clickNode(page: Page, node: string, lift = 0.6) {
+  await bringIntoView(page, node, lift);
   const box = (await page.getByTestId('island').locator('canvas').boundingBox())!;
   const p = await islandProbe(page, (pr: Probe, a: { node: string; lift: number }) => pr.screenOf(a.node, a.lift), { node, lift });
   expect(p, node).not.toBeNull();

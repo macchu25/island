@@ -56,3 +56,27 @@ export async function openIsland(page: Page, count: number, reload = false, quer
   await page.waitForLoadState('networkidle');
   await page.waitForTimeout(1_000); // shader compile and the environment bake
 }
+
+/**
+ * Brings a scene node onto the screen the way a player does: the wheel, over the canvas centre, takes the camera out
+ * until the node (raised by `lift`) projects onto the canvas and no HUD panel covers that point. The home island's
+ * start view shows only the plots of its layout's `start` list (the town and the nearest habitats); the dock, the
+ * workshop and the far habitats (gas, quarry, halogen) need this first. A node already in view costs nothing.
+ */
+export async function bringIntoView(page: Page, node: string, lift = 0) {
+  const box = (await page.getByTestId('island').locator('canvas').boundingBox())!;
+  const clear = async () => {
+    const p = await islandProbe(page, (pr: Probe, a: { node: string; lift: number }) => pr.screenOf(a.node, a.lift), { node, lift });
+    if (!p || p.x < 8 || p.y < 8 || p.x > box.width - 8 || p.y > box.height - 8) return false;
+    return page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', { x: box.x + p.x, y: box.y + p.y });
+  };
+  let zoomed = false;
+  for (let i = 0; i < 12 && !(await clear()); i++) {
+    zoomed = true;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(300);
+  }
+  if (zoomed) await page.waitForTimeout(1_200); // damping settles
+  expect(await clear(), `${node} is on screen after zooming out`).toBe(true);
+}

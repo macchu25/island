@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { ownEverySpecies } from './ownAll';
-import { islandProbe, openIsland, type Probe } from './probe';
+import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
 
 // Visual and behaviour checks of the island scene. Registers only (no breeding): loop.spec.ts needs the First
 // Discovery of H2O. Pages open with `?e2e`, which exposes a read-only scene probe (apps/web/src/island/E2EProbe.tsx).
@@ -23,8 +23,12 @@ async function pointAt(page: Page, node: string, lift = 0) {
   return { x: box.x + p!.x, y: box.y + p!.y };
 }
 
-/** Drags the ground so `node` comes to the middle of the canvas (map-style pan with a real mouse drag). */
+/**
+ * Drags the ground so `node` comes to the middle of the canvas (map-style pan with a real mouse drag). A node outside
+ * the start view (the dock on the west shore, the workshop at the back) is first brought into view with the wheel.
+ */
 async function centreOn(page: Page, node: string) {
+  await bringIntoView(page, node);
   const box = (await page.getByTestId('island').locator('canvas').boundingBox())!;
   const p = await pointAt(page, node);
   await page.mouse.move(p.x, p.y);
