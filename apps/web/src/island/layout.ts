@@ -3,6 +3,8 @@ import raw from './layout.json?raw';
 
 export interface Plot {
   x: number;
+  /** Ground height of the plot: the terrain is flat at y inside r; floors are 0.025 above it. */
+  y: number;
   z: number;
   r: number;
   label: string;
@@ -18,6 +20,13 @@ export interface IslandLayout {
   island: { cx: number; cz: number; rx: number; rz: number };
   buildings: Record<BuildingId, Plot>;
   habitats: Record<'noble' | 'halogen' | 'metal' | 'gas' | 'crystal' | 'spring' | 'quarry', HabitatPlot>;
+  /** Plot ids the opening camera view must show; zooming out shows every plot. */
+  start: string[];
+  /** Terrain-only keys (the Blender terrain recipe reads them): the river course source to sea as [x, z], the pond, hill tops, the path graph. */
+  river: [number, number][];
+  pond: { x: number; z: number; r: number };
+  peaks: { name: string; x: number; z: number; h: number; r: number }[];
+  paths: (string | [number, number])[][];
 }
 
 /** layout.json is the single source of truth (shared with the Blender island recipe). */

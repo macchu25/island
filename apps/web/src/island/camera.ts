@@ -49,22 +49,36 @@ export function clampTargetInto(x: number, z: number, out: { x: number; z: numbe
 /** Allocating form of clampTargetInto, for tests and one-off calls. */
 export const clampTarget = (x: number, z: number, island: IslandEllipse = LAYOUT.island) => clampTargetInto(x, z, { x: 0, z: 0 }, island);
 
-/** What the start view must show: every habitat plot and building, with room for monsters, signs and roofs. */
-export function contentPoints(): Vector3[] {
+/** Heights above its ground that a plot's ring of frame points reaches: monsters and signs on a habitat, roofs on a building. */
+const HABITAT_TOP = 1.8;
+const BUILDING_TOP = 3.5;
+
+/** A ring of 16 points around (x, z) at the ground height y and at y + h, appended to `pts`. */
+function ring(pts: Vector3[], x: number, y: number, z: number, r: number, h: number) {
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    pts.push(new Vector3(x + Math.cos(a) * r, y, z + Math.sin(a) * r), new Vector3(x + Math.cos(a) * r, y + h, z + Math.sin(a) * r));
+  }
+}
+
+/** Frame points of the plots `ids` accepts (default: all 13), each at its ground height, with room for monsters, signs and roofs. */
+export function contentPoints(ids: (id: string) => boolean = () => true): Vector3[] {
   const pts: Vector3[] = [];
-  const ring = (x: number, z: number, r: number, h: number) => {
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      pts.push(new Vector3(x + Math.cos(a) * r, 0, z + Math.sin(a) * r), new Vector3(x + Math.cos(a) * r, h, z + Math.sin(a) * r));
-    }
-  };
-  for (const p of Object.values(LAYOUT.habitats)) ring(p.x, p.z, p.r, 1.8);
-  for (const p of Object.values(LAYOUT.buildings)) ring(p.x, p.z, p.r, 3.5);
+  for (const [id, p] of Object.entries(LAYOUT.habitats)) if (ids(id)) ring(pts, p.x, p.y, p.z, p.r, HABITAT_TOP);
+  for (const [id, p] of Object.entries(LAYOUT.buildings)) if (ids(id)) ring(pts, p.x, p.y, p.z, p.r, BUILDING_TOP);
   return pts;
 }
 
-/** The home island's frame: the default of every function below. */
-export const HOME_FRAME: CameraFrame = { island: LAYOUT.island, points: contentPoints() };
+/**
+ * The home island's frame: the default of every function below. `points` is every plot (the zoom-out limit shows
+ * them all); `start` is the plots of `LAYOUT.start` (the town and the nearest habitats), as on the mining island.
+ * Island C adds `groundY` from its terrain's height grid.
+ */
+export const HOME_FRAME: CameraFrame = {
+  island: LAYOUT.island,
+  points: contentPoints(),
+  start: contentPoints((id) => LAYOUT.start.includes(id)),
+};
 
 /** A screen rectangle in normalised device coordinates (-1..1, y up) that content must stay out of (a HUD panel). */
 export interface NdcRect {
@@ -106,7 +120,7 @@ function fitAt(points: Vector3[], aspect: number, fov: number, polar: number, tx
   return hi;
 }
 
-/** Smallest camera distance at which all island content fits on screen with the target at the island centre. */
+/** Smallest camera distance at which every plot fits on screen with the target at the island centre. */
 export function fitDistance(aspect: number, fov: number, polar: number): number {
   return fitAt(contentPoints(), aspect, fov, polar, cx, cz, []);
 }
@@ -117,7 +131,7 @@ export interface View {
 }
 
 /**
- * Start view: the closest camera that shows every point of the frame (home: every plot and building), keeping them
+ * Start view: the closest camera that shows every start point of the frame (home: the plots of LAYOUT.start), keeping them
  * out of the HUD rectangles. The target may slide off the island centre (2-unit grid inside the clamp area) when that
  * lets the camera come closer.
  */

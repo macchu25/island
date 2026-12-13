@@ -20,10 +20,10 @@ function covers(ax: number, az: number, other: Plot): boolean {
 }
 
 /**
- * Where a habitat's name board hangs: on the front rim, tilted towards the island edge only when hanging straight
- * down would cover the monsters of another plot or building.
+ * Where a habitat's name board hangs: on the front rim at the plot's ground height, tilted towards the island edge
+ * only when hanging straight down would cover the monsters of another plot or building.
  */
-export function habitatSignAnchor(id: HabitatId): { x: number; z: number } {
+export function habitatSignAnchor(id: HabitatId): { x: number; y: number; z: number } {
   const p = LAYOUT.habitats[id];
   const others: Plot[] = [
     ...HABITAT_IDS.filter((h) => h !== id).map((h) => LAYOUT.habitats[h]),
@@ -33,9 +33,9 @@ export function habitatSignAnchor(id: HabitatId): { x: number; z: number } {
   for (const t of TILTS) {
     const x = p.x + Math.sin(t * side) * p.r;
     const z = p.z + Math.cos(t) * p.r;
-    if (!others.some((o) => covers(x, z, o))) return { x, z };
+    if (!others.some((o) => covers(x, z, o))) return { x, y: p.y, z };
   }
-  return { x: p.x, z: p.z + p.r };
+  return { x: p.x, y: p.y, z: p.z + p.r };
 }
 
 export { covers as signCovers };

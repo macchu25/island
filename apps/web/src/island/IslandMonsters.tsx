@@ -7,7 +7,7 @@ import { MonsterFx, type FxItem } from '../monsters/MonsterFx';
 import { MonsterModel } from '../monsters/MonsterModel';
 import { useUi } from '../state/ui';
 import { CLICK_SLOP_PX, useHoverCursor } from './Buildings';
-import { FLOOR_Y, MONSTER_ISLAND_SCALE, placeOwned, type Placed } from './placement';
+import { MONSTER_ISLAND_SCALE, placeOwned, type Placed } from './placement';
 
 function blobTexture(): CanvasTexture {
   const c = document.createElement('canvas');
@@ -49,7 +49,7 @@ function IslandMonster({ p }: { p: Placed }) {
   return (
     <group
       name={`island-monster-${p.monster.chemicalId}`}
-      position={[p.x, FLOOR_Y, p.z]}
+      position={[p.x, p.y, p.z]}
       rotation={[0, p.yaw, 0]}
       scale={MONSTER_ISLAND_SCALE}
     >
@@ -66,7 +66,7 @@ function IslandMonster({ p }: { p: Placed }) {
   );
 }
 
-/** Every owned species (count > 0) stands in its habitat slot. Nothing is capped or hidden. */
+/** Every owned species (count > 0) stands in its habitat slot, on the plot's floor. Nothing is capped or hidden. */
 export function IslandMonsters() {
   const inventory = useMe().data?.inventory;
   const catalog = useCatalog().data;
@@ -77,7 +77,7 @@ export function IslandMonsters() {
     return placed.flatMap((p) => {
       const chemical = chemById.get(p.monster.chemicalId);
       if (!chemical) return [];
-      return [{ key: chemical.id, assetKey: p.monster.assetKey, spec: fxSpecFor(chemical, p.monster), x: p.x, y: FLOOR_Y, z: p.z, scale: MONSTER_ISLAND_SCALE, phase: p.phase }];
+      return [{ key: chemical.id, assetKey: p.monster.assetKey, spec: fxSpecFor(chemical, p.monster), x: p.x, y: p.y, z: p.z, scale: MONSTER_ISLAND_SCALE, phase: p.phase }];
     });
   }, [placed, catalog]);
   return (
