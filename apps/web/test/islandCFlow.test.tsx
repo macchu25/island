@@ -167,6 +167,16 @@ describe('the moving water material', () => {
     }
   });
 
+  it('water with u outside 0..1 keeps its exported colour: the tint and the foam are both gated', () => {
+    for (const kind of ['river', 'falls'] as const) {
+      const s = shaderOf();
+      patchFlowShader(s, kind, { value: [0, 0] });
+      const block = s.fragmentShader.slice(s.fragmentShader.indexOf('float flowOn'));
+      expect(block).toMatch(/float foam = flowOn \*/);
+      if (kind === 'river') expect(block).toContain('diffuseColor.rgb *= 1.0 + flowOn *');
+    }
+  });
+
   it('throws when three no longer has an anchor', () => {
     const s = shaderOf();
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '');

@@ -6,7 +6,7 @@ import type { Material, MeshStandardMaterial, WebGLProgramParametersWithUniforms
  * material is cloned once (Looks in Modules.tsx) and its shader patched.
  *
  * The UVs come from the terrain recipe: u runs across the water from 0 to 1, v is the distance along the flow in
- * world units (down the face on a fall), growing downstream. Water with u outside 0..1 stands still.
+ * world units (down the face on a fall), growing downstream. Water with u outside 0..1 keeps its exported look.
  */
 
 /** The manifest's `terrain.water`: the material names of the river and of the falls. */
@@ -89,10 +89,10 @@ const RIVER = /* glsl */ `
   float v1 = vFlowUv.y - uFlowShift.x * flowOn;
   float v2 = vFlowUv.y - uFlowShift.y * flowOn;
   float rip = 0.6 * flowNoise(vec2(vFlowUv.x * 3.0, v1 * 0.8), 32.0) + 0.4 * flowNoise(vec2(vFlowUv.x * 7.0 + 3.1, v2 * 1.75), 70.0);
-  diffuseColor.rgb *= 0.94 + 0.12 * rip;
+  diffuseColor.rgb *= 1.0 + flowOn * (0.12 * rip - 0.06);
   float edge = 1.0 - smoothstep(0.0, 0.22, min(vFlowUv.x, 1.0 - vFlowUv.x));
   float streak = flowNoise(vec2(vFlowUv.x * 16.0, v1 * 0.375), 15.0);
-  float foam = smoothstep(0.8 - 0.16 * edge, 0.96, streak) * (0.3 + 0.35 * edge);
+  float foam = flowOn * smoothstep(0.8 - 0.16 * edge, 0.96, streak) * (0.3 + 0.35 * edge);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.84, 0.84), foam);
 }
 `;
@@ -103,7 +103,7 @@ const FALLS = /* glsl */ `
   float v1 = vFlowUv.y - uFlowShift.x * flowOn;
   float v2 = vFlowUv.y - uFlowShift.y * flowOn;
   float s = 0.6 * flowNoise(vec2(vFlowUv.x * 10.0, v1 * 0.625), 25.0) + 0.4 * flowNoise(vec2(vFlowUv.x * 23.0 + 5.0, v2 * 1.25), 50.0);
-  float foam = 0.22 + 0.5 * smoothstep(0.45, 0.9, s);
+  float foam = flowOn * (0.22 + 0.5 * smoothstep(0.45, 0.9, s));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.87, 0.87), foam);
 }
 `;
