@@ -2293,6 +2293,10 @@ def water_col(x, z, edge):
     return mix3(c, WATER_FOAM, 0.85 * foam)
 
 
+FALL_V = 5.0            # v on a fall's face grows this many times faster than the distance (the game moves it 0.6 a second)
+STILL_U = 2.0           # still water (the pond, the outlet's foam): u outside 0..1, which the game does not move
+
+
 def build_water():
     """The water, one mesh and one material, coloured per vertex: the river ribbon at its surface level from the
     source to where it meets the sea, the pond, the plunge pool at the source and the waterfall above it."""
@@ -2326,7 +2330,8 @@ def build_water():
     for j, (x, z, level, half, nx, nz, white) in enumerate(rows):
         if j:
             px, pz, pl = rows[j - 1][:3]
-            v_along += math.sqrt((x - px) ** 2 + (z - pz) ** 2 + (level - pl) ** 2)   # down the face on a fall
+            step = math.sqrt((x - px) ** 2 + (z - pz) ** 2 + (level - pl) ** 2)
+            v_along += step * (FALL_V if white or rows[j - 1][6] else 1.0)   # down the face on a fall, FALL_V times faster
         for u in across:
             px, pz = x + nx * u * half, z + nz * u * half
             verts.append((px, -pz, level))
@@ -2375,9 +2380,9 @@ def build_water():
     disc(POND['x'], POND['z'], POND_LEVEL, lambda a: POND['r'] * (1.0 + 0.06 * math.sin(3 * a + 1.0)), (0.6, 1.0), 28, lambda f: f * f)
     # the waterfall: a ribbon down the groove in the rock face above the source, its last row on the river's first
     ux, uz = POOL['ux'], POOL['uz']
-    while len(uvs) < len(verts):                 # the outlet's foam and the pond: plain planar UVs
+    while len(uvs) < len(verts):                 # the outlet's foam and the pond: u = 2, which the game keeps still
         vx, vy, _ = verts[len(uvs)]
-        uvs.append((vx * 0.25, vy * 0.25))
+        uvs.append((STILL_U, vy * 0.25))
     f0 = len(verts)
     top = FALL_RUN + FALL_NOTCH
     rows_a = [top - k * 0.08 for k in range(int((top - 0.25) / 0.08) + 1)] + [0.0]
@@ -2396,7 +2401,7 @@ def build_water():
             px, pz = POOL['sx'] + ux * a + dx * u * w, POOL['sz'] + uz * a + dz * u * w
             y = POOL['slevel'] if a == 0.0 else fall_stair(a) + 0.04
             verts.append((px, -pz, y))
-            uvs.append(((u + 1.0) / 2.0, -(a + y - POOL['slevel'])))   # v grows down the face, 0 where it meets the river
+            uvs.append(((u + 1.0) / 2.0, -FALL_V * (a + y - POOL['slevel'])))   # v grows down the face, 0 where it meets the river
             streak = 0.5 + 0.5 * math.sin(k * 2.1 + j * 0.6 + 1.0)
             base = mix3((0.42, 0.62, 0.68), (0.95, 0.97, 0.97), lerp(0.35, 0.8, streak) * (1.0 - 0.25 * abs(u)))
             cols.append(mix3(base, (0.97, 0.98, 0.98), white))
@@ -2408,9 +2413,9 @@ def build_water():
     me.from_pydata(verts, [], faces)
     me.update()
     flip_up(me)
-    while len(uvs) < len(verts):                 # the pond, the outlet's foam and the high fall: plain planar UVs
+    while len(uvs) < len(verts):
         vx, vy, _ = verts[len(uvs)]
-        uvs.append((vx * 0.25, vy * 0.25))
+        uvs.append((STILL_U, vy * 0.25))
     if any(p.normal.z < 0 for p in me.polygons):
         raise RuntimeError('a water face points down')
     me.uv_layers.new(name='UVMap')
@@ -2479,6 +2484,8 @@ def plan_bridges():
         if kind not in RP.KINDS:
             raise RuntimeError('no bridge kind for the path %s-%s in the layout (got %r)' % (a, b, kind))
         bp = dict(x=x, z=z, tx=tx, tz=tz, half=half, e0=e0, e1=e1, path=r, kind=kind, reach=RP.KINDS[kind]['reach'])
+        if LEVELS:                                  # Round 5: 2.0 or more over the water builds road_parts' gorge version
+            bp['depth'] = round(e0 - river_at(x, z)[1], 3)
         bp['top'] = RP.deck_top(kind, bp)
         out.append(bp)
     return out
