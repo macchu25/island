@@ -4,6 +4,7 @@ The terrain recipe loads this file (it is not run on its own) and calls:
 
   deck_top(kind, bp)            the deck's walking surface along a bridge, a -> height (pure: no Blender), so the
                                 ground can be dug under it before the bridge is built
+  KINDS[kind]['gorge']          True when the kind also has a gorge version (arch, suspension)
   KINDS[kind]                   dict(clear=walkable width, reach=half width of the whole structure across the deck,
                                 tris=triangle budget)
   build_bridge(kind, n, bp, env) -> dict(top, clear, reach, record)
@@ -13,8 +14,16 @@ The terrain recipe loads this file (it is not run on its own) and calls:
 Kinds of bridge: 'arch' (stone, two round arches on a pier with cutwaters), 'covered' (timber, slate gable roof,
 lattice sides) and 'suspension' (stone gate towers, brass chains, a sagging plank deck).
 
+Gorge versions (round 5): when bp['depth'] (the deck ends' height above the river's water) is GORGE or more, the
+bridge crosses a gorge level from rim to rim (set e0 = e1 = the road's height on the rims):
+  'arch'        one tall main arch over the water on stilted piers that stand on the gorge floor, solid spandrels
+                down to the rock, abutment blocks where the gorge walls meet the rims, a nearly level deck
+  'suspension'  gate towers on the rims (found from env.height, so the two may stand at different distances), the
+                deck hanging free between them with a slight sag (GORGE_SAG), chains anchored behind the towers
+  'covered'     has no gorge version: it raises when bp['depth'] >= GORGE.
+
 `bp` is a crossing of plan_bridges(): x, z (centre), tx, tz (unit direction along the deck), half (half length),
-e0, e1 (deck end heights at a = -half and a = +half, the ground there + 0.05).
+e0, e1 (deck end heights at a = -half and a = +half, the ground there + 0.05), and optional depth (see above).
 
 `env` is any object with these attributes (types.SimpleNamespace in the recipe):
   C          the island_c build module (box, cyl, mesh, sweep, inst; material keys in C.M)
@@ -37,10 +46,13 @@ import bmesh
 from mathutils import Vector
 
 KINDS = {
-    'arch': dict(clear=2.48, reach=2.1, tris=2600),
-    'covered': dict(clear=2.44, reach=1.75, tris=3200),
-    'suspension': dict(clear=2.36, reach=1.75, tris=3000),
+    'arch': dict(clear=2.48, reach=2.1, tris=3500, gorge=True),
+    'covered': dict(clear=2.44, reach=1.75, tris=3200, gorge=False),
+    'suspension': dict(clear=2.36, reach=1.75, tris=3500, gorge=True),
 }
+GORGE = 2.0             # bp['depth'] from this up: the gorge version
+GORGE_HUMP = 0.18       # the gorge arch's deck: nearly level
+GORGE_SAG = 0.3         # the gorge suspension deck's sag at its middle
 FURNITURE_TRIS = (60, 450)
 OVER_WATER = 0.08       # nothing but piers and footings lower than this above the water
 END_GAP = 0.12          # a deck end meets the ground within this
@@ -68,9 +80,18 @@ def tower_at(bp):
     return max(0.6, bp['half'] - 0.8)
 
 
+def is_gorge(bp):
+    return bp.get('depth', 0.0) >= GORGE
+
+
 def deck_top(kind, bp):
     """The walking surface along the bridge: a -> height. Both ends are the plan's e0 and e1 exactly."""
     half = bp['half']
+    if is_gorge(bp):
+        if not KINDS.get(kind, {}).get('gorge'):
+            raise ValueError('the %s bridge has no gorge version (depth %.2f)' % (kind, bp['depth']))
+        k = GORGE_HUMP if kind == 'arch' else -GORGE_SAG
+        return lambda a: _chord(bp, a) + k * (1 - (a / half) ** 2)
     if kind == 'arch':
         rise = min(ARCH_RISE, 0.22 * half)
         return lambda a: _chord(bp, a) + rise * (1 - (a / half) ** 2)
@@ -236,6 +257,41 @@ def _arc(a0, a1, hs, rise, n):
     return [(c + r * math.cos(t0 + (t1 - t0) * i / n), hc + r * math.sin(t0 + (t1 - t0) * i / n)) for i in range(n + 1)]
 
 
+def _arch_deck(env, F, top, half, deck_a):
+    """The stone bridges' top: cobbled deck, string course, parapets with coping, newel posts at the four ends and
+    two lanterns on the parapets at the middle. Returns (clear width, newel posts)."""
+    # the walking surface: cobbles between the parapets
+    cob = [(a, top(a)) for a in deck_a] + [(a, top(a) - ARCH_CO - 0.03) for a in reversed(deck_a)]
+    clear = ARCH_W - 2 * PARA_T
+    side_prism(env, F, cob, -clear / 2 - 0.01, clear / 2 + 0.01, 'cobble', 'arch_deck')
+    # string course, parapets and their coping
+    for sgn in (-1, 1):
+        b_in, b_out = sgn * (ARCH_W / 2 - PARA_T), sgn * ARCH_W / 2
+        inner = [a for a in deck_a if abs(a) <= half - 0.18]
+        par = [(a, top(a) + PARA_H) for a in inner] + [(a, top(a) - 0.12) for a in reversed(inner)]
+        side_prism(env, F, par, b_in, b_out, 'rim', 'arch_parapet')
+        cope = [(a, top(a) + PARA_H + 0.07) for a in inner] + [(a, top(a) + PARA_H - 0.01) for a in reversed(inner)]
+        side_prism(env, F, cope, b_in - sgn * 0.04, b_out + sgn * 0.05, 'slabs', 'arch_coping')
+        band = [(a, top(a) - ARCH_CO + 0.0) for a in deck_a] + [(a, top(a) - ARCH_CO - 0.12) for a in reversed(deck_a)]
+        side_prism(env, F, band, b_out - sgn * 0.02, b_out + sgn * 0.07, 'slabs', 'arch_course')
+    # newel posts at the four ends, two lanterns on the parapets at the middle
+    posts = 0
+    for a in (-half + 0.18, half - 0.18):
+        for sgn in (-1, 1):
+            b = sgn * (ARCH_W / 2 - PARA_T / 2)
+            post(env, F, a, b, top(a) - 0.2, top(a) + PARA_H + 0.28, 0.4, 'rim')
+            post(env, F, a, b, top(a) + PARA_H + 0.28, top(a) + PARA_H + 0.36, 0.48, 'slabs')
+            posts += 1
+    for sgn in (-1, 1):
+        b = sgn * (ARCH_W / 2 - PARA_T / 2)
+        h = top(0) + PARA_H + 0.07
+        post(env, F, 0.0, b, h, h + 0.12, 0.34, 'slabs')
+        post(env, F, 0.0, b, h + 0.12, h + 0.62, 0.07, 'iron')
+        x, z = F.xz(0.0, b)
+        lantern(env, x, z, h + 0.82)
+    return clear, posts
+
+
 def _arch(env, n, bp):
     F = Frame(bp['x'], bp['z'], bp['tx'], bp['tz'])
     half, top = bp['half'], deck_top('arch', bp)
@@ -263,20 +319,7 @@ def _arch(env, n, bp):
     for pts in arches:
         ring = pts + list(reversed(_arc(pts[0][0] - 0.2, pts[-1][0] + 0.2, hs, (pts[5][1] - hs) + 0.22, 10)))
         side_prism(env, F, ring, -ARCH_W / 2 - 0.04, ARCH_W / 2 + 0.04, 'shore', 'arch_ring')
-    # the walking surface: cobbles between the parapets
-    cob = [(a, top(a)) for a in deck_a] + [(a, top(a) - ARCH_CO - 0.03) for a in reversed(deck_a)]
-    clear = ARCH_W - 2 * PARA_T
-    side_prism(env, F, cob, -clear / 2 - 0.01, clear / 2 + 0.01, 'cobble', 'arch_deck')
-    # string course, parapets and their coping
-    for sgn in (-1, 1):
-        b_in, b_out = sgn * (ARCH_W / 2 - PARA_T), sgn * ARCH_W / 2
-        inner = [a for a in deck_a if abs(a) <= half - 0.18]
-        par = [(a, top(a) + PARA_H) for a in inner] + [(a, top(a) - 0.12) for a in reversed(inner)]
-        side_prism(env, F, par, b_in, b_out, 'rim', 'arch_parapet')
-        cope = [(a, top(a) + PARA_H + 0.07) for a in inner] + [(a, top(a) + PARA_H - 0.01) for a in reversed(inner)]
-        side_prism(env, F, cope, b_in - sgn * 0.04, b_out + sgn * 0.05, 'slabs', 'arch_coping')
-        band = [(a, top(a) - ARCH_CO + 0.0) for a in deck_a] + [(a, top(a) - ARCH_CO - 0.12) for a in reversed(deck_a)]
-        side_prism(env, F, band, b_out - sgn * 0.02, b_out + sgn * 0.07, 'slabs', 'arch_course')
+    clear, posts = _arch_deck(env, F, top, half, deck_a)
     # the pier with pointed cutwaters both ways, and their caps
     bed = min(env.height(*F.xz(0.0, b)) for b in (-1.2, 0.0, 1.2)) - 0.25
     pier = [(-PIER_A, -ARCH_W / 2), (0.0, -ARCH_W / 2 - CUT), (PIER_A, -ARCH_W / 2), (PIER_A, ARCH_W / 2), (0.0, ARCH_W / 2 + CUT), (-PIER_A, ARCH_W / 2)]
@@ -289,21 +332,6 @@ def _arch(env, n, bp):
         verts = pts + [tip]
         faces = [(0, 1, 2, 3), (0, 4, 1), (1, 4, 2), (2, 4, 3), (3, 4, 0)]
         _solid(env, 'arch_cap', verts, faces, 'slabs')
-    # newel posts at the four ends, two lanterns on the parapets at the middle
-    posts = 0
-    for a in (-half + 0.18, half - 0.18):
-        for sgn in (-1, 1):
-            b = sgn * (ARCH_W / 2 - PARA_T / 2)
-            post(env, F, a, b, top(a) - 0.2, top(a) + PARA_H + 0.28, 0.4, 'rim')
-            post(env, F, a, b, top(a) + PARA_H + 0.28, top(a) + PARA_H + 0.36, 0.48, 'slabs')
-            posts += 1
-    for sgn in (-1, 1):
-        b = sgn * (ARCH_W / 2 - PARA_T / 2)
-        h = top(0) + PARA_H + 0.07
-        post(env, F, 0.0, b, h, h + 0.12, 0.34, 'slabs')
-        post(env, F, 0.0, b, h + 0.12, h + 0.62, 0.07, 'iron')
-        x, z = F.xz(0.0, b)
-        lantern(env, x, z, h + 0.82)
     # lowest span over the water: the arches' undersides away from the pier and abutments
     under = 9.0
     for pts in arches:
@@ -501,18 +529,193 @@ def _suspension(env, n, bp):
     return top, clear, rec
 
 
+# ---------------------------------------------------------------- gorge versions (round 5)
+
+def _ground_under(env, F, a, bs):
+    return min(env.height(*F.xz(a, b)) for b in bs)
+
+
+def _rim(env, F, top, half, sgn, bs, drop):
+    """|a| where, going out from the middle towards sgn, the ground first stands within `drop` of the deck at every
+    b in bs: the gorge's rim on that side."""
+    a = 0.0
+    while a < half:
+        if _ground_under(env, F, sgn * a, bs) >= top(sgn * a) - drop:
+            return a
+        a += 0.05
+    return half
+
+
+def _ground_line(g, a0, a1, cap):
+    """The ground 0.3 down along a0 .. a1 (every 0.25 or closer), never above cap(a)."""
+    k = max(2, int(math.ceil(abs(a1 - a0) / 0.25)))
+    return [(a, min(g(a) - 0.3, cap(a))) for a in (a0 + (a1 - a0) * i / k for i in range(k + 1))]
+
+
+GORGE_RING, GORGE_SPANDREL = 0.26, 0.42
+
+
+def _arch_gorge(env, n, bp):
+    F = Frame(bp['x'], bp['z'], bp['tx'], bp['tz'])
+    half, top = bp['half'], deck_top('arch', bp)
+    w_lo, w_hi = _water_span(env, F, half)
+    level = max(env.river_at(*F.xz(k, 0.0))[1] for k in (w_lo, 0.0, w_hi))
+    bs = (-ARCH_W / 2 - 0.3, 0.0, ARCH_W / 2 + 0.3)
+    g = lambda a: _ground_under(env, F, a, bs)
+    # one main arch over the water: a semicircle on stilted piers, segmental when the gorge is too shallow for one
+    s0, s1 = max(-half + 1.4, w_lo - 0.4), min(half - 1.4, w_hi + 0.4)
+    if s1 - s0 < 1.5:
+        raise RuntimeError('arch bridge %d: the gorge is too narrow for its arch (%.2f)' % (n, s1 - s0))
+    c, hw = (s0 + s1) / 2, (s1 - s0) / 2
+    crown = top(c) - ARCH_CO - GORGE_SPANDREL
+    hs = max(level + 0.45, crown - hw)
+    rise = crown - hs
+    if rise < 0.6:
+        raise RuntimeError('arch bridge %d: no room for an arch (%.2f)' % (n, rise))
+    arc = _arc(s0, s1, hs, rise, 16)
+    steps = max(16, int(math.ceil(2 * half / 0.25)))
+    deck_a = [-half + 2 * half * i / steps for i in range(steps + 1)]
+    cap = lambda a: top(a) - ARCH_CO - 0.15
+    # the body: deck to arch and down the gorge's sides to its floor, 0.3 into the ground (one outline, extruded)
+    left, right = _ground_line(g, -half, s0, cap), _ground_line(g, s1, half, cap)
+    left[-1] = (s0, min(left[-1][1], hs - 0.1))
+    right[0] = (s1, min(right[0][1], hs - 0.1))
+    prof = [(a, top(a) - ARCH_CO) for a in reversed(deck_a)] + left + arc + right
+    side_prism(env, F, prof, -ARCH_W / 2, ARCH_W / 2, 'rim', 'arch_body')
+    ring = arc + list(reversed(_arc(s0 - GORGE_RING, s1 + GORGE_RING, hs, rise + GORGE_RING, 16)))
+    side_prism(env, F, ring, -ARCH_W / 2 - 0.04, ARCH_W / 2 + 0.04, 'shore', 'arch_ring')
+    clear, posts = _arch_deck(env, F, top, half, deck_a)
+    # the piers the arch springs from, standing on the gorge floor, with an impost slab and a pilaster up the spandrel
+    footings = 0
+    for sgn, s in ((-1, s0), (1, s1)):
+        p0, p1 = sorted((s + sgn * 0.05, s - sgn * 0.9))
+        low = min(g(p0), g((p0 + p1) / 2), g(p1)) - 0.3
+        if low < hs - 0.1:
+            plan_prism(env, F, [(p0, -ARCH_W / 2 - 0.22), (p1, -ARCH_W / 2 - 0.22), (p1, ARCH_W / 2 + 0.22), (p0, ARCH_W / 2 + 0.22)],
+                       low, hs + 0.05, 'rim', 'arch_pier')
+            footings += 1
+        q0, q1 = sorted((s + sgn * 0.1, s - sgn * 0.95))
+        plan_prism(env, F, [(q0, -ARCH_W / 2 - 0.28), (q1, -ARCH_W / 2 - 0.28), (q1, ARCH_W / 2 + 0.28), (q0, ARCH_W / 2 + 0.28)],
+                   hs + 0.05, hs + 0.17, 'slabs', 'arch_impost')
+        r0, r1 = sorted((s - sgn * 0.3, s - sgn * 0.85))
+        h_top = min(top(r0), top(r1)) - ARCH_CO - 0.12
+        plan_prism(env, F, [(r0, -ARCH_W / 2 - 0.1), (r1, -ARCH_W / 2 - 0.1), (r1, ARCH_W / 2 + 0.1), (r0, ARCH_W / 2 + 0.1)],
+                   hs + 0.17, h_top, 'rim', 'arch_pilaster')
+    # abutments: dressed blocks where the gorge's walls meet the rims, set into the rock
+    for sgn in (-1, 1):
+        r = _rim(env, F, top, half, sgn, bs, 0.45)
+        b0, b1 = sorted((sgn * max(0.0, r - 0.8), sgn * min(half, r + 0.5)))
+        if b1 - b0 < 0.4:
+            continue
+        low = min(g(b0), g((b0 + b1) / 2), g(b1)) - 0.3
+        h1 = min(top(b0), top(b1)) - ARCH_CO - 0.14
+        if h1 - low < 0.3:
+            continue
+        rect = lambda w: [(b0, -w), (b1, -w), (b1, w), (b0, w)]
+        plan_prism(env, F, rect(ARCH_W / 2 + 0.4), low, h1, 'shore', 'arch_abutment')
+        plan_prism(env, F, rect(ARCH_W / 2 + 0.46), h1, h1 + 0.08, 'slabs', 'arch_abutment_cap')
+        footings += 1
+    under = min(h - env.river_at(*F.xz(a, 0.0))[1] for a, h in arc if w_lo <= a <= w_hi)
+    ends = (env.height(*F.xz(-half, 0.0)), env.height(*F.xz(half, 0.0)))
+    rec = _record(F, bp, top, clear, under, ends, posts=posts, piles=0, footings=footings)
+    rec['depth'] = round(bp['depth'], 2)
+    rec['arch'] = [round(s0, 2), round(s1, 2), round(hs, 2), round(crown, 2)]
+    _check('arch', n, rec)
+    return top, clear, rec
+
+
+SUS_GORGE_TALL = 3.0
+
+
+def _suspension_gorge(env, n, bp):
+    F = Frame(bp['x'], bp['z'], bp['tx'], bp['tz'])
+    half, top = bp['half'], deck_top('suspension', bp)
+    bs = (-SUS_TOWER_B, SUS_TOWER_B)
+    # a gate tower on each rim (the two rims may lie at different distances from the middle)
+    at = {sgn: sgn * min(half - 0.45, _rim(env, F, top, half, sgn, bs, 0.5) + 0.4) for sgn in (-1, 1)}
+    for sgn in (-1, 1):
+        d, _, rh = env.river_at(*F.xz(at[sgn], 0.0))
+        if d < rh + 0.1:
+            raise RuntimeError('suspension bridge %d: a gate tower stands in the water' % n)
+    planks = _planks(env, F, top, half, 0.26, 0.035, SUS_DECK, 'sus_plank')
+    segs = [-half + 2 * half * i / 16 for i in range(17)]
+    for b in (-SUS_DECK / 2 + 0.12, SUS_DECK / 2 - 0.12):
+        for a0, a1 in zip(segs, segs[1:]):
+            beam(env, F, a0, a1, b, top(a0) - PLANK - 0.08, top(a1) - PLANK - 0.08, 0.14, 0.16, 'timber_dark', 'sus_stringer')
+    saddle = {}
+    for sgn in (-1, 1):
+        a = at[sgn]
+        g = _ground_under(env, F, a, bs) - 0.3
+        h1 = top(a) + SUS_GORGE_TALL
+        for sb in (-1, 1):
+            b = sb * SUS_TOWER_B
+            post(env, F, a, b, g, top(a) + 0.4, SUS_TOWER_W + 0.12, 'rim')
+            post(env, F, a, b, top(a) + 0.4, h1, SUS_TOWER_W, 'rim')
+            post(env, F, a, b, h1, h1 + 0.08, SUS_TOWER_W + 0.1, 'slabs')
+            pyramid(env, F, a, b, h1 + 0.08, SUS_TOWER_W + 0.02, 0.38, 'brass')
+            saddle[(sgn, sb)] = h1 - 0.3
+        post(env, F, a, 0.0, h1 - 0.62, h1 - 0.22, 0.34, 'rim', d=2 * SUS_TOWER_B - SUS_TOWER_W)
+        post(env, F, a, 0.0, h1 - 0.22, h1 - 0.14, 0.42, 'slabs', d=2 * SUS_TOWER_B - SUS_TOWER_W + 0.1)
+        x, z = F.xz(a, 0.0)
+        lantern(env, x, z, h1 - 1.05, hang=0.12)
+    # brass chains from tower to tower (a parabola whose lowest point is 0.35 over the deck's middle), hangers down to
+    # needle beams under the deck, back stays to anchor blocks on the road behind each tower
+    hangers = 0
+    a_l, a_r = at[-1], at[1]
+    for sb in (-1, 1):
+        b = sb * SUS_TOWER_B
+        h0, h1 = saddle[(-1, sb)], saddle[(1, sb)]
+        sag = (h0 + h1) / 2 - (top((a_l + a_r) / 2) + 0.35)
+        pts = []
+        for i in range(17):
+            u = i / 16
+            a = a_l + (a_r - a_l) * u
+            pts.append(F.P(a, b, h0 + (h1 - h0) * u - sag * 4 * u * (1 - u)))
+        env.C.sweep(pts, [(0, 0, 1)] * 17, 0.11, 0.11, 'brass', env.G, name='sus_chain')
+        for i in range(1, 16):
+            a = a_l + (a_r - a_l) * i / 16
+            if pts[i].z - top(a) < 0.25:
+                raise RuntimeError('suspension bridge %d: the chain comes down to the deck' % n)
+            post(env, F, a, b, top(a) - PLANK - 0.14, pts[i].z, 0.035, 'iron')
+            if sb < 0:
+                rail(env, F, a, a, -b - 0.06, b + 0.06, top(a) - PLANK - 0.1, top(a) - PLANK - 0.1, 0.1, 'timber_dark', 'sus_needle')
+            hangers += 1
+        for sgn in (-1, 1):
+            a_end = at[sgn] + sgn * 1.2
+            g = env.height(*F.xz(a_end, b))
+            post(env, F, a_end, b, g - 0.3, g + 0.32, 0.5, 'rim')
+            hs = saddle[(sgn, sb)]
+            back = [F.P(at[sgn] + (a_end - at[sgn]) * i / 6, b, hs + (g + 0.3 - hs) * (i / 6) ** 1.15) for i in range(7)]
+            env.C.sweep(back, [(0, 0, 1)] * 7, 0.09, 0.09, 'brass', env.G, name='sus_stay')
+    under = 9.0
+    w_lo, w_hi = _water_span(env, F, half)
+    k = w_lo
+    while k <= w_hi:
+        under = min(under, top(k) - PLANK - 0.16 - env.river_at(*F.xz(k, 0.0))[1])
+        k += 0.1
+    ends = (env.height(*F.xz(-half, 0.0)), env.height(*F.xz(half, 0.0)))
+    rec = _record(F, bp, top, SUS_DECK - 0.04, under, ends, planks=planks, posts=4, footings=8, hangers=hangers)
+    rec['depth'] = round(bp['depth'], 2)
+    rec['towers'] = [round(a_l, 2), round(a_r, 2)]
+    _check('suspension', n, rec)
+    return top, SUS_DECK - 0.04, rec
+
+
 BUILDERS = dict(arch=_arch, covered=_covered, suspension=_suspension)
+GORGE_BUILDERS = dict(arch=_arch_gorge, suspension=_suspension_gorge)
 
 
 def build_bridge(kind, n, bp, env):
     """Builds bridge `n` of `kind` over the crossing `bp`. Returns dict(top=a -> walking surface height, clear=walkable
     width between its sides, reach=half width of the whole structure across, record=its numbers for the BRIDGES
     record: planks, posts, piles, footings, rise, endGap, overWater, clearWidth, at=[x, top(0), z, half], and
-    counts of its own). Raises when a deck end is more than END_GAP off the ground or a span is closer than
+    counts of its own). With bp['depth'] >= GORGE it builds the kind's gorge version. Raises when a deck end is more than END_GAP off the ground or a span is closer than
     OVER_WATER to the water."""
     if kind not in BUILDERS:
         raise ValueError('no bridge kind %r (wanted %s)' % (kind, ', '.join(BUILDERS)))
-    top, clear, rec = BUILDERS[kind](env, n, bp)
+    if is_gorge(bp) and kind not in GORGE_BUILDERS:
+        raise ValueError('the %s bridge has no gorge version (depth %.2f)' % (kind, bp['depth']))
+    top, clear, rec = (GORGE_BUILDERS if is_gorge(bp) else BUILDERS)[kind](env, n, bp)
     rec['kind'] = kind
     return dict(top=top, clear=clear, reach=KINDS[kind]['reach'], record=rec)
 
