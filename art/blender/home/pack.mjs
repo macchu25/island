@@ -24,6 +24,7 @@ const TERRAIN_MATERIAL = /^(look:terrain|water|slot:[a-z-]+|glow:lantern)$/;
 const SCATTER_MATERIAL = /^(slot:[a-z-]+|flat:[a-z-]+)$/;
 const PLOT_IDS = ['breeding', 'extractor', 'codex', 'market', 'dock', 'workshop', 'metal', 'quarry', 'crystal', 'spring', 'gas', 'noble', 'halogen'];
 const WALK_TOL = 0.15; // a walk point is this close to the ground or a bridge deck
+const FOOT = [[0, 0], [0.06, 0], [-0.06, 0], [0, 0.06], [0, -0.06]];
 const BRIDGE_COUNT = 3; // the layout's paths cross the river three times
 const RIVER_TOL = 1e-3; // the river surface may not rise by more than this from one sample to the next
 
@@ -211,14 +212,16 @@ async function packTerrain(info) {
   }
   const river = { top: Math.round(Math.max(...used[0][1]) * 100) / 100, mouth: Math.round(Math.min(...used[used.length - 1][1]) * 100) / 100 };
 
-  // Surfaces seen from above: the ground and the timber of the bridges and the pier.
-  const grid = triangleGrid(doc, (m) => m === 'look:terrain' || m === 'slot:timber');
+  // Surfaces seen from above: the ground, the timber of the pier and the bridges, the cobbles of the stone bridge's deck.
+  const DECK = new Set(['slot:timber', 'slot:cobblestone']);
+  const grid = triangleGrid(doc, (m) => m === 'look:terrain' || DECK.has(m));
   const walk = info.walk.points;
   if (!Array.isArray(walk) || walk.length < 100 || !walk.every((p) => Array.isArray(p) && p.length === 3 && finite(...p))) fail(`${file}: the walk is not a list of [x, y, z]`);
   let walkOff = 0;
   let length = 0;
   walk.forEach(([x, y, z], i) => {
-    const near = surfacesAt(grid, x, z).reduce((best, s) => Math.min(best, Math.abs(s.y - y)), Infinity);
+    // a foot is wider than the joints between a deck's planks: look a few centimetres round the point too
+    const near = FOOT.flatMap(([dx, dz]) => surfacesAt(grid, x + dx, z + dz)).reduce((best, s) => Math.min(best, Math.abs(s.y - y)), Infinity);
     if (near > WALK_TOL) fail(`${file}: walk point ${i} (${x}, ${y}, ${z}) is ${near.toFixed(3)} from the ground and every deck`);
     walkOff = Math.max(walkOff, near);
     const [nx, , nz] = walk[(i + 1) % walk.length];
@@ -228,12 +231,12 @@ async function packTerrain(info) {
   if (closeGap > 1.5) fail(`${file}: the walk is not closed (${closeGap.toFixed(2)} from its last point to its first)`);
   if (length < 150) fail(`${file}: the walk is ${length.toFixed(1)} long, wanted at least 150`);
 
-  // Every bridge: a timber deck over the river at each crossing, at the recipe's deck height.
+  // Every bridge: a deck over the river at each crossing (timber, or the stone bridge's cobbles), at the recipe's deck height.
   const bridges = info.bridges;
   if (bridges.count !== BRIDGE_COUNT || bridges.at.length !== BRIDGE_COUNT) fail(`${file}: ${bridges.count} bridges, the layout's paths cross the river ${BRIDGE_COUNT} times`);
   for (const [x, top, z] of bridges.at) {
-    const deck = surfacesAt(grid, x, z).filter((s) => s.material === 'slot:timber' && Math.abs(s.y - top) < 0.1);
-    if (!deck.length) fail(`${file}: no timber deck at the bridge at (${x}, ${z})`);
+    const deck = FOOT.flatMap(([dx, dz]) => surfacesAt(grid, x + dx * 3, z + dz * 3)).filter((s) => DECK.has(s.material) && Math.abs(s.y - top) < 0.1);
+    if (!deck.length) fail(`${file}: no deck (timber or cobbles) at the bridge at (${x}, ${z})`);
   }
   if (!(bridges.clearWidth >= 2.2)) fail(`${file}: the bridges' clear width is ${bridges.clearWidth}, wanted at least 2.2`);
   // No walk point stands in water: where the river or the pond is over the ground, the point is on a deck above it.

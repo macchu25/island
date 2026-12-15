@@ -32,6 +32,7 @@ last line, as the mining recipe does).
 
 Axes: functions below work in three.js ground axes (x, z); a vertex is written as Blender (x, -z, height).
 """
+import importlib.util
 import json
 import math
 import os
@@ -57,6 +58,17 @@ def load_home_recipe():
 
 
 C = load_home_recipe()
+
+
+def load_road_parts():
+    """home-scene's bridges and road furniture (art/blender/home/road_parts.py)."""
+    spec = importlib.util.spec_from_file_location('road_parts', os.path.join(HERE, 'road_parts.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+RP = load_road_parts()
 
 LAYOUT = json.load(open(os.path.join(C.ROOT, 'apps', 'web', 'src', 'island', 'layout.json'), encoding='utf-8'))
 ISL = LAYOUT['island']
@@ -487,8 +499,7 @@ _pond_level()
 
 # The river: the layout's course from its source on the east mountain to the sea.
 RIVER_BED = 0.35
-BRIDGE_WIDE, BRIDGE_RISE, PLANK = 2.5, 0.6, 0.06
-BEAM_DROP = 0.36       # the cross beam under an inner post: its underside this far below the deck's top
+PLANK = 0.06            # a deck's planks: the ground under a bridge is dug this much more below its walking surface
 
 
 def plan_river():
@@ -624,8 +635,8 @@ def height(x, z):
     for bp in BRIDGE_PLAN:                      # under a bridge the bank is dug below the planks
         a = (x - bp['x']) * bp['tx'] + (z - bp['z']) * bp['tz']
         b = abs(-(x - bp['x']) * bp['tz'] + (z - bp['z']) * bp['tx'])
-        if abs(a) <= bp['half'] and b < 1.9:
-            h = lerp(min(h, deck_line(bp, a) - PLANK - 0.03), h, smoothstep(1.3, 1.9, b))
+        if abs(a) <= bp['half'] and b < bp['reach'] + 0.5:
+            h = lerp(min(h, bp['top'](a) - PLANK - 0.03), h, smoothstep(bp['reach'] - 0.2, bp['reach'] + 0.5, b))
     fx, fz = x - POOL['sx'], z - POOL['sz']        # the fall's channel: its stepped bed, walls up to the face
     if abs(fx) < FALL_RUN + 4.0 and abs(fz) < FALL_RUN + 4.0:
         a = fx * POOL['ux'] + fz * POOL['uz']
@@ -642,12 +653,6 @@ def height(x, z):
 
 
 BRIDGE_PLAN = []        # filled once the crossings are known (below): empty while they are planned
-
-
-def deck_line(bp, a):
-    """The deck's top along a bridge: from bank to bank with an arch of BRIDGE_RISE."""
-    s = (a + bp['half']) / (2 * bp['half'])
-    return bp['e0'] + (bp['e1'] - bp['e0']) * s + BRIDGE_RISE * (1 - (2 * s - 1) ** 2)
 
 
 def water_dist(x, z):
@@ -885,7 +890,7 @@ def plan_forks(runs, ends, halves, draws):
             B = runs[rb] if sb else runs[rb][::-1]
             q = None
             for m in range(int(sf * 2), min(len(A), len(B))):
-                if math.hypot(A[m][0] - B[m][0], A[m][1] - B[m][1]) > halves[ra] + halves[rb] + 1.5:
+                if math.hypot(A[m][0] - B[m][0], A[m][1] - B[m][1]) > halves[ra] + halves[rb] + 2.9:
                     q = ((A[m][0] + B[m][0]) / 2, (A[m][1] + B[m][1]) / 2)
                     break
             forks.append(dict(plot=key, x=fx, z=fz, carrier=ra, joiner=rb, crotch=q))
@@ -1810,7 +1815,14 @@ def plan_bridges():
         half = round((bank_of(river_at(x, z)[2]) + 0.4) / sin_a, 2)
         e0 = height(x - tx * half, z - tz * half) + 0.05
         e1 = height(x + tx * half, z + tz * half) + 0.05
-        out.append(dict(x=x, z=z, tx=tx, tz=tz, half=half, e0=e0, e1=e1, path=r))
+        a, b = PATH_ENDS[r]
+        kinds = LAYOUT.get('bridges', {})
+        kind = kinds.get('%s-%s' % (a, b)) or kinds.get('%s-%s' % (b, a))
+        if kind not in RP.KINDS:
+            raise RuntimeError('no bridge kind for the path %s-%s in the layout (got %r)' % (a, b, kind))
+        bp = dict(x=x, z=z, tx=tx, tz=tz, half=half, e0=e0, e1=e1, path=r, kind=kind, reach=RP.KINDS[kind]['reach'])
+        bp['top'] = RP.deck_top(kind, bp)
+        out.append(bp)
     return out
 
 
@@ -1819,89 +1831,40 @@ BRIDGE_PLAN[:] = plan_bridges()
 BRIDGE_DECKS = []       # (x, z, tangent x, tangent z, half length, deck height along the bridge), one per bridge
 BRIDGES = dict(count=0, planks=0, posts=0, piles=0, footings=0, rise=0.0, endGap=0.0, overWater=1e9, clearWidth=0.0, at=[])
 
-POST_IN, POST_END = 0.12, 0.16
+ENV = None              # what road_parts needs of this recipe (make_env, once the plants' kinds exist)
+
+
+def make_env():
+    def put_copy(kind, x, z, y, yaw, scale):
+        put(kind, x, z, y, yaw=yaw, scale=scale)
+        if kind.startswith('broad'):
+            add_tree(x, z, 1.25 * scale, False)
+    return types.SimpleNamespace(C=C, G=G, height=height, river_at=river_at, glows=GLOWS, put=put_copy)
 
 
 def build_bridge(n, bp):
-    """A timber footbridge along (tx, tz) through (x, z): single planks on three arched beams, stone footings on both
-    banks, piles in the river under the inner rail posts, a hand rail and a knee rail from post to post. Its length
-    follows the angle at which the path meets the river; the clear width between the rail posts is at least 2.2."""
-    rr = random.Random(700 + n)
-    x, z, tx, tz, half = bp['x'], bp['z'], bp['tx'], bp['tz'], bp['half']
-    posts = [-half + 0.3 + k * (2 * half - 0.6) / 4 for k in range(5)]
-    yaw = math.atan2(-tz, tx)
-    at = lambda a, b: (x + tx * a - tz * b, z + tz * a + tx * b)
-
-    def line(a):
-        return deck_line(bp, a)
-    inner = [k * 0.15 for k in range(-int((half - 0.5) / 0.15), int((half - 0.5) / 0.15) + 1)]
-    lift = max(0.0, max(height(*at(a, b)) + PLANK + 0.02 - line(a) for a in inner for b in (-1.2, -0.6, 0.0, 0.6, 1.2)))
-    top = lambda a: line(a) + lift
-    slope = lambda a0, a1: -math.atan2(top(a1) - top(a0), a1 - a0)
-
-    def beam(a0, a1, b, up, size, mkey):
-        px, pz = at((a0 + a1) / 2, b)
-        ln = math.hypot(a1 - a0, top(a1) - top(a0))
-        C.box((px, -pz, (top(a0) + top(a1)) / 2 + up), (ln + 0.06, size[0], size[1]), mkey, 'pier', rot=(0, slope(a0, a1), yaw))
-
-    a = -half + 0.15
-    while a < half - 0.1:
-        px, pz = at(a, rr.uniform(-0.03, 0.03))
-        C.box((px, -pz, top(a) - PLANK / 2 + rr.uniform(-0.012, 0.012)), (0.3, BRIDGE_WIDE + rr.uniform(-0.05, 0.08), PLANK), 'timber', 'pier',
-              rot=(0, slope(a - 0.14, a + 0.14), yaw + rr.uniform(-0.02, 0.02)))
-        BRIDGES['planks'] += 1
-        a += 0.3
-    stations = (-half, *posts[1:-1], half)
-    for b in (-0.95, 0.0, 0.95):
-        for a0, a1 in zip(stations, stations[1:]):
-            beam(a0, a1, b, -PLANK - 0.08, (0.12, 0.16), 'timber_dark')
-    side = BRIDGE_WIDE / 2 - 0.04
-    for k, a in enumerate(posts):
-        end = k in (0, len(posts) - 1)
-        wet = river_at(*at(a, 0))[0] < river_at(*at(a, 0))[2] - 0.15
-        for b in (-side, side):
-            px, pz = at(a, b)
-            w, tall = (POST_END, 1.0) if end else (POST_IN, 0.9)
-            C.box((px, -pz, top(a) + tall / 2 - 0.1), (w, w, tall), 'timber_dark', 'pier', rot=(0, 0, yaw), bevel=0.02 if end else 0.0)
-            BRIDGES['posts'] += 1
-            if wet and not end:
-                low = height(px, pz) - 0.3
-                C.cyl((px, -pz, (top(a) - 0.1 + low) / 2), 0.1, top(a) - 0.1 - low, 'timber_dark', 'pier', verts=7)
-                BRIDGES['piles'] += 1
-        if wet and not end:
-            px, pz = at(a, 0)
-            C.box((px, -pz, top(a) - BEAM_DROP + 0.07), (0.14, BRIDGE_WIDE + 0.3, 0.14), 'timber_dark', 'pier', rot=(0, 0, yaw))
-            # the lowest timber across the river (the cross beam's underside) above the water
-            BRIDGES['overWater'] = min(BRIDGES['overWater'], top(a) - BEAM_DROP - river_at(px, pz)[1])
-    for b in (-side, side):
-        for a0, a1 in zip(posts, posts[1:]):
-            beam(a0, a1, b, 0.62, (0.07, 0.09), 'timber')
-            beam(a0, a1, b, 0.34, (0.06, 0.08), 'timber')
-    for sgn in (-1, 1):
-        a = sgn * (half - 0.6)
-        px, pz = at(a, 0)
-        low, high = min(height(*at(a - 0.4, 0)), height(*at(a + 0.4, 0))) - 0.45, top(a) - PLANK - 0.17
-        if high - low < 0.3:
-            raise RuntimeError('bridge %d: no room for a footing at %.1f (%.2f)' % (n, a, high - low))
-        C.box((px, -pz, (low + high) / 2), (0.8, BRIDGE_WIDE + 0.5, high - low), 'rock', 'pier', rot=(0, 0, yaw), bevel=0.06)
-        BRIDGES['footings'] += 1
-    BRIDGE_DECKS.append((x, z, tx, tz, half, top))
+    """The crossing's bridge from road_parts, of the kind the layout names for its path."""
+    out = RP.build_bridge(bp['kind'], n, bp, ENV)
+    rec = out['record']
+    top = out['top']
+    BRIDGE_DECKS.append((bp['x'], bp['z'], bp['tx'], bp['tz'], bp['half'], top, out['clear']))
     BRIDGES['count'] += 1
-    BRIDGES['at'].append([round(x, 2), round(top(0), 3), round(z, 2), round(half, 2)])
-    BRIDGES['clearWidth'] = round(2 * (side - POST_END / 2), 3)
-    BRIDGES['rise'] = round(min(BRIDGES['rise'] or 9.0, top(0) - (top(-half) + top(half)) / 2), 3)
-    BRIDGES['endGap'] = round(max(BRIDGES['endGap'], top(-half) - height(*at(-half, 0)), top(half) - height(*at(half, 0))), 3)
-    if BRIDGES['endGap'] > 0.12:
-        raise RuntimeError('bridge %d: a deck end hangs %.2f above the ground' % (n, BRIDGES['endGap']))
-    if BRIDGES['overWater'] < 0.08:
-        raise RuntimeError('bridge %d: its cross beams are %.2f above the water, wanted 0.08' % (n, BRIDGES['overWater']))
+    BRIDGES['at'].append(rec['at'])
+    for k in ('planks', 'posts', 'piles', 'footings'):
+        BRIDGES[k] += rec.get(k, 0)
+    BRIDGES['clearWidth'] = round(min(BRIDGES['clearWidth'] or 9.0, rec['clearWidth']), 3)
+    BRIDGES['rise'] = round(min(BRIDGES['rise'] or 9.0, rec['rise']), 3)
+    BRIDGES['endGap'] = round(max(BRIDGES['endGap'], rec['endGap']), 3)
+    BRIDGES['overWater'] = round(min(BRIDGES['overWater'], rec['overWater']), 3)
+    BRIDGES.setdefault('kinds', []).append(bp['kind'])
+    OCC.append((bp['x'], bp['z'], 0.6))
 
 
 def deck_at(x, z):
     """Height of a bridge deck over (x, z) (within its planks' width), or None."""
-    for bx, bz, tx, tz, half, top in BRIDGE_DECKS:
+    for bx, bz, tx, tz, half, top, clear in BRIDGE_DECKS:
         a, b = (x - bx) * tx + (z - bz) * tz, -(x - bx) * tz + (z - bz) * tx
-        if abs(a) <= half and abs(b) < BRIDGE_WIDE / 2:
+        if abs(a) <= half and abs(b) < clear / 2:
             return top(a), abs(b)
     return None
 
@@ -2038,7 +2001,7 @@ def in_bridge(x, z, pad=0.0):
     for bp in BRIDGE_PLAN:
         a = (x - bp['x']) * bp['tx'] + (z - bp['z']) * bp['tz']
         b = -(x - bp['x']) * bp['tz'] + (z - bp['z']) * bp['tx']
-        if abs(a) <= bp['half'] + pad and abs(b) <= BRIDGE_WIDE / 2 + 0.3 + pad:
+        if abs(a) <= bp['half'] + pad and abs(b) <= bp['reach'] + 0.1 + pad:
             return True
     return False
 
@@ -2107,7 +2070,7 @@ def plan_site():
 
 
 # ---------------------------------------------------------------- woodwork, stone and props (the 'pier' node)
-PROPS = dict(lanterns=0, bollards=0, signposts=0, planters=0, crates=0, barrels=0, boats=0, benches=0, wells=0, gardens=0, mills=0,
+PROPS = dict(lanterns=0, bollards=0, signposts=0, planters=0, avenueLamps=0, gates=0, pergolas=0, markers=0, crates=0, barrels=0, boats=0, benches=0, wells=0, gardens=0, mills=0,
              lighthouses=0, woodstacks=0, shoreBlocks=0, seaRocks=0, steps=0, clear=1e9, boatFloor=0.0)
 GLOWS = []
 BOAT_FLOOR = 0.09
@@ -2229,13 +2192,9 @@ def planter(x, z, r=0.55):
 
 
 def signpost(x, z, dirs):
-    """A post with one arrow board for each of up to three ways (unit vectors in x, z)."""
-    h0 = height(x, z)
-    C.box((x, -z, h0 + 0.95), (0.13, 0.13, 1.9), 'timber_dark', G, bevel=0.02)
-    C.cyl((x, -z, h0 + 0.05), 0.18, 0.2, 'shore', G, verts=7)
-    for k, (dx, dz) in enumerate(dirs[:3]):
-        C.box((x + dx * 0.34, -(z + dz * 0.34), h0 + 1.7 - 0.27 * k), (0.86, 0.05, 0.2), 'timber', G, rot=(0, 0, math.atan2(-dz, dx)))
-    prop_at('signposts', x, z, 0.8, occ=0.4)
+    """road_parts' signpost, its first board along the first way (unit vectors in x, z)."""
+    RP.signpost(ENV, x, z, height(x, z), math.atan2(dirs[0][1], dirs[0][0]))
+    prop_at('signposts', x, z, 0.8, occ=0.5)
 
 
 def lamp_ok(x, z, placed, gap):
@@ -2295,7 +2254,11 @@ def build_lanterns():
                         OCC.append((px, pz, 0.45))
         elif all(lamp_ok(px, pz, [], 0) for px, pz, _ in spots):
             for px, pz, sd in spots:
-                lamp(px, pz, tx, tz, sd)
+                if in_strip(px, pz, 0.4):
+                    bollard(px, pz)
+                else:
+                    RP.avenue_lamp(ENV, px, pz, height(px, pz), math.atan2(tz, tx))
+                    prop_at('avenueLamps', px, pz, 0.7, occ=0.6)
                 placed.append((px, pz))
     gap = 6.0
     spots = []                                      # (priority, x, z, tangent x, tangent z, run)
@@ -2370,8 +2333,12 @@ def build_signposts():
         x, z = f['crotch']
         if not occ_free(x, z, 0.3) or water_dist(x, z) < 1.0:
             continue
-        if town_k(x, z) > 0.25 or in_strip(x, z, 0.4):
+        if in_strip(x, z, 1.3):
             planter(x, z, 0.5)
+        elif town_k(x, z) > 0.25:
+            RP.fork_planter(ENV, x, z, height(x, z), math.atan2(z - f['z'], x - f['x']))
+            ROADS['planters'] += 1
+            prop_at('planters', x, z, 1.25, occ=1.35)
         else:
             p = PLOTS[f['plot']]
             dirs = []
@@ -2991,6 +2958,52 @@ def build_squares():
                     add_piece('slab', [(x, -z, height(x, z) + APRON_UP + lift) for x, z in corner], [(0, 1, 2, 3)], up=True)
 
 
+def build_gate_and_pergola():
+    """A stone gate arch where the road leaves the bridge on the way to the quarry; a flower pergola over the pond's
+    footpath on its far side (it does not hide the water from the camera); a low lit marker stone where each
+    footpath leaves its road."""
+    for bp in BRIDGE_PLAN:
+        if 'quarry' not in PATH_ENDS[bp['path']]:
+            continue
+        sgn = 1 if PATH_ENDS[bp['path']][1] == 'quarry' else -1
+        pts = run_pts(bp['path'], 0.25)
+        ex, ez = bp['x'] + bp['tx'] * sgn * (bp['half'] + 2.4), bp['z'] + bp['tz'] * sgn * (bp['half'] + 2.4)
+        i = min(range(len(pts) - 1), key=lambda n: math.hypot(pts[n][0] - ex, pts[n][1] - ez))
+        (ax, az), (bx, bz) = pts[i], pts[i + 1]
+        y = min(height(ax - (bz - az) * 4 * k, az + (bx - ax) * 4 * k) for k in (-1, 0, 1)) + COBBLE_UP
+        RP.gate_arch(ENV, ax, az, y, math.atan2(bz - az, bx - ax))
+        prop_at('gates', ax, az, 1.5, occ=1.6)
+    pond = [t for t in TRAILS if t['name'] == 'pond']
+    if pond:
+        pts = pond[0]['pts']
+        best = None
+        for i in range(8, len(pts) - 8):
+            x, z = pts[i]
+            if z > POND['z'] - 1.0 or not occ_free(x, z, 0.4) or path_dist(x, z) < 3.2 or site_gap(x, z) < 3.0:
+                continue
+            (ax, az), (bx, bz) = pts[i - 8], pts[i + 8]
+            straight = math.hypot(bx - ax, bz - az)
+            if best is None or straight > best[0]:
+                best = (straight, x, z, math.atan2(bz - az, bx - ax))
+        if best:
+            _, x, z, yaw = best
+            reach = RP.pergola(ENV, x, z, height(x, z) + 0.03, yaw)
+            prop_at('pergolas', x, z, reach, occ=reach)
+    for t in TRAILS:
+        if t['loop'] or len(t['pts']) < 8:
+            continue
+        for k in range(len(t['pts'])):
+            x, z = t['pts'][k]
+            if path_dist(x, z) > PATH_W / 2 + 0.5 and not on_apron(x, z, 0.2):
+                break
+        (ax, az), (bx, bz) = t['pts'][max(k - 1, 0)], t['pts'][min(k + 1, len(t['pts']) - 1)]
+        tl = math.hypot(bx - ax, bz - az) or 1.0
+        mx, mz = x - (bz - az) / tl * 0.65, z + (bx - ax) / tl * 0.65
+        if occ_free(mx, mz, 0.2) and water_dist(mx, mz) > 0.5 and plot_gap(mx, mz) > 0.8:
+            RP.path_marker(ENV, mx, mz, height(mx, mz), math.atan2(bz - az, bx - ax))
+            prop_at('markers', mx, mz, 0.25, occ=0.35)
+
+
 # ---------------------------------------------------------------- the pond, the river, the waterfall
 def build_pond_rim():
     """A ring of dressed stone round the pond."""
@@ -3306,15 +3319,9 @@ def build_lighthouse():
 
 
 def bench(x, z, fx, fz):
-    """A timber bench on two stone legs, its seat facing the ground direction (fx, fz)."""
-    h0 = height(x, z)
-    px_, pz_ = -fz, fx                              # along the seat
-    yaw = math.atan2(-pz_, px_)
-    C.box((x, -z, h0 + 0.45), (1.3, 0.42, 0.07), 'timber', G, rot=(0, 0, yaw))
-    C.box((x - fx * 0.2, -(z - fz * 0.2), h0 + 0.72), (1.3, 0.06, 0.36), 'timber', G, rot=(0, 0, yaw))
-    for k in (-0.5, 0.5):
-        C.box((x + px_ * k, -(z + pz_ * k), h0 + 0.21), (0.15, 0.4, 0.44), 'shore', G, rot=(0, 0, yaw))
-    prop_at('benches', x, z, 0.7, occ=0.8)
+    """road_parts' bench at (x, z), facing the ground direction (fx, fz)."""
+    RP.bench(ENV, x, z, height(x, z), math.atan2(fx, -fz))
+    prop_at('benches', x, z, 0.7, occ=0.9)
 
 
 def well(x, z):
@@ -3457,6 +3464,8 @@ def build_gardens():
 def build_woodwork():
     """The pier, a footbridge at every river crossing, the stone shore and sea rocks, the cobbles and steps, the pond
     rim and bank edging, the landmarks, the square, the gardens, the lamps and signs; then the walking route."""
+    global ENV
+    ENV = make_env()
     mark = len(C.PARTS)
     build_pier()
     for n, bp in enumerate(BRIDGE_PLAN):
@@ -3483,6 +3492,7 @@ def build_woodwork():
     build_signposts()
     build_cargo()
     build_trails()
+    build_gate_and_pergola()
     flush_pieces()
     print('ROADS %s' % json.dumps(ROADS))
     if PROPS['clear'] < 0.4:
