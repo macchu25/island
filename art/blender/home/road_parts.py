@@ -322,6 +322,21 @@ COV_W, COV_POST, EAVE, RIDGE, OVERHANG = 2.6, 0.16, 2.2, 0.75, 0.25
 PLANK = 0.06
 
 
+def _planks(env, F, top, half, pitch, gap, width, name):
+    """Planks across, spread evenly from end to end of the deck (the outer edge of the end planks is the deck's end).
+    Each plank's top follows top(a) at both of its edges, so the walking surface is the planks' top within a few mm."""
+    count = max(2, round(2 * half / pitch))
+    pitch = 2 * half / count
+    for i in range(count):
+        a0, a1 = -half + i * pitch + gap / 2, -half + (i + 1) * pitch - gap / 2
+        if i == 0:
+            a0 = -half
+        if i == count - 1:
+            a1 = half
+        beam(env, F, a0, a1, 0.0, top(a0) - PLANK / 2, top(a1) - PLANK / 2, width, PLANK, 'timber', name)
+    return count
+
+
 def _covered(env, n, bp):
     F = Frame(bp['x'], bp['z'], bp['tx'], bp['tz'])
     half, top = bp['half'], deck_top('covered', bp)
@@ -333,13 +348,7 @@ def _covered(env, n, bp):
     side = COV_W / 2
     eave = lambda a: _chord(bp, a) + COVER_RISE + EAVE       # a straight eave line along the chord
     # planks across, on three stringers and two edge beams
-    planks = 0
-    a = -half + 0.15
-    while a < half - 0.1:
-        h = top(a) - PLANK / 2
-        beam(env, F, a - 0.13, a + 0.13, 0.0, h - 0.004, h + 0.004, COV_W + 0.1, PLANK, 'timber', 'cov_plank')
-        planks += 1
-        a += 0.29
+    planks = _planks(env, F, top, half, 0.29, 0.025, COV_W + 0.1, 'cov_plank')
     edges = (-half, *stations[1:-1], half)
     for b, (w, t) in ((-side, (0.16, 0.28)), (side, (0.16, 0.28)), (0.0, (0.12, 0.16))):
         for a0, a1 in zip(edges, edges[1:]):
@@ -430,13 +439,7 @@ def _suspension(env, n, bp):
         if d < rh + 0.1:
             raise RuntimeError('suspension bridge %d: a gate tower stands in the water' % n)
     # planks on two edge stringers
-    planks = 0
-    a = -half + 0.14
-    while a < half - 0.1:
-        h = top(a) - PLANK / 2
-        beam(env, F, a - 0.11, a + 0.11, 0.0, h - 0.003, h + 0.003, SUS_DECK, PLANK, 'timber', 'sus_plank')
-        planks += 1
-        a += 0.26
+    planks = _planks(env, F, top, half, 0.26, 0.035, SUS_DECK, 'sus_plank')
     segs = [-half + 2 * half * i / 12 for i in range(13)]
     for b in (-SUS_DECK / 2 + 0.12, SUS_DECK / 2 - 0.12):
         for a0, a1 in zip(segs, segs[1:]):
