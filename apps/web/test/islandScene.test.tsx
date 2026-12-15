@@ -60,13 +60,13 @@ describe('IslandMonsters', () => {
       const g = byName(r.scene, `island-monster-${c.id}`)[0]!.instance;
       const hab = LAYOUT.habitats[habitatFor(c)];
       expect(Math.hypot(g.position.x - hab.x, g.position.z - hab.z), c.id).toBeLessThan(hab.r);
-      // On the plot's floor: its ground height plus FLOOR_Y (the gas plateau: 5.525).
+      // On the plot's floor: its ground height plus FLOOR_Y (the gas plateau, the highest habitat).
       expect(g.position.y).toBe(hab.y + FLOOR_Y);
       expect(g.scale.x).toBe(MONSTER_ISLAND_SCALE);
     }
     expect(new Set([...rendered.values()].map((v) => v.phase)).size).toBe(46);
     const gas = catalog.chemicals.find((c) => habitatFor(c) === 'gas')!;
-    expect(byName(r.scene, `island-monster-${gas.id}`)[0]!.instance.position.y).toBeCloseTo(5.525, 10);
+    expect(byName(r.scene, `island-monster-${gas.id}`)[0]!.instance.position.y).toBeCloseTo(LAYOUT.habitats.gas.y + FLOOR_Y, 10);
   });
 
   it('clicking a monster opens its detail panel; a drag that ends on it does not', async () => {

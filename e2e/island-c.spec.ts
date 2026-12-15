@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { gameUrl } from './helpers/game';
 import { mockBreeding, openRoom, roomDialog, sessionsMix } from './helpers/rooms';
 import { ownEverySpecies } from './ownAll';
 import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
+
+/** The home island's layout (the e2e project cannot import web sources; it reads the JSON). */
+const LAYOUT = JSON.parse(readFileSync(new URL('../apps/web/src/island/layout.json', import.meta.url), 'utf8')) as { habitats: Record<string, { y: number }> };
 
 // Island C is the default map (no `island` parameter); the classic island only behind `?island=classic`.
 // Under software GL the full island with its stand-ins draws about 6 to 14 frames a second, so these tests force
@@ -129,11 +133,11 @@ test('island C is the default map: buildings open their dialogs, monsters stand 
   await marketDialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(marketDialog).toHaveCount(0);
 
-  // Sodium lives in the metal habitat; its monster stands on the habitat floor: the plot's ground height (1.0 in the
+  // Sodium lives in the metal habitat; its monster stands on the habitat floor: the plot's ground height (from the
   // layout) plus 0.025.
   const na = await islandProbe(page, (pr: Probe) => pr.worldOf('island-monster-na'));
   expect(na, 'sodium monster is on the island').not.toBeNull();
-  expect(Math.abs(na!.y - 1.025)).toBeLessThan(0.001);
+  expect(Math.abs(na!.y - (LAYOUT.habitats.metal!.y + 0.025))).toBeLessThan(0.001);
 
   // Every request stays on the test server; the island C files all came back 200.
   expect(rec.offOrigin()).toEqual([]);

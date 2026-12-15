@@ -27,8 +27,11 @@ describe('habitatSignAnchor', () => {
   });
 
   it('keeps the plain front-rim spot when nothing is in the way (every plot of the spread-out island: metal, gas)', () => {
-    expect(habitatSignAnchor('metal')).toEqual({ x: -19, y: 1, z: expect.closeTo(-4 + 4.6, 10) });
-    expect(habitatSignAnchor('gas')).toEqual({ x: -1, y: 5.5, z: expect.closeTo(-25 + 2.8, 10) });
+    // The plain spot: the plot's front rim (z + r, towards the camera), at the plot's ground height.
+    for (const id of ['metal', 'gas'] as const) {
+      const p = LAYOUT.habitats[id];
+      expect(habitatSignAnchor(id), id).toEqual({ x: p.x, y: p.y, z: expect.closeTo(p.z + p.r, 10) });
+    }
     for (const h of HABITAT_IDS) expect(habitatSignAnchor(h).x, h).toBe(LAYOUT.habitats[h].x);
   });
 

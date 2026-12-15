@@ -160,9 +160,10 @@ describe('stand-in pure logic', () => {
     // A plot whose own file ships later loses its stand-in.
     const withMarket = { ...MANIFEST, files: { ...MANIFEST.files, market: MANIFEST.files.breeding! } };
     expect(standinPlan(withMarket, LAYOUT).places.find((p) => p.id === 'market')).toBeUndefined();
-    expect(plan.places.find((p) => p.id === 'extractor')!.scale).toBeCloseTo(2.2 / 3.0, 10);
-    expect(plan.places.find((p) => p.id === 'quarry')!.scale).toBeCloseTo(5.0 / 4.6, 10);
-    expect(plan.places.find((p) => p.id === 'gas')!.y).toBe(5.5);
+    // A copy is scaled by its plot's radius over its source plot's (breeding for buildings, metal for habitats).
+    expect(plan.places.find((p) => p.id === 'extractor')!.scale).toBeCloseTo(LAYOUT.buildings.extractor.r / LAYOUT.buildings.breeding.r, 10);
+    expect(plan.places.find((p) => p.id === 'quarry')!.scale).toBeCloseTo(LAYOUT.habitats.quarry.r / LAYOUT.habitats.metal.r, 10);
+    expect(plan.places.find((p) => p.id === 'gas')!.y).toBe(LAYOUT.habitats.gas.y);
     // Only place files are copied: the plan has no ground or scatter copies (one terrain file covers the island).
     expect(Object.keys(plan)).toEqual(['places']);
   });
@@ -533,8 +534,8 @@ describe('stand-ins and the readout on the page', () => {
       expect(copy.position.toArray(), id).toEqual([0, 0, 0]);
     }
     const gas = named(r.scene, 'standin-place-gas')[0]!;
-    expect(gas.position.toArray()).toEqual([LAYOUT.habitats.gas.x, 5.5, LAYOUT.habitats.gas.z]);
-    expect(named(r.scene, 'standin-place-workshop')[0]!.position.y).toBe(3);
+    expect(gas.position.toArray()).toEqual([LAYOUT.habitats.gas.x, LAYOUT.habitats.gas.y, LAYOUT.habitats.gas.z]);
+    expect(named(r.scene, 'standin-place-workshop')[0]!.position.y).toBe(LAYOUT.buildings.workshop.y);
     expect(named(r.scene, 'standin-place-breeding')).toHaveLength(0);
     expect(named(r.scene, 'standin-place-metal')).toHaveLength(0);
     // The real scatter follows the level; the copies do not change.
