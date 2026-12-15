@@ -11,7 +11,10 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
+import { prefersReducedMotion } from '../../mining/motion';
 import { terrainMaterial } from '../../mining/terrainMaterial';
+import { useRoomOpen } from '../../ui/roomPresence';
+import { flowKind, flowSeconds, flowShift, makeFlowMaterial, type FlowKind, type WaterNames } from './flow';
 import { homeScatterCount } from './plants';
 import { startView } from '../camera';
 import { e2eProbeEnabled } from '../E2EProbe';
@@ -71,16 +74,36 @@ const urlOf = (manifest: IslandCManifest, key: ModuleKey) =>
 export class Looks {
   private made = new Map<Material, Material>();
   private waters: MeshStandardMaterial[] = [];
+  /** Moving water (flow.ts): the shift uniform of each kind, shared by its materials; the scene seconds. */
+  private shifts: Record<FlowKind, { value: [number, number] }> = { river: { value: [0, 0] }, falls: { value: [0, 0] } };
+  private seconds = 0;
+  /** `water`: the manifest's `terrain.water` (the moving river and falls materials); null keeps every look as before. */
+  constructor(private readonly water: WaterNames | null = null) {}
+  /** True for a water material: the exported `water`, or a river or falls material the manifest names. */
+  isWater(name: string): boolean {
+    return name === 'water' || flowKind(this.water, name) !== null;
+  }
   get(orig: Material): Material {
     const name = orig.name;
-    if (name !== 'glass' && name !== 'water' && !name.startsWith('glow:')) return orig;
+    const kind = flowKind(this.water, name);
+    if (!kind && name !== 'glass' && name !== 'water' && !name.startsWith('glow:')) return orig;
     let m = this.made.get(orig);
     if (!m) {
-      m = make(orig);
+      m = kind ? makeFlowMaterial(orig, kind, this.shifts[kind]) : make(orig);
       this.made.set(orig, m);
-      if (name === 'water') this.waters.push(m as MeshStandardMaterial);
+      if (name === 'water' || kind) this.waters.push(m as MeshStandardMaterial);
     }
     return m;
+  }
+  /** One frame of the moving water: the shifts follow the scene seconds, which stand still while `still`. */
+  advance(dt: number, still: boolean) {
+    if (!this.water) return;
+    this.seconds = flowSeconds(this.seconds, dt, still);
+    for (const kind of ['river', 'falls'] as const) this.shifts[kind].value = flowShift(kind, this.seconds);
+  }
+  /** The current shift of a kind (tests). */
+  shiftOf(kind: FlowKind): readonly [number, number] {
+    return this.shifts[kind].value;
   }
   /**
    * The water's own envMap is the scene environment (the PMREM sky Atmosphere sets). three.js applies
@@ -158,7 +181,7 @@ export function prepare(root: Object3D, library: MaterialLibrary, looks: Looks, 
     if (im.isInstancedMesh) im.userData.total = im.instanceMatrix.count;
     const name = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)?.name ?? '';
     const glass = name === 'glass';
-    mesh.castShadow = !glass && name !== 'water' && !name.startsWith('glow:');
+    mesh.castShadow = !glass && !looks.isWater(name) && !name.startsWith('glow:');
     mesh.receiveShadow = !glass;
     if (glass) mesh.renderOrder = 2;
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => looks.get(m)) : looks.get(mesh.material);
@@ -226,6 +249,9 @@ export function ModuleLoader({
   const camera = useThree((s) => s.camera) as { fov?: number };
   const gl = useThree((s) => s.gl);
   const getState = useThree((s) => s.get);
+  // The moving water stands still behind a room and when the player asks for reduced motion (as the wheels do).
+  const [reduced] = useState(prefersReducedMotion);
+  const still = useRoomOpen() || reduced;
   const size = useThree((s) => s.size);
   const [order] = useState(() => {
     const aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9;
@@ -236,7 +262,7 @@ export function ModuleLoader({
   const [own, setOwn] = useState<{ library: MaterialLibrary; looks: Looks } | null>(null);
   useEffect(() => {
     // The library is shared with the mining island and outlives the trip between the two (sharedLibrary.ts).
-    const o = { library: acquireLibrary(), looks: new Looks() };
+    const o = { library: acquireLibrary(), looks: new Looks(manifest.terrain.water) };
     setOwn(o);
     return () => {
       releaseLibrary();
@@ -253,9 +279,10 @@ export function ModuleLoader({
     if (own && generation !== firstGeneration.current) own.library.contextRestored();
   }, [own, generation]);
   // One texture step per rendered frame (at most one upload); a timer steps it only while the frame loop is stopped.
-  useFrame(({ scene }) => {
+  useFrame(({ scene }, dt) => {
     // The terrain's water (river, pond) reflects the sky; this assigns only when the environment changed.
     own?.looks.syncEnvironment(scene.environment);
+    own?.looks.advance(dt, still);
     own?.library.step();
   });
   useEffect(() => {

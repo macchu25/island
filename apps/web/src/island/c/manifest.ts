@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { HeightGrid, MiningScatter, MiningTerrain } from '../../mining/manifest';
+import { parseWater, type WaterNames } from './flow';
 import { parseWheels, type Wheel } from './wheels';
 
 export const ISLAND_C_DIR = '/assets/island-c';
@@ -24,6 +25,8 @@ export interface HomeTerrain extends MiningTerrain {
   plots: Record<string, [number, number, number]>;
   /** The water wheels the terrain hangs (wheels.ts); empty when the entry has none. */
   wheels: Wheel[];
+  /** The materials of the moving water (flow.ts): river and falls; null without them (the water stands still). */
+  water: WaterNames | null;
 }
 
 export interface IslandCManifest {
@@ -85,7 +88,7 @@ export function parseTerrain(v: unknown): HomeTerrain | null {
   const heights = parseHeights(e.heights);
   const plots: HomeTerrain['plots'] = {};
   if (isObj(e.plots)) for (const [id, p] of Object.entries(e.plots)) if (isVec3(p)) plots[id] = [p[0], p[1], p[2]];
-  return { ...f, heights, walk: parseWalk(e.walk), plots, wheels: parseWheels(e.wheels) };
+  return { ...f, heights, walk: parseWalk(e.walk), plots, wheels: parseWheels(e.wheels), water: parseWater(e.water) };
 }
 
 /** The scatter entry; null without a .glb or a kinds list. Broken kinds are dropped. */
