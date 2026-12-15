@@ -24,7 +24,7 @@ import { IslandMonsters } from '../IslandMonsters';
 import type { BuildingId } from '../layout';
 import { Terrain } from '../Terrain';
 import { Glow, type GlowPoint } from './Glow';
-import { dirFrom, ENV_INTENSITY, FILL, FOG, HEMI, HOME_FOG, ISLAND_CENTRE, lin, MONSTER_FILL, SKY, SUN, TONE } from './look';
+import { dirFrom, ENV_INTENSITY, FILL, FOG, HEMI, HOME_FOG, HOME_SHADOW_BOX, ISLAND_CENTRE, lin, MONSTER_FILL, SKY, SUN, TONE, type ShadowBox } from './look';
 import { useIslandCManifest, type IslandCManifest } from './manifest';
 import { ModuleLoader, ModulePlace, Modules, plotOf, type FileCounts, type ModuleKey } from './Modules';
 import { StandinCopies } from './Standins';
@@ -135,15 +135,7 @@ export function Atmosphere({ generation = 0, fog = FOG }: { generation?: number;
   return <primitive object={sky} />;
 }
 
-/** The sun's shadow camera box, in light space around the island centre. */
-export interface ShadowBox {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  near: number;
-  far: number;
-}
+export type { ShadowBox } from './look';
 
 /**
  * A new shadow map size: the old render target (and its depth texture, as three.js's WebGLShadowMap does) is disposed
@@ -175,11 +167,12 @@ export function resizeShadowMap(shadow: LightShadow, size: number): boolean {
  * `centre` and `box` are the island the sun serves (default: home): the light aims at the centre and the shadow
  * camera box must cover that island. `mapSize` replaces the level's own map size (an island with a larger box).
  */
-export function SunLight({ level, generation = 0, centre = ISLAND_CENTRE, box = SUN.box, mapSize }: { level: Level; generation?: number; centre?: Vector3; box?: ShadowBox; mapSize?: number }) {
+export function SunLight({ level, generation = 0, centre = ISLAND_CENTRE, box = HOME_SHADOW_BOX, mapSize }: { level: Level; generation?: number; centre?: Vector3; box?: ShadowBox; mapSize?: number }) {
   const gl = useThree((s) => s.gl);
   const [light, setLight] = useState<DirectionalLight | null>(null);
   const target = useMemo(() => new Object3D(), []);
-  const position = useMemo(() => centre.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), SUN.distance).toArray(), [centre]);
+  const distance = box.distance ?? SUN.distance;
+  const position = useMemo(() => centre.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), distance).toArray(), [centre, distance]);
   const color = useMemo(() => lin(SUN.color), []);
   const size = mapSize ?? LEVELS[level].shadowMap;
   useLayoutEffect(() => {
@@ -267,8 +260,8 @@ export function homeFrame(manifest: IslandCManifest): CameraFrame {
  * buildings. `level` comes from the caller so it can be driven directly; it sets the texture set. `sceneLevel`
  * (scatter share, glow pools) and `shadowLevel` (shadow map size) default to `level`; IslandCScene feeds them from
  * the stages of a level change (stages.ts). The shadow map is twice the level's size (at most 4096 and what the GPU
- * takes, as on the mining island): the shadow box is 1.8 times the old 21 x 17 island's, and the next power of two
- * keeps its texel size. `standins` adds the stand-in copies on the plots that have no file yet (Standins.tsx).
+ * takes, as on the mining island): the home box (HOME_SHADOW_BOX, fitted to the island) is about 112 x 64, so a 4096
+ * map gives 37 and 64 texels a unit across and up the light. `standins` adds the stand-in copies on the plots that have no file yet (Standins.tsx).
  * `onTextures`: see ModuleLoader.
  */
 export function IslandCWorld({

@@ -2,7 +2,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { act, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { CAMERA_LIMITS } from '../src/island/camera';
+import { CAMERA_LIMITS, HOME_FRAME, resizePlan, type CameraFrame } from '../src/island/camera';
 import { FOCUS_DISTANCE, IslandControls, type CameraFocus } from '../src/island/IslandControls';
 import { miningFrame } from '../src/mining/frame';
 import { MINING_LAYOUT } from '../src/mining/layout';
@@ -44,7 +44,7 @@ describe('island camera controls', () => {
   type Orbit = { target: { x: number; y: number; z: number }; maxDistance: number; enableDamping: boolean; update(): void };
   async function mount(node: (focus: CameraFocus | null) => React.ReactNode) {
     let orbit: Orbit | null = null;
-    let cam: { position: { x: number; y: number; z: number; distanceTo(v: unknown): number } } | null = null;
+    let cam: { fov: number; position: { x: number; y: number; z: number; distanceTo(v: unknown): number } } | null = null;
     let setFocus: (f: CameraFocus | null) => void = () => {};
     function Grab() {
       orbit = useThree((s) => s.controls) as unknown as Orbit | null;
@@ -72,7 +72,11 @@ describe('island camera controls', () => {
     const t = m.orbit().target;
     expect(((t.x - isl.cx) / (isl.rx * CAMERA_LIMITS.targetFraction)) ** 2 + ((t.z - isl.cz) / (isl.rz * CAMERA_LIMITS.targetFraction)) ** 2).toBeLessThanOrEqual(1 + 1e-9);
     const home = await mount(() => <IslandControls />);
-    expect(m.orbit().maxDistance).toBeGreaterThan(home.orbit().maxDistance);
+    // Each zoom-out limit is its own frame's (the 1280 x 720 canvas, no HUD): the two islands differ in size.
+    const limit = (f: CameraFrame) => resizePlan(1280 / 720, m.cam().fov, [], true, f).maxDistance;
+    expect(m.orbit().maxDistance).toBeCloseTo(limit(frame), 6);
+    expect(home.orbit().maxDistance).toBeCloseTo(limit(HOME_FRAME), 6);
+    expect(Math.abs(limit(frame) - limit(HOME_FRAME))).toBeGreaterThan(1);
   });
 
   it('a new focus moves the target there, keeps the view angle and comes no farther than FOCUS_DISTANCE', async () => {

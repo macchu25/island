@@ -71,6 +71,7 @@ import { LOAD_TIMEOUT_MS } from '../src/island/c/tier';
 import { Glow, type GlowPoint } from '../src/island/c/Glow';
 import { parseIslandCManifest, type IslandCManifest } from '../src/island/c/manifest';
 import { LAYOUT } from '../src/island/layout';
+import { FLAT_SEA, HOME_FOG, HOME_SHADOW_BOX, ISLAND_CENTRE } from '../src/island/c/look';
 import type { Level } from '../src/island/c/quality';
 import { acquireLibrary, dropLibraryNow, releaseLibrary } from '../src/island/c/sharedLibrary';
 
@@ -215,18 +216,20 @@ describe('island C scene', () => {
     // which stands at the building plot's height with its click volume and sign.
     const metal = named(r.scene, 'metal')[0]!;
     expect(metal.parent!.position.toArray()).toEqual([LAYOUT.habitats.metal.x, LAYOUT.habitats.metal.y, LAYOUT.habitats.metal.z]);
-    expect(LAYOUT.habitats.metal.y).toBe(1);
+    // A raised plot, so the check above is not passed by a file left at height 0.
+    expect(LAYOUT.habitats.metal.y).toBeGreaterThan(0);
     const breeding = named(r.scene, 'building-breeding')[0]!;
     expect(breeding.getObjectByName('breeding')).toBeTruthy();
     expect(breeding.position.toArray()).toEqual([LAYOUT.buildings.breeding.x, LAYOUT.buildings.breeding.y, LAYOUT.buildings.breeding.z]);
-    expect(named(r.scene, 'building-workshop')[0]!.position.y).toBe(3);
-    // A habitat's sign and hover volume stand at its plot's height (gas: 5.5).
-    expect(named(r.scene, 'sign-gas')[0]!.position.y).toBeCloseTo(5.6, 10);
-    expect(named(r.scene, 'hover-gas')[0]!.position.y).toBeCloseTo(5.9, 10);
-    // The camera's frame rests the target on the terrain's height grid: the gas plateau at 5.5, the town at 0.5.
+    expect(named(r.scene, 'building-workshop')[0]!.position.y).toBe(LAYOUT.buildings.workshop.y);
+    // A habitat's sign (0.1 up) and hover volume (0.4 up, its centre) stand at its plot's height: gas, the highest.
+    const gas = LAYOUT.habitats.gas;
+    expect(named(r.scene, 'sign-gas')[0]!.position.y).toBeCloseTo(gas.y + 0.1, 10);
+    expect(named(r.scene, 'hover-gas')[0]!.position.y).toBeCloseTo(gas.y + 0.4, 10);
+    // The camera's frame rests the target on the terrain's height grid (the fixture's grid holds each plot's height).
     const frame = controls.frames.at(-1)!;
-    expect(frame.groundY!(LAYOUT.habitats.gas.x, LAYOUT.habitats.gas.z)).toBeCloseTo(5.5, 5);
-    expect(frame.groundY!(LAYOUT.buildings.breeding.x, LAYOUT.buildings.breeding.z)).toBeCloseTo(0.5, 5);
+    expect(frame.groundY!(gas.x, gas.z)).toBeCloseTo(gas.y, 5);
+    expect(frame.groundY!(LAYOUT.buildings.breeding.x, LAYOUT.buildings.breeding.z)).toBeCloseTo(LAYOUT.buildings.breeding.y, 5);
     // Island C lighting and tone mapping while mounted, restored on unmount.
     expect(directionalColors(r.scene)).not.toContain('fff4e0');
     expect(grabbed!.toneMapping).toBe(AgXToneMapping);
@@ -320,7 +323,7 @@ describe('island C scene', () => {
     // The gas plinth's top is at the plot's height + 0.03, so its monsters (at + 0.025) stand on it, not in the air.
     const gas = named(r.scene, 'plot-gas')[0] as Mesh;
     gas.geometry.computeBoundingBox();
-    expect(gas.position.y + gas.geometry.boundingBox!.max.y).toBeCloseTo(5.53, 5);
+    expect(gas.position.y + gas.geometry.boundingBox!.max.y).toBeCloseTo(LAYOUT.habitats.gas.y + 0.03, 5);
     expect(named(r.scene, 'plinth-workshop')).toHaveLength(1);
     expect(named(r.scene, 'sea')).toHaveLength(1);
     expect(named(r.scene, 'ground')).toHaveLength(0);
@@ -387,10 +390,10 @@ describe('island C scene', () => {
     expect(sun).toHaveLength(1);
     const light = sun[0]!.instance as DirectionalLight;
     expect(light.shadow.mapSize.x).toBe(4096);
-    // The shadow box is the mining box scaled to the 36.5 x 29.5 island.
-    expect([light.shadow.camera.left, light.shadow.camera.right]).toEqual([-38 * (36.5 / 30), 38 * (36.5 / 30)]);
-    expect([light.shadow.camera.bottom, light.shadow.camera.top]).toEqual([-27 * (29.5 / 24), 27 * (29.5 / 24)]);
-    expect([light.shadow.camera.near, light.shadow.camera.far]).toEqual([5, 135]);
+    // The shadow box is the one fitted to the home island, with the sun at its distance from the centre.
+    const c = light.shadow.camera;
+    expect([c.left, c.right, c.bottom, c.top, c.near, c.far]).toEqual([HOME_SHADOW_BOX.left, HOME_SHADOW_BOX.right, HOME_SHADOW_BOX.bottom, HOME_SHADOW_BOX.top, HOME_SHADOW_BOX.near, HOME_SHADOW_BOX.far]);
+    expect(light.position.distanceTo(ISLAND_CENTRE)).toBeCloseTo(HOME_SHADOW_BOX.distance, 5);
     let sets = 0;
     let value = false;
     Object.defineProperty(grabbed!.shadowMap, 'needsUpdate', {
@@ -524,14 +527,15 @@ describe("island C water: one flat sea, and the terrain's river and pond", () =>
     expect(m.vertexColors).toBe(false);
     expect([seas[0]!.castShadow, seas[0]!.receiveShadow]).toEqual([false, false]);
     expect(seas[0]!.position.y).toBe(-1.25);
-    // 320 for the 21 x 17 island, times 36.5 / 21.
-    expect((seas[0]!.geometry as unknown as { parameters: { radius: number } }).parameters.radius).toBeCloseTo(320 * (36.5 / 21), 5);
+    // Fixed at 556 (it no longer follows the island's size); camera.test checks that its edge is in the fog.
+    expect((seas[0]!.geometry as unknown as { parameters: { radius: number } }).parameters.radius).toBe(FLAT_SEA.radius);
+    expect(FLAT_SEA.radius).toBe(556);
     // The only water is the terrain file's river (the corner base.glb and its detailed sea are gone).
     expect(waters(grabbedScene!).map((w) => w.name)).toEqual(['river']);
-    // The fog is scaled with the island: the far shore at the zoom-out limit stays clear.
+    // The home fog is fixed (157 to 574); camera.test checks the far shore and the peak at the zoom-out limit.
     const fog = grabbedScene!.fog as { near: number; far: number };
-    expect(fog.near).toBeCloseTo(90 * (36.5 / 21), 5);
-    expect(fog.far).toBeCloseTo(330 * (36.5 / 21), 5);
+    expect([fog.near, fog.far]).toEqual([HOME_FOG.near, HOME_FOG.far]);
+    expect([HOME_FOG.near, HOME_FOG.far]).toEqual([157, 574]);
   });
 
   it('the retired water=1 parameter changes nothing: the same flat sea and river', async () => {
@@ -596,7 +600,15 @@ describe('island C manifest (version 2)', () => {
     expect(m.version).toBe(2);
     expect(Object.keys(m.files).sort()).toEqual(['breeding', 'metal']);
     expect(m.terrain.file).toBe('terrain.glb');
-    expect(m.terrain.heights).toMatchObject({ x0: -38, z0: -34, step: 2, nx: 39, nz: 31 });
+    // The fixture's grid (2 units) covers the island outline with 2 to spare on every side.
+    const g = m.terrain.heights!;
+    const { cx, cz, rx, rz } = LAYOUT.island;
+    expect(g.step).toBe(2);
+    expect(g.x0).toBeLessThanOrEqual(cx - rx - 2);
+    expect(g.z0).toBeLessThanOrEqual(cz - rz - 2);
+    expect(g.x0 + (g.nx - 1) * g.step).toBeGreaterThanOrEqual(cx + rx + 2);
+    expect(g.z0 + (g.nz - 1) * g.step).toBeGreaterThanOrEqual(cz + rz + 2);
+    expect(g.y).toHaveLength(g.nx * g.nz);
     expect(m.terrain.walk).toHaveLength(3);
     expect(Object.keys(m.terrain.plots)).toHaveLength(13);
     for (const [id, p] of [...Object.entries(LAYOUT.buildings), ...Object.entries(LAYOUT.habitats)]) expect(m.terrain.plots[id], id).toEqual([p.x, p.y, p.z]);

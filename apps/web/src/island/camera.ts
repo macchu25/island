@@ -4,8 +4,11 @@ import { LAYOUT } from './layout';
 /**
  * Map-style camera limits. Polar angle is measured from straight down (0) towards the horizon (pi/2).
  * targetFraction: the pan target stays inside the island ellipse scaled by this factor, so the player cannot get lost.
+ * maxDistance: the cap of the zoom-out limit. The 64 x 52 home island fits whole at 100.1 on 16:9, 81.6 on 21:9,
+ * 109.4 on 16:10, 127.9 on 4:3 and 135.4 on 5:4 (fov 45, START_POLAR). 140 (raised from 120 for 4:3 and 5:4 only)
+ * keeps the whole island reachable on every desktop shape.
  */
-export const CAMERA_LIMITS = { minPolar: 0.35, maxPolar: 1.1, minDistance: 7, maxDistance: 120, targetFraction: 0.85 } as const;
+export const CAMERA_LIMITS = { minPolar: 0.35, maxPolar: 1.1, minDistance: 7, maxDistance: 140, targetFraction: 0.85 } as const;
 /** Tilt of the start view (about 46 degrees from vertical). */
 export const START_POLAR = 0.8;
 /** Share of the screen (NDC half-extent) the island may fill in the start view; leaves room for the HUD. */

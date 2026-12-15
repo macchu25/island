@@ -8,7 +8,7 @@ const inEllipse = (x: number, z: number, f: number) => ((x - cx) / (rx * f)) ** 
 
 describe('CAMERA_LIMITS', () => {
   it('limits tilt to between a high oblique view and a top-down-ish one, never below the horizon', () => {
-    expect(CAMERA_LIMITS).toEqual({ minPolar: 0.35, maxPolar: 1.1, minDistance: 7, maxDistance: 120, targetFraction: 0.85 });
+    expect(CAMERA_LIMITS).toEqual({ minPolar: 0.35, maxPolar: 1.1, minDistance: 7, maxDistance: 140, targetFraction: 0.85 });
     expect(CAMERA_LIMITS.maxPolar).toBeLessThan(Math.PI / 2);
     expect(START_POLAR).toBeGreaterThanOrEqual(CAMERA_LIMITS.minPolar);
     expect(START_POLAR).toBeLessThanOrEqual(CAMERA_LIMITS.maxPolar);
@@ -35,12 +35,13 @@ describe('the home frame', () => {
     // 16 points at the ground and 16 at the top per plot.
     expect(HOME_FRAME.points).toHaveLength(13 * 32);
     expect(HOME_FRAME.start).toHaveLength(LAYOUT.start.length * 32);
-    expect([...LAYOUT.start].sort()).toEqual(['breeding', 'codex', 'crystal', 'extractor', 'market', 'metal', 'spring']);
-    // The gas plateau (y 5.5) is framed from 5.5 up to 7.3.
+    // The start view is the town and the spring beside it.
+    expect([...LAYOUT.start].sort()).toEqual(['breeding', 'codex', 'extractor', 'market', 'spring']);
+    // The gas plot (the highest habitat) is framed from its ground up to 1.8 above it (monsters and signs).
     const gas = LAYOUT.habitats.gas;
     const near = HOME_FRAME.points.filter((p) => Math.hypot(p.x - gas.x, p.z - gas.z) <= gas.r + 1e-9);
-    expect(Math.min(...near.map((p) => p.y))).toBeCloseTo(5.5, 10);
-    expect(Math.max(...near.map((p) => p.y))).toBeCloseTo(7.3, 10);
+    expect(Math.min(...near.map((p) => p.y))).toBeCloseTo(gas.y, 10);
+    expect(Math.max(...near.map((p) => p.y))).toBeCloseTo(gas.y + 1.8, 10);
     expect(all.every((p) => HOME_FRAME.points.some((q) => Math.abs(q.y - p.y) < 1e-9))).toBe(true);
     // No ground heights here: island C adds them from its terrain's height grid.
     expect(HOME_FRAME.groundY).toBeUndefined();
@@ -48,11 +49,12 @@ describe('the home frame', () => {
 });
 
 describe('startView', () => {
-  /** The bottom-left breeding panel (340 x 360 px) of a desktop screen, in NDC. */
-  const panelOn = (w: number, h: number): NdcRect => ({ x0: -1, y0: -1, x1: -1 + (2 * 340) / w, y1: 1 - (2 * 360) / h });
-  const SCREENS = [[1280, 720], [1920, 1080]] as const;
+  /** The bottom-left breeding panel (340 x 360 px) of a desktop screen, in NDC (y up). */
+  const panelOn = (w: number, h: number): NdcRect => ({ x0: -1, y0: -1, x1: -1 + (2 * 340) / w, y1: -1 + (2 * 360) / h });
+  /** The desktop shapes the round-4 brief names: 16:9 at three sizes and 21:9. */
+  const SCREENS = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1080]] as const;
 
-  it('shows every start plot on 1280x720 and 1920x1080, kept out of the HUD panel', () => {
+  it('shows every start plot on 16:9 and 21:9 screens, kept out of the HUD panel', () => {
     for (const [w, h] of SCREENS) {
       const panel = panelOn(w, h);
       const v = startView(w / h, 45, [panel]);
@@ -85,8 +87,8 @@ describe('startView', () => {
 });
 
 describe('resizePlan (runs on every viewport size change)', () => {
-  it('the zoom-out limit shows all 13 plots from the island centre on 1280x720 and 1920x1080, within the camera limit', () => {
-    for (const [w, h] of [[1280, 720], [1920, 1080]] as const) {
+  it('the zoom-out limit shows all 13 plots from the island centre on every desktop shape (16:9, 21:9, 16:10, 4:3, 5:4), within the camera limit', () => {
+    for (const [w, h] of [[1280, 720], [1600, 900], [1920, 1080], [2560, 1080], [1440, 900], [1024, 768], [1280, 1024]] as const) {
       const plan = resizePlan(w / h, 45, [], true);
       const start = startView(w / h, 45);
       expect(plan.maxDistance).toBeLessThanOrEqual(CAMERA_LIMITS.maxDistance);

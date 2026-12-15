@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { CylinderGeometry, MeshBasicMaterial } from 'three';
 import { useUi } from '../state/ui';
+import { FLAT_SEA } from './c/look';
 import { HABITAT_IDS, type HabitatId } from './habitats';
 import { BUILDING_IDS, LAYOUT } from './layout';
 import { Sign } from './Sign';
@@ -80,7 +81,7 @@ export function Terrain({ model }: { model?: ReactNode }) {
       {model ?? (
         <>
           <mesh name="sea" rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.9, cz]}>
-            <circleGeometry args={[160, 48]} />
+            <circleGeometry args={[FLAT_SEA.radius, 64]} />
             <meshStandardMaterial color="#4fb3d9" roughness={0.35} metalness={0.05} />
           </mesh>
           <FallbackIsland />
