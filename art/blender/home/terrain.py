@@ -2622,8 +2622,19 @@ def build_walk():
     for i, (x, z) in enumerate(pts):
         if i:
             run += math.hypot(x - pts[i - 1][0], z - pts[i - 1][1])
-        y = height(x, z) + (COBBLE_UP if on_cobbles(x, z) else 0.0)
         dk = deck_at(x, z)
+        if dk is not None:                          # on a bridge: keep to its lane, near the deck's middle
+            for bx, bz, tx, tz, half, top, clear in BRIDGE_DECKS:
+                a, b = (x - bx) * tx + (z - bz) * tz, -(x - bx) * tz + (z - bz) * tx
+                if abs(a) <= half and abs(b) < clear / 2:
+                    b = max(-WALK_LANE, min(WALK_LANE, b))
+                    x, z = bx + tx * a - tz * b, bz + tz * a + tx * b
+                    break
+            dk = deck_at(x, z)
+        y = height(x, z) + (COBBLE_UP if on_cobbles(x, z) else 0.0)
+        st = on_stair(x, z)
+        if st is not None:                          # on a stair: its slope line, through the steps' noses
+            y = st + 0.12                           # between the ramp under it and its treads (WALK_TOL 0.15)
         if dk is not None:
             y = max(height(x, z), dk[0])
             for n, deck in enumerate(BRIDGE_DECKS):
@@ -4205,6 +4216,7 @@ def stair(r, pts, ys, half):
     nrm = normals(pts)
     up = ys[-1] > ys[0]
     tread = [STAIR_RISE * math.ceil((y - min(ys[0], ys[-1])) / STAIR_RISE - 0.02) + min(ys[0], ys[-1]) + 0.05 for y in ys]
+    STAIRS.extend((x, z, y, half) for (x, z), y in zip(pts[1:-1], ys[1:-1]))
     secs = [((x + nx * half, z + nz * half), (x - nx * half, z - nz * half)) for (x, z), (nx, nz) in zip(pts, nrm)]
     vs, quads = [], []
     for j in range(len(pts) - 1):
@@ -4266,6 +4278,19 @@ def build_fall_rocks(rr):
             ang = math.atan2(nz * sg, nx * sg) + rr.uniform(-0.6, 0.6)
             rock(px + math.cos(ang) * d, pz + math.sin(ang) * d, rr.uniform(0.35, 0.6), plv + rr.uniform(0.15, 0.4), rr.randint(0, 999), mkey='rock')
         FACES['fallRocks'] = FACES.get('fallRocks', 0) + 6 + m
+
+
+STAIRS = []             # (x, z, road height, half width) along every stair built
+
+
+def on_stair(x, z):
+    """The road's own height where (x, z) lies on a stair, or None."""
+    best, y = 1e9, None
+    for sx, sz, sy, sh in STAIRS:
+        d = (x - sx) ** 2 + (z - sz) ** 2
+        if d < best and d < sh * sh:
+            best, y = d, sy
+    return y
 
 
 def build_faces():
@@ -5590,6 +5615,16 @@ def render_stills(out_dir, terrain, water):
         return o
     shots += [('start', game_cam('start', 0.5, 4, 5, 40)), ('all', game_cam('all', 0, 6, -6, 112)),
               ('low', game_cam('low', 8, 5, -4, 70, 1.1, 0.35))]
+    if LEVELS and MAIN_STAIR['run'] >= 0:          # close views: the main stair with its walls, the fall at the arch bridge
+        p5, y5, _ = ROAD_PROF['runs'][MAIN_STAIR['run']]
+        sm = (MAIN_STAIR['s0'] + MAIN_STAIR['s1']) / 2
+        acc = arc_lengths(p5)
+        j = min(range(len(p5)), key=lambda m: abs(acc[m] - sm))
+        shots.append(('stair', game_cam('stair', p5[j][0], y5[j], p5[j][1], 17, 1.0, 0.55)))
+    if LEVELS:
+        fl = [f for f in LAYOUT['falls'] if abs(f['x'] - 26.0) < 1.0 and abs(f['z'] - 10.2) < 1.0]
+        if fl:
+            shots.append(('fall', game_cam('fall', fl[0]['x'] - 1.5, 1.5, fl[0]['z'] + 1.5, 16, 0.95, 1.25)))
     only = C.arg('--shots', None)
     if only:
         shots = [sh for sh in shots if sh[0] in only.split(',')]
