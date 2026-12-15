@@ -94,6 +94,8 @@ SEABED = -1.9
 FLAT_TOL = 0.02         # pack.mjs: the exported ground is this flat at every plot
 EXTENT = 1.25           # the ground mesh and the height grid cover the ellipse radii times this
 BIG_PEAK = 6.0          # a peak this high is a mountain (rock faces, pines); lower ones are grassy hills
+RANGE_PEAK = 16.0       # Round 5: only a summit above this stands on the range (rock, snow); lower ones are green hills
+SNOW_LINE = 22.0        # Round 5: snow only above this height, only on the range's summits
 
 
 def smoothstep(e0, e1, x):
@@ -160,7 +162,7 @@ def plan_headlands():
     return out
 
 
-DOCK_SHORE = 2.4
+DOCK_SHORE = 0.9 if LAYOUT.get('levels') else 2.4     # Round 5: the shore 3.1 from the dock's centre, the pier starts at the water
 # The coast's own bays and headland (angle in degrees in ellipse space, amount as a factor of the radius, half width
 # in degrees): in the south two bays with a rounded headland between them (east of the knoll, west of the river's
 # mouth), in the west one bay below the dock.
@@ -463,6 +465,9 @@ class Polyline:
 
     def __init__(self, pts, reach, cell=4.0):
         self.pts, self.reach, self.cell = pts, reach, cell
+        self.cum = [0.0]
+        for a, b in zip(pts, pts[1:]):
+            self.cum.append(self.cum[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
         self.cells = {}
         for k, (a, b) in enumerate(zip(pts, pts[1:])):
             for i in range(int(math.floor((min(a[0], b[0]) - reach) / cell)), int(math.floor((max(a[0], b[0]) + reach) / cell)) + 1):
@@ -486,6 +491,20 @@ class Polyline:
             return None
         return math.sqrt(best[0]), best[1], best[2], best[3]
 
+    def seg_at(self, s):
+        """(k, t) of arc length s."""
+        for k in range(len(self.pts) - 1):
+            if s <= self.cum[k + 1] or k == len(self.pts) - 2:
+                L = self.cum[k + 1] - self.cum[k] or 1e-9
+                return k, max(0.0, min(1.0, (s - self.cum[k]) / L))
+
+    def point(self, k, t):
+        a, b = self.pts[k], self.pts[k + 1]
+        return lerp(a[0], b[0], t), lerp(a[1], b[1], t)
+
+    def s_at(self, k, t):
+        return lerp(self.cum[k], self.cum[k + 1], t)
+
     def value(self, k, t, i=2):
         return lerp(self.pts[k][i], self.pts[k + 1][i], t)
 
@@ -502,31 +521,182 @@ class Polyline:
 
 LV_RISE, LV_RISE_RUN = 0.25, 10.0       # the land rises this much over this run toward the next edge up
 LV_WAVE = 0.3                           # soft waves on the level land
+LV_BANK = 4.5                           # a grassy bank's width (an edge's own width when it is wider)
+LV_BLEND = 2.0                          # one kind of edge turns into the next over this run along it
+# The kinds of edge stretch: a wall (one face), a split (two faces of half height with a planted ledge between), a bank.
 if LEVELS:
     LV_H = LEVELS['heights']
-    LV_E = [Polyline(chaikin3([tuple(p) for p in e], 2), 3.6 + LV_RISE_RUN) for e in LEVELS['edges']]
+    LV_E = [Polyline(chaikin3([tuple(p) for p in e], 2), 7.0 + LV_RISE_RUN) for e in LEVELS['edges']]
     RANGE = Polyline(chaikin3([tuple(p) for p in LAYOUT['ridge']], 2), 15.0)
     SPURS = [Polyline(chaikin3([tuple(p) for p in sp], 2), 9.5) for sp in LAYOUT['spurs']]
 
 
+def layout_roads():
+    """The layout's roads as rough polylines (plot centres and way points, softened), before the recipe plans them."""
+    out = []
+    for entry in LAYOUT['paths']:
+        pts = [(PLOTS[e]['x'], PLOTS[e]['z']) if isinstance(e, str) else tuple(e) for e in entry]
+        out.append(C.resample(C.chaikin(pts, 3), 1.0))
+    return out
+
+
+def dist_to(pts, x, z):
+    return min(math.hypot(x - px, z - pz) for px, pz in pts)
+
+
+def plan_edges():
+    """Each level edge cut into stretches of 16 to 28 along it, each a wall, a split or a bank (an edge drawn wider
+    than 2 is a bank all along), so that no look runs on for more than about 25. Within 6 of a plot every stretch is a
+    wall. Every stretch also bulges out or sets back by up to 1.6 (none near a plot)."""
+    roads = layout_roads()
+    out = []
+    for i, e in enumerate(LV_E):
+        rr = random.Random(700 + i)
+        total = e.cum[-1]
+        cuts, sacc = [0.0], 0.0
+        while sacc < total:
+            sacc += rr.uniform(16.0, 28.0)
+            cuts.append(min(sacc, total))
+        kinds, last = [], None
+        for s0, s1 in zip(cuts, cuts[1:]):
+            mid = (s0 + s1) / 2
+            k, t = e.seg_at(mid)
+            x, z = e.point(k, t)
+            near_plot = min(plot_gap(*e.point(*e.seg_at(lerp(s0, s1, f)))) for f in (0.0, 0.25, 0.5, 0.75, 1.0)) < 4.5
+            if e.value(k, t) >= 3.0:
+                kind = 'bank'
+            elif near_plot:
+                kind = 'wall'
+            else:
+                pick = rr.random()
+                kind = 'split' if pick < 0.4 else ('bank' if pick < 0.58 else 'wall')
+                if kind == last and kind != 'bank':
+                    kind = 'split' if kind == 'wall' else 'wall'
+            kinds.append(dict(s0=s0, s1=s1, kind=kind, ledge=rr.uniform(1.5, 3.0), off=rr.uniform(-1.6, 1.6)))
+            last = kind
+        out.append(kinds)
+    return out
+
+
+def edge_shape(i, s, x, z):
+    """(weights of wall, split, bank; ledge width; offset) of edge i at arc length s, blended between stretches."""
+    st = EDGE_PLAN[i]
+    wk = {'wall': 0.0, 'split': 0.0, 'bank': 0.0}
+    ledge = off = 0.0
+    tot = 0.0
+    for q in st:
+        if s < q['s0'] - LV_BLEND or s > q['s1'] + LV_BLEND:
+            continue
+        a = smoothstep(q['s0'] - LV_BLEND, q['s0'] + LV_BLEND, s) * (1.0 - smoothstep(q['s1'] - LV_BLEND, q['s1'] + LV_BLEND, s))
+        if q is st[0] and s < q['s0'] + LV_BLEND:
+            a = 1.0 - smoothstep(q['s1'] - LV_BLEND, q['s1'] + LV_BLEND, s)
+        if q is st[-1] and s > q['s1'] - LV_BLEND:
+            a = smoothstep(q['s0'] - LV_BLEND, q['s0'] + LV_BLEND, s)
+        if a <= 0:
+            continue
+        wk[q['kind']] += a
+        ledge += a * q['ledge']
+        off += a * q['off']
+        tot += a
+    if tot <= 0:
+        return 1.0, 0.0, 0.0, 2.0, 0.0
+    off *= smoothstep(4.0, 9.0, plot_gap(x, z))
+    return wk['wall'] / tot, wk['split'] / tot, wk['bank'] / tot, ledge / tot, off / tot
+
+
+def edge_step(i, x, z):
+    """0 below edge i, 1 above it, with the stretch's own profile; and the signed distance (+ up) to its line."""
+    e = LV_E[i]
+    q = e.near(x, z)
+    if q is None:
+        return (1.0 if z < e.z_at(x) else 0.0), None
+    d, k, t, cross = q
+    dist = d if cross < 0 else -d
+    w = e.value(k, t)
+    wall, split, bank, ledge, off = edge_shape(i, e.s_at(k, t), x, z)
+    dd = dist - off
+    v = 0.0
+    if wall:
+        v += wall * smoothstep(-w / 2, w / 2, dd)
+    if split:
+        g = ledge / 2 + w / 2
+        v += split * 0.5 * (smoothstep(-w / 2, w / 2, dd + g) + smoothstep(-w / 2, w / 2, dd - g))
+    if bank:
+        bw = max(w, LV_BANK)
+        v += bank * smoothstep(-bw / 2, bw / 2, dd + 0.6 * n2(x * 0.35, z * 0.35, 5.0 + i))
+    return v, dd
+
+
+def plan_half_levels():
+    """Four or five small half levels (1.2 to 2 high, 8 to 15 across) inside levels 4 and 8, clear of plots, roads,
+    the river, the pond and the edges: each searched near a wanted place, as large as it can be there."""
+    roads = layout_roads()
+    river = C.resample(C.chaikin([tuple(p) for p in LAYOUT['river']], 3), 1.0)
+    rr = random.Random(733)
+    out = []
+    for wx, wz in ((-8.0, -10.0), (28.0, 4.0), (-26.0, 9.0), (38.0, -15.0), (-45.0, -8.0), (52.0, 10.0), (-12.0, 7.0)):
+        if len(out) >= 5:
+            break
+        found = None
+        for R in (6.5, 5.5, 4.5, 4.0, 3.5):
+            for dx, dz in [(0, 0)] + [(r * math.cos(a * 0.785), r * math.sin(a * 0.785)) for r in (1.5, 3.0, 4.5, 6.0) for a in range(8)]:
+                x, z = wx + dx, wz + dz
+                lv = sum(edge_step(i, x, z)[0] * (LV_H[i + 1] - LV_H[i]) for i in range(len(LV_E))) + LV_H[0]
+                if not any(abs(lv - L) < 0.05 for L in (4.0, 8.0)):
+                    continue
+                if plot_gap(x, z) < R + 3.0 or dist_to(river, x, z) < R + 2.2:
+                    continue
+                if min(dist_to(r_, x, z) for r_ in roads) < R + 2.0 or math.hypot(x - POND['x'], z - POND['z']) < POND['r'] + R + 2.5:
+                    continue
+                ring = [sum(edge_step(i, x + (R + 1.5) * math.cos(a), z + (R + 1.5) * math.sin(a))[0] * (LV_H[i + 1] - LV_H[i])
+                            for i in range(len(LV_E))) + LV_H[0] for a in [k * 0.524 for k in range(12)]]
+                if max(abs(r_ - lv) for r_ in ring) > 0.15:
+                    continue
+                found = dict(x=x, z=z, R=R, H=round(rr.uniform(1.2, 2.0), 2), seed=40.0 + len(out) * 3.0)
+                break
+            if found:
+                break
+        if found:
+            out.append(found)
+        else:
+            print('HALF_LEVEL none near (%.0f, %.0f)' % (wx, wz))
+    print('HALF_LEVELS %s' % json.dumps([[round(q['x'], 1), round(q['z'], 1), q['R'], q['H']] for q in out]))
+    return out
+
+
+def half_level_h(x, z):
+    h = 0.0
+    for q in HALF_LEVELS:
+        dx, dz = x - q['x'], z - q['z']
+        d = math.hypot(dx, dz)
+        if d > q['R'] * 1.4 + 2.0:
+            continue
+        th = math.atan2(dz, dx)
+        rad = q['R'] * (1.0 + 0.18 * n2(math.cos(th) * 1.5, math.sin(th) * 1.5, q['seed']))
+        h += q['H'] * smoothstep(-1.3, 1.3, rad - d)
+    return h
+
+
 def level_h(x, z):
-    """The level land alone: heights[0] south of the first edge, one step up across each edge (over the edge's
-    width, its line a little uneven), a slight rise toward the next edge up."""
+    """The level land alone: heights[0] south of the first edge, one step up across each edge (by its stretch's
+    profile), a slight rise toward the next edge up, and the half levels."""
     h = LV_H[0]
     for i, e in enumerate(LV_E):
-        q = e.near(x, z)
-        step = LV_H[i + 1] - LV_H[i]
-        if q is None:
-            h += step if z < e.z_at(x) else 0.0
-            continue
-        d, k, t, cross = q
-        dist = d if cross < 0 else -d                   # + north of the edge (up), - south of it
-        w = e.value(k, t)
-        dist += 0.5 * n2(x * 0.35, z * 0.35, 5.0 + i)
-        h += step * smoothstep(-w / 2, w / 2, dist)
-        if dist < -w / 2:
-            h += LV_RISE * (1.0 - smoothstep(w / 2, w / 2 + LV_RISE_RUN, -dist))
+        v, dd = edge_step(i, x, z)
+        h += (LV_H[i + 1] - LV_H[i]) * v
+        if dd is not None and dd < -3.0:
+            h += LV_RISE * (1.0 - smoothstep(3.0, 3.0 + LV_RISE_RUN, -dd))
+    if HALF_LEVELS:
+        h += half_level_h(x, z)
     return h
+
+
+EDGE_PLAN = []
+HALF_LEVELS = []
+if LEVELS:
+    EDGE_PLAN[:] = plan_edges()
+    HALF_LEVELS[:] = plan_half_levels()
+    print('EDGES %s' % json.dumps([[q['kind'][0] for q in st] for st in EDGE_PLAN]))
 
 
 def land_levels(x, z):
@@ -558,7 +728,10 @@ def land_levels(x, z):
             dd = math.hypot(dx, dz)
             th = math.atan2(dz, dx)
             t = dd / (p['r'] * (1.0 + 0.22 * n2(math.cos(th) * 1.7 + 9.0, math.sin(th) * 1.7 + 9.0, 20.0 + j)))
-            ph = p['h'] * (1.0 - 0.5 * smoothstep(0.0, 1.0, t)) if t < 1.0 else 0.0
+            if t < 1.0:                     # a rounded hill that runs out smoothly into the level round it
+                k = 1.0 - smoothstep(0.0, 1.0, t)
+                h += max(0.0, p['h'] - h) * k * k * (3.0 - 2.0 * k)
+            continue
         if ph > 0:
             h = smax(h, ph, 0.4)
     return max(h, 0.1)
@@ -810,6 +983,8 @@ def height(x, z):
         if gk > 0 and h < glevel - 0.05:
             h = lerp(h, glevel - 0.05, gk)
     for bp in BRIDGE_PLAN:                      # under a bridge the bank is dug below the planks
+        if plot_gap(x, z) < FLAT_PAD + 0.3:
+            break
         a = (x - bp['x']) * bp['tx'] + (z - bp['z']) * bp['tz']
         b = abs(-(x - bp['x']) * bp['tz'] + (z - bp['z']) * bp['tx'])
         if abs(a) <= bp['half'] and b < bp['reach'] + 0.5:
@@ -910,9 +1085,16 @@ def ground(x, z, h, slope):
         rock = min(rock, smoothstep(1.7, 2.4, slope + 0.12 * b))
     snow = 0.0
     for p in PEAKS:
-        if p['h'] < BIG_PEAK:
+        if p['h'] < (RANGE_PEAK if LEVELS else BIG_PEAK):
             continue
         d = math.hypot(x - p['x'], z - p['z'])
+        if LEVELS:
+            if d < p['r'] * 1.05:
+                rel = (h - RANGE_PEAK) / (p['h'] - RANGE_PEAK)
+                rock = max(rock, smoothstep(0.3, 0.42, rel + 0.05 * a))
+                rag = 0.6 * n2(x * 0.32, z * 0.32, 77.0) + 0.3 * b
+                snow = max(snow, smoothstep(SNOW_LINE - 0.2, SNOW_LINE + 0.2, h + rag) * (1.0 - smoothstep(1.5, 2.2, slope)))
+            continue
         if d < p['r'] * 1.05:
             rock = max(rock, smoothstep(ROCK_FROM - 0.03, ROCK_FROM + 0.04, h / p['h'] + 0.05 * a))
             if p['h'] >= 11.0:
@@ -1385,7 +1567,7 @@ def big_peak_t(x, z):
     """(distance as a part of the foot radius, peak) of the nearest big peak."""
     best = (9.0, None)
     for p in PEAKS:
-        if p['h'] >= BIG_PEAK:
+        if p['h'] >= (RANGE_PEAK if LEVELS else BIG_PEAK):
             t = math.hypot(x - p['x'], z - p['z']) / p['r']
             if t < best[0]:
                 best = (t, p)
@@ -2195,8 +2377,10 @@ def plan_bridges():
                 while a < 12.0 and height(x + sg * tx * a, z + sg * tz * a) < deck - 0.15:
                     a += 0.1
                 reach.append(a)
-            half = round(max(half, max(reach) + 0.35), 2)
-            e0 = e1 = deck + 0.05
+            if deck - river_at(x, z)[1] > 2.0:
+                half = round(max(half, max(reach) + 0.35), 2)
+                e0 = e1 = deck + 0.05
+            print('BRIDGE PLAN at (%.1f, %.1f) deck %.2f reach %s half %.2f' % (x, z, deck, [round(v, 1) for v in reach], half))
         a, b = PATH_ENDS[r]
         kinds = LAYOUT.get('bridges', {})
         kind = kinds.get('%s-%s' % (a, b)) or kinds.get('%s-%s' % (b, a))
@@ -4960,7 +5144,7 @@ def level_check(grid):
     shore, river or road ramp, the share within 0.6 of one of the five levels."""
     if not LEVELS:
         return
-    n = ok = 0
+    n = ok = nh = 0
     per = [0] * len(LV_H)
     for j in range(grid['nz']):
         for i in range(grid['nx']):
@@ -4978,17 +5162,19 @@ def level_check(grid):
             edge = False
             for e in LV_E:
                 r = e.near(x, z)
-                if r is not None and r[0] < e.value(r[1], r[2]) / 2 + 1.0:
+                if r is not None and r[0] < 5.5:
                     edge = True
-            d, _, half = river_at(x, z)
-            if edge or d < bank_of(half) + 2.0:
+            half = HALF_LEVELS and half_level_h(x, z) > 0.05
+            d, _, hw = river_at(x, z)
+            if edge or d < bank_of(hw) + 2.0:
                 continue
             n += 1
+            nh += 1 if half else 0
             best = min(range(len(LV_H)), key=lambda k: abs(y - LV_H[k]))
             if abs(y - LV_H[best]) <= 0.6:
                 ok += 1
                 per[best] += 1
-    print('LEVEL_CHECK %d of %d grid points (%.1f%%) within 0.6 of a level; per level %s' % (ok, n, 100.0 * ok / max(n, 1), json.dumps(dict(zip([str(h) for h in LV_H], per)))))
+    print('LEVEL_CHECK %d of %d grid points (%.1f%%) within 0.6 of a level (%d of them on half levels); per level %s' % (ok, n, 100.0 * ok / max(n, 1), nh, json.dumps(dict(zip([str(h) for h in LV_H], per)))))
 
 
 def main():
