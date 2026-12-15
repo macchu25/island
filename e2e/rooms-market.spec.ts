@@ -297,9 +297,9 @@ test('Chợ: next to the keeper cat an order slip keeps its text inside its own 
     for (const state of ['A', 'B'] as const) {
       const market = await show(page, mk, state, 'orders');
       // How far any "(bạn có N)" reaches past the slip's right edge less 6 px, with N forced to two digits.
-      const past = await market.evaluate((root) => [...root.querySelectorAll<HTMLElement>('.market-order')].flatMap((slip) => {
+      const past = await market.evaluate((root) => Array.from(root.querySelectorAll<HTMLElement>('.market-order')).flatMap((slip) => {
         const edge = slip.getBoundingClientRect().right - 6;
-        return [...slip.querySelectorAll<HTMLElement>('.whitespace-nowrap')].filter((s) => s.textContent?.startsWith('(bạn có')).map((s) => {
+        return Array.from(slip.querySelectorAll<HTMLElement>('.whitespace-nowrap')).filter((s) => s.textContent?.startsWith('(bạn có')).map((s) => {
           const was = s.textContent;
           s.textContent = '(bạn có 88)';
           const right = s.getBoundingClientRect().right;
