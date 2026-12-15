@@ -1,6 +1,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CAT_LANE } from '../src/mining/cat';
+import { CAT_BONES, CAT_EXTRA } from '../src/mining/catRig';
+import { CAT_SCALE } from '../src/mining/MiningCats';
 import { MINING_LAYOUT } from '../src/mining/layout';
 import { groundHeight } from '../src/mining/manifest';
 
@@ -177,20 +180,67 @@ describe('shipped mining files', () => {
     }
   });
 
-  it('the cat is a small file of named parts, each turning about its joint', () => {
-    const G = gltf('cat.glb');
-    const node = (name: string) => G.nodes.find((n) => n.name === name) as { translation?: number[]; children?: number[] } | undefined;
-    for (const name of ['cat', 'body', 'head', 'tail-1', 'tail-2', 'leg-fl', 'leg-fr', 'leg-bl', 'leg-br']) expect(node(name), name).toBeDefined();
-    // glTF axes: y up, the cat looks along +z. Hips are 0.22 up, front legs ahead of the back legs, left at +x.
-    const at = (name: string) => node(name)!.translation ?? [0, 0, 0];
-    for (const leg of ['leg-fl', 'leg-fr', 'leg-bl', 'leg-br']) expect(at(leg)[1], leg).toBeCloseTo(0.22, 2);
-    expect(at('leg-fl')[2]).toBeGreaterThan(at('leg-bl')[2]! + 0.2);
-    expect(at('leg-fl')[0]).toBeGreaterThan(0);
-    expect(at('leg-fr')[0]).toBeLessThan(0);
-    expect(at('head')[2]).toBeGreaterThan(0.15);
-    expect(at('tail-1')[2]).toBeLessThan(-0.15);
-    // The tail's second piece hangs on the first.
-    expect(node('tail-1')!.children?.map((i) => G.nodes[i]!.name)).toContain('tail-2');
+  it.each(['engineer', 'thief', 'gentleman', 'miner'])('the %s cat is one skin over the cats\' skeleton: every bone the game bends is a joint of it, hung on the right parent', (kind) => {
+    const name = `cat-${kind}.glb`;
+    const G = gltf(name) as unknown as {
+      nodes: { name: string; children?: number[]; skin?: number; mesh?: number }[];
+      skins?: { joints: number[] }[];
+      meshes: { primitives: { attributes: Record<string, number> }[] }[];
+      materials?: unknown[];
+      animations?: unknown[];
+    };
+    expect(G.skins).toHaveLength(1);
+    expect(G.meshes).toHaveLength(1);
+    expect(G.animations ?? []).toHaveLength(0);                 // the game moves it; nothing is stored
+    const joints = G.skins![0]!.joints.map((i) => G.nodes[i]!.name);
+    for (const bone of CAT_BONES) expect(joints, bone).toContain(bone);
+    // Besides them a file may hold the extra bones, and nothing else. The gentleman has all three: a cape in three parts and its card.
+    const extra = joints.filter((j) => !CAT_BONES.includes(j));
+    expect(extra.filter((j) => !(CAT_EXTRA as readonly string[]).includes(j))).toEqual([]);
+    if (kind === 'gentleman') expect([...extra].sort()).toEqual([...CAT_EXTRA].sort());
+    const parentOf = (bone: string) => G.nodes.find((n) => n.children?.some((i) => G.nodes[i]!.name === bone))?.name;
+    expect(parentOf('hips')).toBe('cat');
+    for (const [child, parent] of [['chest', 'hips'], ['head', 'chest'], ['cape', 'chest'], ['earL', 'head'], ['tail1', 'hips'], ['tail3', 'tail2'],
+      ['armL1', 'chest'], ['armR2', 'armR1'], ['legL1', 'hips'], ['legR2', 'legR1'], ['footR', 'legR2']] as const) expect(parentOf(child), child).toBe(parent);
+    if (kind === 'gentleman') for (const [child, parent] of [['cape2', 'cape'], ['cape3', 'cape2'], ['card', 'armR2']] as const) expect(parentOf(child), child).toBe(parent);
+    // Every piece of the skin and the costume is bound to the bones.
+    expect(G.nodes.filter((n) => n.skin !== undefined)).toHaveLength(1);
+    for (const p of G.meshes[0]!.primitives) {
+      expect(p.attributes.JOINTS_0).toBeDefined();
+      expect(p.attributes.WEIGHTS_0).toBeDefined();
+    }
+    expect(G.materials!.length).toBeLessThanOrEqual(8);          // each is a draw call, for every cat on the island
+    expect(statSync(`${DIR}${name}`).size).toBeLessThan(450_000);
+  });
+
+  it('the gentleman\'s playing card is drawn apart from the cat: a piece of its own with a picture of its own, front and back', () => {
+    const G = gltf('cat-gentleman.glb') as unknown as {
+      accessors: { count: number }[]; images: unknown[];
+      materials: { name: string; extensions?: Record<string, unknown>; pbrMetallicRoughness: { baseColorTexture: { index: number } } }[];
+      meshes: { primitives: { material: number; indices: number }[] }[];
+    };
+    const prims = G.meshes[0]!.primitives.map((p) => ({ mat: G.materials[p.material]!, tris: G.accessors[p.indices]!.count / 3 }));
+    expect(prims.map((p) => p.mat.name).sort()).toEqual(['card', 'cat']);
+    expect(G.images).toHaveLength(2);
+    expect(new Set(prims.map((p) => p.mat.pbrMetallicRoughness.baseColorTexture.index)).size).toBe(2);
+    for (const p of prims) expect(p.mat.extensions, p.mat.name).toHaveProperty('KHR_materials_unlit');
+    expect(prims.find((p) => p.mat.name === 'card')!.tris).toBeLessThanOrEqual(200);
+  });
+
+  it.each(['engineer', 'thief'])('the %s cat, with all it wears and carries, fits between a bridge\'s rails on its lane', (kind) => {
+    const G = gltf(`cat-${kind}.glb`) as unknown as { accessors: { min?: number[]; max?: number[] }[]; meshes: { primitives: { attributes: Record<string, number> }[] }[] };
+    // The widest point to either side of the cat's middle, at rest, in the model's units (the skeleton sits at the file's origin).
+    const reach = Math.max(...G.meshes[0]!.primitives.flatMap((p) => {
+      const a = G.accessors[p.attributes.POSITION!]!;
+      return [Math.abs(a.min![0]!), Math.abs(a.max![0]!)];
+    }));
+    const DECK_HALF = 0.75;          // art/blender/mining/terrain.py: BRIDGE_WIDE = 1.5, the rails stand on its edges
+    const SWAY = 0.04;               // the hips' shift over the standing foot, on the island
+    expect(reach * CAT_SCALE + CAT_LANE + SWAY).toBeLessThanOrEqual(DECK_HALF - 0.03);
+  });
+
+  it('the old four-legged sample cat is gone', () => {
+    expect(existsSync(`${DIR}cat.glb`)).toBe(false);
   });
 
   it('the land is dressed: lanterns, signposts and fences along the paths, cargo and a boat at the pier, stumps and logs at the woods', () => {
