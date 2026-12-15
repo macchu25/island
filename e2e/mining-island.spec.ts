@@ -12,6 +12,7 @@ import { islandProbe, openIsland, type Probe } from './probe';
 shotTimeouts();
 
 const STARTERS = 6;
+const MINE_IDS = ['sand', 'salt', 'iron', 'copper', 'air', 'well', 'gold', 'volcano'];
 // Site positions of apps/web/src/mining/layout.json: its base numbers times its scale (1.5).
 const COPPER = { x: -9, z: -15, r: 4.5 };
 const IRON = { x: 21, z: 3 };
@@ -228,7 +229,7 @@ test('in a low window (1280x480) the whole mine card stays on screen and its las
   expect(tile.y + tile.height).toBeLessThanOrEqual(480);
 });
 
-test('Mỏ sắt is its model, not a stand-in; a mine without a model keeps its stand-in', async ({ page }) => {
+test('all eight mines load their models and the iron yard accepts a trip', async ({ page }) => {
   await register(page, 'mmodel');
   await openIsland(page, STARTERS, false, '&mining=1');
   await sail(page);
@@ -236,7 +237,10 @@ test('Mỏ sắt is its model, not a stand-in; a mine without a model keeps its 
   expect(await has(page, 'shape-iron')).toBe(false);
   expect(await has(page, 'floor-iron')).toBe(false);
   expect(await has(page, 'cart-run')).toBe(true);
-  expect(await has(page, 'shape-sand')).toBe(true);
+  for (const id of MINE_IDS) {
+    await expect.poll(() => has(page, 'model-' + id)).toBe(true);
+    expect(await has(page, 'shape-' + id)).toBe(false);
+  }
   // The mine still takes the click and the trip: a monster stands at the black seam's yard.
   await clickNode(page, 'hit-site-iron', 1.2);
   const card = page.getByTestId('mine-card');
@@ -254,7 +258,7 @@ test('when the mining manifest cannot be fetched, all eight mines are stand-ins 
   await register(page, 'mnomodel');
   await openIsland(page, STARTERS, false, '&mining=1');
   await sail(page);
-  for (const id of ['sand', 'salt', 'iron', 'copper', 'air', 'well', 'gold', 'volcano']) expect(await has(page, `shape-${id}`), id).toBe(true);
+  for (const id of MINE_IDS) expect(await has(page, `shape-${id}`), id).toBe(true);
   expect(await has(page, 'model-iron')).toBe(false);
   await clickNode(page, 'hit-site-iron');
   await expect(page.getByTestId('mine-card').getByRole('heading', { name: 'Mỏ sắt' })).toBeVisible();
@@ -353,6 +357,16 @@ test.describe('on a dense screen (device pixel ratio 2)', () => {
     await page.setViewportSize({ width: 800, height: 450 }); // software GL draws 1.75 x 1.75 the pixels
     await openIsland(page, STARTERS, false, '&mining=1&quality=4');
     await sail(page);
+    // Sample once the whole scene has loaded and at least one more frame was drawn.
+    await expect.poll(() => islandProbe(page, (pr: Probe, mines: string[]) =>
+      !pr.loading() && mines.every(id => pr.hasNode('model-' + id)), MINE_IDS), { timeout: 30_000 }).toBe(true);
+    const frame = await islandProbe(page, (pr: Probe) => pr.frames());
+    await expect.poll(() => islandProbe(page, (pr: Probe) => pr.frames())).toBeGreaterThan(frame);
+    const stats = await islandProbe(page, (pr: Probe) => pr.renderStats());
+    expect(stats.triangles).toBeGreaterThan(0);
+    expect(stats.triangles).toBeLessThanOrEqual(300_000);
+    expect(stats.calls).toBeLessThanOrEqual(120);
+    console.log('Mining quality 4', stats);
     const ratio = () => page.getByTestId('island').locator('canvas').evaluate((c: HTMLCanvasElement) => c.width / c.clientWidth);
     await expect.poll(ratio, { timeout: 20_000 }).toBeCloseTo(1.75, 2);
     expect(await islandProbe(page, (pr: Probe) => pr.level())).toBe(4);
@@ -375,4 +389,31 @@ test('the home island never asks for a mining file, with or without the switch',
   await expect(coinsOf(page)).toHaveText('200 Xu');
   await page.waitForLoadState('networkidle');
   expect(asked).toEqual([]);
+});
+
+test('salt pans dry until collection, frost follows the owned lab and the reduced-motion rotor rests', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await register(page, 'mpans');
+  await openIsland(page, STARTERS, false, '&mining=1');
+  await sail(page);
+  const visible = (node: string) => islandProbe(page, (pr: Probe, name: string) => pr.nodeVisible(name), node);
+  await expect.poll(() => visible('long-wet')).toBe(true);
+  const rotor = () => islandProbe(page, (pr: Probe) => pr.nodeRotation('rotor'));
+  const initial = await rotor();
+  expect(initial).not.toBeNull();
+  await clickNode(page, 'hit-site-salt');
+  const card = page.getByTestId('mine-card');
+  await card.getByTestId('option-long').click();
+  await card.getByTestId('pick-c').click();
+  await expect.poll(() => visible('long-dry')).toBe(true);
+  expect(await visible('long-wet')).toBe(false);
+  await expect.poll(() => has(page, 'crates-salt'), { timeout: 30_000 }).toBe(true);
+  expect(await visible('long-dry')).toBe(true);
+  await card.getByTestId('mine-trip').getByRole('button', { name: 'Nhận' }).click();
+  await expect.poll(() => visible('long-wet')).toBe(true);
+  expect(await visible('long-dry')).toBe(false);
+  expect(await rotor()).toEqual(initial);
+  expect(await visible('frost')).toBe(false);
+  await islandProbe(page, (pr: Probe) => pr.forceMineFlags('air', ['lab']));
+  await expect.poll(() => visible('frost')).toBe(true);
 });

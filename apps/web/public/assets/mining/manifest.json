@@ -85,6 +85,444 @@
       ],
       "vapours": [],
       "top": 2.606
+    },
+    "sand": {
+      "file": "sand.glb",
+      "tris": 12458,
+      "bytes": 226928,
+      "drawCalls": 5,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -3.03,
+          "y": 1.6,
+          "z": 0.95
+        },
+        {
+          "kind": "lantern",
+          "x": 0.114,
+          "y": 1.6,
+          "z": 1.048
+        }
+      ],
+      "yardTop": 0.0224,
+      "crates": {
+        "x": -2.76,
+        "z": 2.03
+      },
+      "motions": [
+        {
+          "node": "belt-load",
+          "kind": "loop",
+          "a": [
+            0.3532,
+            0.5487,
+            -1.4192
+          ],
+          "b": [
+            0.7751,
+            0.705,
+            -1.2012
+          ],
+          "period": 2.4
+        }
+      ],
+      "states": [],
+      "vapours": [],
+      "top": 1.9
+    },
+    "copper": {
+      "file": "copper.glb",
+      "tris": 11574,
+      "bytes": 245816,
+      "drawCalls": 8,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -1.75,
+          "y": 0.8,
+          "z": -0.761,
+          "when": "trip:shallow"
+        },
+        {
+          "kind": "lantern",
+          "x": 1.75,
+          "y": 1.5,
+          "z": -0.842,
+          "when": "trip:deep"
+        },
+        {
+          "kind": "lantern",
+          "x": 2.27,
+          "y": 1.45,
+          "z": -1.022,
+          "when": "trip:deep"
+        },
+        {
+          "kind": "lantern",
+          "x": 1.23,
+          "y": 1.39,
+          "z": -1.482,
+          "when": "trip:deep"
+        },
+        {
+          "kind": "lantern",
+          "x": -3.28,
+          "y": 1.6,
+          "z": 1.05
+        },
+        {
+          "kind": "lantern",
+          "x": 3.28,
+          "y": 1.6,
+          "z": 1.05
+        }
+      ],
+      "yardTop": 0,
+      "crates": {
+        "x": 0,
+        "z": 3.88
+      },
+      "motions": [
+        {
+          "node": "lamp-shallow",
+          "kind": "sway",
+          "a": [
+            -2,
+            1.32,
+            -0.7612
+          ],
+          "b": [
+            -1.5,
+            1.32,
+            -0.7612
+          ],
+          "period": 3.1,
+          "angle": 0.22
+        },
+        {
+          "node": "lamp-deep",
+          "kind": "sway",
+          "a": [
+            1.5,
+            2.02,
+            -0.842
+          ],
+          "b": [
+            2,
+            2.02,
+            -0.842
+          ],
+          "period": 3.7,
+          "angle": 0.22
+        }
+      ],
+      "states": [],
+      "vapours": [],
+      "top": 3.501
+    },
+    "gold": {
+      "file": "gold.glb",
+      "tris": 11723,
+      "bytes": 248876,
+      "drawCalls": 7,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -2.78,
+          "y": 1.6,
+          "z": 0.49
+        },
+        {
+          "kind": "lantern",
+          "x": 1.798,
+          "y": 1.6,
+          "z": 1.056
+        }
+      ],
+      "yardTop": 0.0199,
+      "crates": {
+        "x": -2.77,
+        "z": 1.24
+      },
+      "motions": [
+        {
+          "node": "ripples",
+          "kind": "loop",
+          "a": [
+            0,
+            0,
+            0
+          ],
+          "b": [
+            -0.5,
+            0,
+            0
+          ],
+          "period": 1.6
+        }
+      ],
+      "states": [],
+      "vapours": [],
+      "top": 2.675
+    },
+    "air": {
+      "file": "air.glb",
+      "tris": 16624,
+      "bytes": 319900,
+      "drawCalls": 7,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -1.772,
+          "y": 1.6,
+          "z": 0.553
+        },
+        {
+          "kind": "lantern",
+          "x": 2.195,
+          "y": 1.6,
+          "z": -0.443
+        }
+      ],
+      "yardTop": 0,
+      "crates": {
+        "x": -2.76,
+        "z": 1.16
+      },
+      "motions": [
+        {
+          "node": "wheel",
+          "kind": "spin",
+          "a": [
+            1.1,
+            1.16,
+            -0.58
+          ],
+          "b": [
+            1.1,
+            1.16,
+            0.42
+          ],
+          "period": 12
+        }
+      ],
+      "states": [
+        {
+          "node": "frost",
+          "when": "lab"
+        }
+      ],
+      "vapours": [
+        {
+          "kind": "cold",
+          "x": -1.21,
+          "y": 0.45,
+          "z": -1.04,
+          "r": 0.5,
+          "h": 1.6
+        },
+        {
+          "kind": "cold",
+          "x": 0.21,
+          "y": 3.78,
+          "z": -1.04,
+          "r": 0.5,
+          "h": 1.6
+        },
+        {
+          "kind": "cold",
+          "x": 1.13,
+          "y": 3.9,
+          "z": -1.62,
+          "r": 0.5,
+          "h": 1.6,
+          "when": "lab"
+        },
+        {
+          "kind": "cold",
+          "x": -0.67,
+          "y": 5.65,
+          "z": -1.04,
+          "r": 0.5,
+          "h": 1.6,
+          "when": "lab"
+        }
+      ],
+      "top": 6.708
+    },
+    "well": {
+      "file": "well.glb",
+      "tris": 12590,
+      "bytes": 248584,
+      "drawCalls": 8,
+      "glows": [
+        {
+          "kind": "lantern",
+          "x": -1.014,
+          "y": 1.6,
+          "z": 0.852
+        },
+        {
+          "kind": "lantern",
+          "x": 1.914,
+          "y": 1.6,
+          "z": 0.602
+        }
+      ],
+      "yardTop": 0,
+      "crates": {
+        "x": -1.65,
+        "z": -2.52
+      },
+      "motions": [
+        {
+          "node": "balloon-a",
+          "kind": "sway",
+          "a": [
+            1.75,
+            1.33,
+            -0.3
+          ],
+          "b": [
+            1.75,
+            1.33,
+            0.7
+          ],
+          "period": 4.3,
+          "angle": 0.1
+        },
+        {
+          "node": "balloon-b",
+          "kind": "sway",
+          "a": [
+            1.75,
+            1.33,
+            -1.01
+          ],
+          "b": [
+            1.75,
+            1.33,
+            -0.01
+          ],
+          "period": 5.1,
+          "angle": 0.12000000000000001
+        },
+        {
+          "node": "balloon-c",
+          "kind": "sway",
+          "a": [
+            1.75,
+            1.33,
+            -2.05
+          ],
+          "b": [
+            1.75,
+            1.33,
+            -1.05
+          ],
+          "period": 3.7,
+          "angle": 0.14
+        }
+      ],
+      "states": [
+        {
+          "node": "tanks",
+          "when": "lab"
+        }
+      ],
+      "vapours": [],
+      "top": 4.379
+    },
+    "volcano": {
+      "file": "volcano.glb",
+      "tris": 14588,
+      "bytes": 339816,
+      "drawCalls": 5,
+      "glows": [
+        {
+          "kind": "fire",
+          "x": 0.184,
+          "y": 6.84,
+          "z": -1.828
+        },
+        {
+          "kind": "fire",
+          "x": -0.16,
+          "y": 6.84,
+          "z": -1.871
+        },
+        {
+          "kind": "fire",
+          "x": -0.025,
+          "y": 6.84,
+          "z": -1.552
+        },
+        {
+          "kind": "fire",
+          "x": 1.57,
+          "y": 1.509,
+          "z": 0.182
+        },
+        {
+          "kind": "fire",
+          "x": -1.659,
+          "y": 1.549,
+          "z": 0.013
+        },
+        {
+          "kind": "lantern",
+          "x": -2.03,
+          "y": 1.56,
+          "z": 1.95
+        },
+        {
+          "kind": "lantern",
+          "x": 1.95,
+          "y": 1.84,
+          "z": 1.85
+        },
+        {
+          "kind": "lantern",
+          "x": 2.95,
+          "y": 1.84,
+          "z": 1.85
+        }
+      ],
+      "yardTop": 0,
+      "crates": {
+        "x": 0,
+        "z": 4.92
+      },
+      "motions": [],
+      "states": [],
+      "vapours": [
+        {
+          "kind": "hot",
+          "x": 0,
+          "y": 7.25,
+          "z": -1.75,
+          "r": 0.9,
+          "h": 2.6
+        },
+        {
+          "kind": "hot",
+          "x": 1.57,
+          "y": 1.549,
+          "z": 0.182,
+          "r": 0.31,
+          "h": 1.23
+        },
+        {
+          "kind": "hot",
+          "x": -1.659,
+          "y": 1.589,
+          "z": 0.013,
+          "r": 0.31,
+          "h": 1.23
+        }
+      ],
+      "top": 7.761
     }
   },
   "terrain": {

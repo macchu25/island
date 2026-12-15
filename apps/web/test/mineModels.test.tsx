@@ -3,7 +3,7 @@ import type { ExpeditionView } from '@chemimon/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ReactNode } from 'react';
-import { BufferGeometry, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
@@ -63,7 +63,7 @@ vi.mock('@react-three/drei', async (orig) => ({
 import { MiningWorld } from '../src/mining/MiningScene';
 import { MINING_LAYOUT } from '../src/mining/layout';
 import { CART_PERIOD_S } from '../src/mining/motion';
-import { forceMineFlags } from '../src/mining/state';
+import { forceMineFlags } from '../src/mining/probeFlags';
 import { useUi } from '../src/state/ui';
 
 const catalog = loadCatalog();
@@ -251,6 +251,20 @@ describe('the moving parts, state parts and lights a mine file lists', () => {
     expect(obj(long.scene, 'wet').visible).toBe(false);
     const short = await world({ version: 1, files: { salt: SALT } }, [salt({ optionId: 'short' })]);
     expect(obj(short.scene, 'dry').visible).toBe(false);
+  });
+
+  it('batches lights from different elevations in island space', async () => {
+    const r = await world({ version: 1, files: { iron: IRON, salt: SALT } });
+    const sprites = byName(r.scene, 'glow-sprites');
+    expect(sprites).toHaveLength(1);
+    const mesh = sprites[0]!.instance as InstancedMesh;
+    const m = new Matrix4();
+    const positions = Array.from({ length: mesh.count }, (_, i) => {
+      mesh.getMatrixAt(i, m);
+      return new Vector3().setFromMatrixPosition(m);
+    });
+    const site = MINING_LAYOUT.sites.salt!;
+    expect(positions.some(p => p.distanceTo(new Vector3(site.x + 1, site.y + 1.6, site.z + 1)) < 0.001)).toBe(true);
   });
 
   it('a glow point with a `when` is drawn only while it matches; the flags of a site can be forced by the e2e probe', async () => {
