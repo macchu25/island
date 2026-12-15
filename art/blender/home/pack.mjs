@@ -18,12 +18,13 @@ import { meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 const DIR = resolve(process.argv[2] ?? 'apps/web/public/assets/island-c');
-const TERRAIN_BUDGET = { tris: 95_000, bytes: 1_100_000, drawCalls: 10 };
-const SCATTER_BUDGET = { bytes: 520_000, kinds: 22, instances: 4800 };
+const TERRAIN_BUDGET = { tris: 190_000, bytes: 2_400_000, drawCalls: 12 };
+const SCATTER_BUDGET = { bytes: 700_000, kinds: 24, instances: 9500, drawn: 750_000, treeTris: 320 };
 const TERRAIN_MATERIAL = /^(look:terrain|water|slot:[a-z-]+|glow:lantern)$/;
 const SCATTER_MATERIAL = /^(slot:[a-z-]+|flat:[a-z-]+)$/;
 const PLOT_IDS = ['breeding', 'extractor', 'codex', 'market', 'dock', 'workshop', 'metal', 'quarry', 'crystal', 'spring', 'gas', 'noble', 'halogen'];
 const WALK_TOL = 0.15; // a walk point is this close to the ground or a bridge deck
+const BRIDGE_COUNT = 3; // the layout's paths cross the river three times
 const RIVER_TOL = 1e-3; // the river surface may not rise by more than this from one sample to the next
 
 function fail(msg) {
@@ -227,9 +228,9 @@ async function packTerrain(info) {
   if (closeGap > 1.5) fail(`${file}: the walk is not closed (${closeGap.toFixed(2)} from its last point to its first)`);
   if (length < 150) fail(`${file}: the walk is ${length.toFixed(1)} long, wanted at least 150`);
 
-  // Both bridges: a timber deck over the river at each crossing, at the recipe's deck height.
+  // Every bridge: a timber deck over the river at each crossing, at the recipe's deck height.
   const bridges = info.bridges;
-  if (bridges.count !== 2 || bridges.at.length !== 2) fail(`${file}: ${bridges.count} bridges, the layout's paths cross the river twice`);
+  if (bridges.count !== BRIDGE_COUNT || bridges.at.length !== BRIDGE_COUNT) fail(`${file}: ${bridges.count} bridges, the layout's paths cross the river ${BRIDGE_COUNT} times`);
   for (const [x, top, z] of bridges.at) {
     const deck = surfacesAt(grid, x, z).filter((s) => s.material === 'slot:timber' && Math.abs(s.y - top) < 0.1);
     if (!deck.length) fail(`${file}: no timber deck at the bridge at (${x}, ${z})`);
@@ -352,6 +353,11 @@ async function packScatter(info) {
   if (info.kinds.length > SCATTER_BUDGET.kinds) fail(`${file}: ${info.kinds.length} kinds > ${SCATTER_BUDGET.kinds}`);
   const instances = info.kinds.reduce((n, k) => n + k.count, 0);
   if (instances > SCATTER_BUDGET.instances) fail(`${file}: ${instances} instances > ${SCATTER_BUDGET.instances}`);
+  const drawn = info.kinds.reduce((n, k) => n + k.count * k.tris, 0);
+  if (drawn > SCATTER_BUDGET.drawn) fail(`${file}: ${drawn} triangles drawn > ${SCATTER_BUDGET.drawn}`);
+  for (const k of info.kinds) {
+    if (/^(pine|broad|tree)/.test(k.name) && k.tris > SCATTER_BUDGET.treeTris) fail(`${file}: tree kind ${k.name} has ${k.tris} triangles > ${SCATTER_BUDGET.treeTris}`);
+  }
   let clear = Infinity;
   let lowest = Infinity;
   for (const k of info.kinds) {

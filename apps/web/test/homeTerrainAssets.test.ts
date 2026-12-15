@@ -111,8 +111,8 @@ describe('shipped home island ground (island-c)', () => {
     expect(Math.hypot(w[0]![0] - w[w.length - 1]![0], w[0]![2] - w[w.length - 1]![2])).toBeLessThanOrEqual(1.5);
   });
 
-  it('two bridges at least 2.2 clear, and the river runs down to the sea', () => {
-    expect(manifest.terrain.bridges.count).toBe(2);
+  it('three bridges at least 2.2 clear, and the river runs down to the sea', () => {
+    expect(manifest.terrain.bridges.count).toBe(3);
     expect(manifest.terrain.bridges.clearWidth).toBeGreaterThanOrEqual(2.2);
     expect(manifest.terrain.river.top).toBeGreaterThan(manifest.terrain.river.mouth);
     // The water mesh ends at the shoreline, just above the sea (-1.25): the sea plane fills the bed from there.
@@ -125,12 +125,13 @@ describe('shipped home island ground (island-c)', () => {
     const s = statSync(join(DIR, 'scatter.glb')).size;
     expect(manifest.terrain.bytes).toBe(t);
     expect(manifest.scatter.bytes).toBe(s);
-    expect(t).toBeLessThanOrEqual(1_100_000);
-    expect(s).toBeLessThanOrEqual(520_000);
-    expect(manifest.terrain.tris).toBeLessThanOrEqual(95_000);
-    expect(manifest.terrain.drawCalls).toBeLessThanOrEqual(10);
-    expect(manifest.scatter.kinds.length).toBeLessThanOrEqual(22);
-    expect(manifest.scatter.kinds.reduce((n, k) => n + k.count, 0)).toBeLessThanOrEqual(4800);
+    expect(t).toBeLessThanOrEqual(2_400_000);
+    expect(s).toBeLessThanOrEqual(700_000);
+    expect(manifest.terrain.tris).toBeLessThanOrEqual(190_000);
+    expect(manifest.terrain.drawCalls).toBeLessThanOrEqual(12);
+    expect(manifest.scatter.kinds.length).toBeLessThanOrEqual(24);
+    expect(manifest.scatter.kinds.reduce((n, k) => n + k.count, 0)).toBeLessThanOrEqual(9500);
+    expect(manifest.scatter.kinds.reduce((n, k) => n + k.count * k.tris, 0)).toBeLessThanOrEqual(750_000);
     const tg = gltf('terrain.glb');
     expect(tg.extensionsUsed).toContain('EXT_meshopt_compression');
     expect(tg.images ?? []).toHaveLength(0);
