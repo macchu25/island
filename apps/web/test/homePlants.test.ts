@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { HOME_TREE_SHARE, homeScatterCount } from '../src/island/c/plants';
+import { homeScatterCount } from '../src/island/c/plants';
 
 describe('how many plants the home island draws', () => {
-  it('draws the same trees at every quality level', () => {
+  it('draws every tree at every quality level', () => {
     for (const kind of ['pine-a', 'pine-b', 'broad-c']) {
-      const counts = ([0, 1, 2, 3, 4] as const).map((level) => homeScatterCount(kind, 300, level));
-      expect(new Set(counts).size, kind).toBe(1);
-      expect(counts[0], kind).toBe(Math.ceil(300 * HOME_TREE_SHARE));
+      for (const level of [0, 1, 2, 3, 4] as const) expect(homeScatterCount(kind, 43, level), `${kind} at ${level}`).toBe(43);
     }
   });
 
