@@ -22,7 +22,8 @@ e0, e1 (deck end heights at a = -half and a = +half, the ground there + 0.05).
   height     (x, z) -> ground height, the ground dug under the bridges included
   river_at   (x, z) -> (distance to the river's centre line, water surface there, half width there)
   glows      a list: every lantern appends dict(kind='lantern', x, y, z) in three.js axes (y up)
-  put        (kind, x, z, y, yaw, scale) -> a scatter copy (flowers in the covered bridge's boxes), or None to skip
+  put        (kind, x, z, y, yaw, scale) -> a scatter copy, or None to skip them. Kinds used: flowers_w, flowers_y,
+             flowers_p (covered bridge boxes, pergola, planter), bush_a, bush_b (pergola), broad_a (planter tree)
 
 Axes: x, z are three.js ground axes; a vertex is written as Blender (x, -z, height). Along a bridge, `a` runs along
 (tx, tz) from -half to +half and `b` runs across it, positive towards (-tz, tx).
@@ -511,3 +512,150 @@ def build_bridge(kind, n, bp, env):
     top, clear, rec = BUILDERS[kind](env, n, bp)
     rec['kind'] = kind
     return dict(top=top, clear=clear, reach=KINDS[kind]['reach'], record=rec)
+
+
+# ---------------------------------------------------------------- road furniture
+# Each piece stands at ground point (x, z) with its foot at height y; yaw (radians) turns its a axis (the road's
+# direction) from +x towards +z. Each returns its footprint radius (for the recipe's occupancy list).
+
+def avenue_lamp(env, x, z, y, yaw):
+    """A tall avenue lamp: a stone base with a cap, an iron post, a cross arm along the road with a lantern hanging
+    from each end, a finial."""
+    F = yaw_frame(x, z, yaw)
+    post(env, F, 0.0, 0.0, y - 0.1, y + 0.42, 0.5, 'rim')
+    post(env, F, 0.0, 0.0, y + 0.42, y + 0.5, 0.58, 'slabs')
+    env.C.cyl((x, -z, y + 1.6), 0.07, 2.2, 'iron', env.G, verts=8, r_top=0.05)
+    env.C.cyl((x, -z, y + 0.62), 0.12, 0.24, 'iron', env.G, verts=8, r_top=0.08)
+    rail(env, F, -0.62, 0.62, 0.0, 0.0, y + 2.62, y + 2.62, 0.07, 'iron', 'lamp_arm')
+    pyramid(env, F, 0.0, 0.0, y + 2.66, 0.16, 0.3, 'brass')
+    for sgn in (-1, 1):
+        lx, lz = F.xz(sgn * 0.56, 0.0)
+        lantern(env, lx, lz, y + 2.2, hang=0.1, size=0.9)
+    return 0.7
+
+
+def path_marker(env, x, z, y, yaw):
+    """A low dressed stone at a footpath's edge with a small warm light set in its face (towards +a)."""
+    F = yaw_frame(x, z, yaw)
+    post(env, F, 0.0, 0.0, y - 0.08, y + 0.06, 0.36, 'rim')
+    post(env, F, 0.0, 0.0, y + 0.06, y + 0.5, 0.26, 'rim')
+    pyramid(env, F, 0.0, 0.0, y + 0.5, 0.3, 0.14, 'slabs')
+    post(env, F, 0.0, 0.0, y + 0.2, y + 0.25, 0.3, 'slabs')         # a dressed band round its middle
+    lx, lz = F.xz(0.12, 0.0)
+    env.C.box((lx, -lz, y + 0.36), (0.1, 0.1, 0.12), 'lamp', env.G, rot=(0, 0, F.yaw))
+    hx, hz = F.xz(0.14, 0.0)
+    env.C.box((hx, -hz, y + 0.44), (0.1, 0.16, 0.03), 'iron', env.G, rot=(0, 0, F.yaw))   # an iron hood over the light
+    env.glows.append(dict(kind='lantern', x=round(lx, 4), y=round(y + 0.36, 4), z=round(lz, 4)))
+    return 0.25
+
+
+GATE_LANE = 1.7
+
+
+def gate_arch(env, x, z, y, yaw):
+    """A stone gate arch over a lane GATE_LANE wide running along a: two piers with caps, a round arch of dressed
+    stones with a keystone, a lantern hanging under it."""
+    F = yaw_frame(x, z, yaw + math.pi / 2)                  # its a axis runs across the lane
+    half, pw, deep, spring = GATE_LANE / 2 + 0.05, 0.46, 0.5, 1.95
+    for sgn in (-1, 1):
+        a = sgn * (half + pw / 2)
+        post(env, F, a, 0.0, y - 0.1, y + 0.22, pw + 0.12, 'rim', d=deep + 0.12)
+        post(env, F, a, 0.0, y + 0.22, y + spring, pw, 'rim', d=deep)
+        post(env, F, a, 0.0, y + spring, y + spring + 0.08, pw + 0.08, 'slabs', d=deep + 0.08)
+    inner = _arc(-half, half, y + spring + 0.08, half * 0.92, 10)
+    outer = _arc(-half - pw, half + pw, y + spring + 0.08, half * 0.92 + 0.38, 10)
+    ring = inner + list(reversed(outer))
+    side_prism(env, F, ring, -deep / 2, deep / 2, 'rim', 'gate_ring')
+    top = y + spring + 0.08 + half * 0.92 + 0.38
+    post(env, F, 0.0, 0.0, top - 0.32, top + 0.06, 0.3, 'slabs', d=deep + 0.06)
+    lantern(env, x, z, top - 0.75, hang=0.18, size=0.85)
+    return half + pw + 0.1
+
+
+def pergola(env, x, z, y, yaw, bays=4):
+    """A timber flower pergola of `bays` bays over a footpath running along a: posts on stone feet, two beams, cross
+    rafters, climbing green and flowers along the top and at the post feet (scatter copies through env.put)."""
+    F = yaw_frame(x, z, yaw)
+    bay, half_w, tall = 1.0, 0.85, 2.15
+    L = bays * bay / 2
+    for k in range(bays + 1):
+        a = -L + k * bay
+        for sgn in (-1, 1):
+            post(env, F, a, sgn * half_w, y - 0.05, y + 0.14, 0.22, 'rim')
+            post(env, F, a, sgn * half_w, y + 0.14, y + tall, 0.12, 'timber')
+    for sgn in (-1, 1):
+        beam(env, F, -L - 0.25, L + 0.25, sgn * half_w, y + tall + 0.07, y + tall + 0.07, 0.1, 0.14, 'timber_dark', 'perg_beam')
+    for k in range(2 * bays + 1):
+        a = -L + k * bay / 2
+        rail(env, F, a, a, -half_w - 0.3, half_w + 0.3, y + tall + 0.2, y + tall + 0.2, 0.07, 'timber', 'perg_rafter')
+    if env.put:
+        kinds = ('flowers_p', 'flowers_w', 'flowers_p', 'flowers_y')
+        for k in range(2 * bays + 1):
+            for sgn in (-1, 1):
+                fx, fz = F.xz(-L + k * bay / 2, sgn * half_w)
+                env.put('bush_b', fx, fz, y + tall - 0.05, k * 1.3 + sgn, 0.42)        # green over the beam
+                if k < 2 * bays:
+                    gx, gz = F.xz(-L + (k + 0.5) * bay / 2, sgn * half_w)
+                    env.put(kinds[(k + (sgn > 0)) % 4], gx, gz, y + tall + 0.13, k * 1.7 + sgn, 1.0)
+        for sgn in (-1, 1):                                   # climbers at the four corner posts
+            for a in (-L, L):
+                fx, fz = F.xz(a, sgn * (half_w + 0.18))
+                env.put('bush_a', fx, fz, y, a + sgn, 0.55)
+    return L + 0.4
+
+
+def fork_planter(env, x, z, y, yaw):
+    """A round stone planter for a road fork: a low wall with a wide coping to sit on, earth, a broadleaf tree (a
+    scatter copy through env.put)."""
+    C, G = env.C, env.G
+    C.cyl((x, -z, y + 0.18), 1.05, 0.5, 'rim', G, verts=14, smooth=False)
+    C.cyl((x, -z, y + 0.47), 1.16, 0.08, 'slabs', G, verts=14, smooth=False)
+    C.cyl((x, -z, y + 0.5), 0.86, 0.04, 'earth', G, verts=12, smooth=False)
+    F = yaw_frame(x, z, yaw)
+    for k in range(4):                                       # four stone foot blocks round the base
+        a = math.pi / 4 + k * math.pi / 2
+        post(env, F, 1.0 * math.cos(a), 1.0 * math.sin(a), y - 0.05, y + 0.1, 0.32, 'rim')
+    if env.put:
+        env.put('broad_a', x, z, y + 0.48, yaw, 0.85)
+        for k in range(3):
+            a = yaw + k * 2.1
+            env.put(('flowers_w', 'flowers_y', 'flowers_p')[k], x + 0.6 * math.cos(a), z + 0.6 * math.sin(a), y + 0.52, a, 0.5)
+    return 1.25
+
+
+def signpost(env, x, z, y, yaw):
+    """A timber signpost with three pointed boards at three heights and three headings (no text), a stone foot."""
+    F = yaw_frame(x, z, yaw)
+    post(env, F, 0.0, 0.0, y - 0.05, y + 0.2, 0.3, 'rim')
+    post(env, F, 0.0, 0.0, y + 0.2, y + 2.05, 0.12, 'timber_dark')
+    pyramid(env, F, 0.0, 0.0, y + 2.05, 0.16, 0.16, 'brass')
+    for h, turn, length in ((1.82, 0.0, 0.9), (1.55, 2.3, 0.8), (1.28, -2.0, 0.85)):
+        G2 = yaw_frame(x, z, yaw + turn)
+        a0, a1, w = 0.07, 0.07 + length, 0.2
+        tip = a1 + 0.14
+        # an arrow board seen from the side: the outline is in (a, h), extruded across b
+        prof = [(a0, y + h - w / 2), (a1, y + h - w / 2), (tip, y + h), (a1, y + h + w / 2), (a0, y + h + w / 2)]
+        side_prism(env, G2, prof, -0.025, 0.025, 'timber', 'sign_board')
+    return 0.5
+
+
+def bench(env, x, z, y, yaw):
+    """A bench with a back, along a, facing -b: two stone feet, timber seat and back slats, iron arm rests."""
+    F = yaw_frame(x, z, yaw)
+    L = 1.5
+    for sgn in (-1, 1):
+        post(env, F, sgn * (L / 2 - 0.12), 0.0, y - 0.03, y + 0.38, 0.14, 'rim', d=0.46)
+        rail(env, F, sgn * (L / 2 - 0.12), sgn * (L / 2 - 0.12), -0.22, 0.2, y + 0.64, y + 0.64, 0.05, 'iron', 'bench_arm')
+        post(env, F, sgn * (L / 2 - 0.12), -0.2, y + 0.38, y + 0.64, 0.05, 'iron')
+    for k, b in enumerate((-0.16, 0.0, 0.16)):
+        beam(env, F, -L / 2, L / 2, b, y + 0.42, y + 0.42, 0.13, 0.05, 'timber', 'bench_seat')
+    for k, h in enumerate((0.62, 0.8)):
+        b = 0.22 + 0.06 * k
+        beam(env, F, -L / 2 + 0.05, L / 2 - 0.05, b, y + h, y + h, 0.05, 0.12, 'timber', 'bench_back')
+    for sgn in (-1, 1):
+        rail(env, F, sgn * (L / 2 - 0.2), sgn * (L / 2 - 0.2), 0.2, 0.3, y + 0.42, y + 0.9, 0.05, 'timber_dark', 'bench_upright')
+    return 0.9
+
+
+FURNITURE = dict(avenue_lamp=avenue_lamp, path_marker=path_marker, gate_arch=gate_arch, pergola=pergola,
+                 fork_planter=fork_planter, signpost=signpost, bench=bench)
