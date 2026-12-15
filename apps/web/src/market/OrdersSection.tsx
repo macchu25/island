@@ -112,7 +112,7 @@ export function OrdersSection() {
   return (
     <section aria-label="Đơn hàng">
       <StatusLine note={status} />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5 min-[75rem]:grid-cols-4 min-[75rem]:gap-4">{stalls.map(card)}</div>
+      <div className="market-bays grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">{stalls.map(card)}</div>
     </section>
   );
 }

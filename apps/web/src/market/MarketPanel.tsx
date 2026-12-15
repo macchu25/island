@@ -8,6 +8,7 @@ import { ProductThumb } from '../products/ProductThumb';
 import { SwayThumb } from '../sway/SwayThumb';
 import { RoomShell, StatusLine, type StatusNote } from '../ui';
 import { CrateCard } from './CrateCard';
+import { RoomCat } from '../mining/RoomCat';
 import { MARKET_ART } from './marketArt';
 import { OrdersSection } from './OrdersSection';
 
@@ -86,7 +87,10 @@ export function MarketPanel() {
     <RoomShell name="Chợ" accent="market" backdrop={MARKET_ART.backdrop} band={MARKET_ART.band}
       onClose={close} tabs={tabs} testId="market-backdrop">
       {/* Centred in the calm middle of the scene; on a tall screen the content sits at mid-height, never cropped. */}
-      <div className="mx-auto flex min-h-full w-full max-w-[940px] flex-col min-[75rem]:max-w-[1280px]">
+      <div className="market-floor mx-auto flex min-h-full w-full">
+        {/* The keeper cat stands left of the goods on both tabs: from 1024 px wide the floor is shared 3 to 7. */}
+        <RoomCat kind="merchant" className="market-host" />
+        <div className="market-goods flex min-h-full flex-col">
         <div className="my-auto">
         {tab === 'orders' && <OrdersSection />}
         {tab === 'sell' && <StatusLine note={status} />}
@@ -130,6 +134,7 @@ export function MarketPanel() {
             );
           })}
         </section>}
+        </div>
         </div>
       </div>
     </RoomShell>
