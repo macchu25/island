@@ -2,43 +2,43 @@
   "_doc": "Single source of truth for the home island. Units are three.js world units, Y up, the camera looks from +Z towards -Z. x and z are ground coordinates, y is the ground height of the plot (the terrain is flat at that height inside r), r is the radius of the plot. The Blender recipes read this file (Blender x = x, Blender y = -z): art/blender/home/terrain.py builds the ground from island, river, pond and peaks. Monsters are about 1 unit tall. Habitat floors and building plazas are 0.025 above the plot's y, and monsters stand on that floor. start lists the plots the opening camera view must show; zooming out shows them all. river is the course from the source to the sea as [x, z] points; peaks are hill and mountain tops (h above the sea-level land, r the foot radius). paths is the path graph: each entry runs from plot to plot through optional [x, z] way points; a path that crosses the river does so on a bridge.",
   "island": {
     "cx": 0,
-    "cz": -4,
-    "rx": 36.5,
-    "rz": 29.5
+    "cz": -6,
+    "rx": 64,
+    "rz": 52
   },
   "buildings": {
     "breeding": {
       "x": 0,
-      "y": 0.5,
-      "z": 3,
+      "y": 0.6,
+      "z": 4,
       "r": 3.0,
       "label": "Phòng lai tạo"
     },
     "extractor": {
-      "x": -9.5,
-      "y": 0.3,
-      "z": 10.5,
+      "x": -15,
+      "y": 0.4,
+      "z": 14,
       "r": 2.2,
       "label": "Máy chiết nguyên tố"
     },
     "codex": {
-      "x": 8.5,
-      "y": 0.3,
-      "z": 11,
+      "x": 13,
+      "y": 0.4,
+      "z": 15,
       "r": 2.2,
       "label": "Thư viện Codex"
     },
     "market": {
-      "x": 0,
-      "y": 0.2,
-      "z": 15.5,
+      "x": -1,
+      "y": 0.3,
+      "z": 24,
       "r": 2.2,
       "label": "Chợ"
     },
     "dock": {
-      "x": -31,
+      "x": -54.5,
       "y": 0.0,
-      "z": 7,
+      "z": 13,
       "r": 2.2,
       "label": "Bến khai thác",
       "sign": {
@@ -47,66 +47,66 @@
       }
     },
     "workshop": {
-      "x": 25,
-      "y": 3.0,
-      "z": -17,
+      "x": 43,
+      "y": 3.5,
+      "z": -31,
       "r": 2.2,
       "label": "Xưởng chế tạo"
     }
   },
   "habitats": {
     "metal": {
-      "x": -19,
-      "y": 1.0,
-      "z": -4,
+      "x": -33,
+      "y": 1.4,
+      "z": -6,
       "r": 4.6,
       "label": "Lò kim loại",
       "theme": "forge plateau: dark stone floor, anvil rocks, warm glow"
     },
     "quarry": {
-      "x": 26,
-      "y": 2.0,
-      "z": -3,
+      "x": 47,
+      "y": 2.4,
+      "z": -6,
       "r": 5.0,
       "label": "Mỏ khoáng chất",
       "theme": "stepped pale stone terrace with mineral veins (solid compounds)"
     },
     "crystal": {
-      "x": -8,
-      "y": 2.2,
-      "z": -15,
+      "x": -15,
+      "y": 2.6,
+      "z": -26,
       "r": 3.0,
       "label": "Vườn tinh thể",
       "theme": "crystal garden: geodes and gem clusters on dark soil (solid non-metal elements)"
     },
     "spring": {
       "x": 4.5,
-      "y": 1.8,
-      "z": -11,
+      "y": 1.6,
+      "z": -13.5,
       "r": 3.2,
       "label": "Suối hợp chất",
       "theme": "shallow pond with stepping stones and mist (liquid and gas compounds)"
     },
     "gas": {
       "x": -1,
-      "y": 5.5,
-      "z": -25,
+      "y": 7.0,
+      "z": -44,
       "r": 2.8,
       "label": "Đồi mây",
       "theme": "breezy hilltop meadow with small cloud puffs and a windsock (gas elements)"
     },
     "noble": {
-      "x": -24,
-      "y": 3.0,
-      "z": -17,
+      "x": -41,
+      "y": 4.0,
+      "z": -31,
       "r": 2.8,
       "label": "Hang khí hiếm",
       "theme": "calm glowing lantern pavilion, neon-coloured light posts (noble gases)"
     },
     "halogen": {
-      "x": 22.5,
-      "y": 0.6,
-      "z": 9,
+      "x": 41,
+      "y": 0.8,
+      "z": 17,
       "r": 2.8,
       "label": "Nhà kính halogen",
       "theme": "greenhouse plot with a low glass fence and coloured vapour vents (halogens)"
@@ -117,136 +117,102 @@
     "extractor",
     "codex",
     "market",
-    "metal",
-    "crystal",
     "spring"
   ],
   "river": [
-    [13.5, -23],
-    [13.5, -16],
-    [14, -9],
-    [17, -2],
-    [15, 5],
-    [16.5, 12],
-    [15.5, 18],
-    [15, 24.5]
+    [25, -42],
+    [20, -36],
+    [23, -29],
+    [34, -27],
+    [37, -19],
+    [28, -15],
+    [16, -13],
+    [14.5, -5],
+    [24, -2],
+    [35, 0],
+    [35, 8],
+    [25, 10.5],
+    [19.5, 17],
+    [23, 24],
+    [34, 25],
+    [36, 33],
+    [26, 35],
+    [20, 40],
+    [23, 46]
   ],
   "pond": {
-    "x": -8.5,
-    "z": -4.5,
-    "r": 2.6
+    "x": -17,
+    "z": -9,
+    "r": 4.0
   },
   "peaks": [
     {
       "name": "east",
-      "x": 17,
-      "z": -27,
-      "h": 14.0,
-      "r": 10.0
+      "x": 27,
+      "z": -47,
+      "h": 20,
+      "r": 15
     },
     {
       "name": "west",
-      "x": -13,
-      "z": -26,
-      "h": 11.5,
-      "r": 9.0
+      "x": -22,
+      "z": -44,
+      "h": 16,
+      "r": 13
     },
     {
       "name": "cave",
-      "x": -27,
-      "z": -22,
-      "h": 6.5,
-      "r": 5.0
+      "x": -48,
+      "z": -37,
+      "h": 9,
+      "r": 8
     },
     {
       "name": "quarry",
-      "x": 31,
-      "z": -11,
-      "h": 6.5,
-      "r": 5.5
+      "x": 55,
+      "z": -19,
+      "h": 9,
+      "r": 8
     },
     {
       "name": "knoll",
-      "x": -20,
-      "z": 17,
-      "h": 2.6,
-      "r": 5.0
+      "x": -33,
+      "z": 31,
+      "h": 3.6,
+      "r": 8
+    },
+    {
+      "name": "wood",
+      "x": 13,
+      "z": -32,
+      "h": 4.5,
+      "r": 7
+    },
+    {
+      "name": "meadow",
+      "x": 44,
+      "z": 27.5,
+      "h": 3,
+      "r": 6
     }
   ],
   "paths": [
-    [
-      "breeding",
-      "market"
-    ],
-    [
-      "breeding",
-      "extractor"
-    ],
-    [
-      "breeding",
-      "codex"
-    ],
-    [
-      "breeding",
-      [-9, 1],
-      "metal"
-    ],
-    [
-      "metal",
-      [-26, 2],
-      "dock"
-    ],
-    [
-      "extractor",
-      [-20, 10.5],
-      "dock"
-    ],
-    [
-      "breeding",
-      [3, -4],
-      "spring"
-    ],
-    [
-      "spring",
-      [-2, -13],
-      "crystal"
-    ],
-    [
-      "crystal",
-      [-16, -17],
-      "noble"
-    ],
-    [
-      "crystal",
-      [-13, -9],
-      "metal"
-    ],
-    [
-      "spring",
-      [2, -18],
-      "gas"
-    ],
-    [
-      "codex",
-      [16.1, 10.2],
-      "halogen"
-    ],
-    [
-      "spring",
-      [9.5, -6.5],
-      [15.3, -6],
-      [21, -5],
-      "quarry"
-    ],
-    [
-      "quarry",
-      [27, -11],
-      "workshop"
-    ],
-    [
-      "halogen",
-      [25, 4],
-      "quarry"
-    ]
+    ["breeding", "market"],
+    ["breeding", "extractor"],
+    ["breeding", "codex"],
+    ["breeding", [-9, 2], [-20, 0], "metal"],
+    ["metal", [-41, 0], [-47, 8], "dock"],
+    ["extractor", [-24, 19], [-36, 16], [-45, 17], "dock"],
+    ["market", [-12, 31], [-23, 29], "extractor"],
+    ["breeding", [4, -4], "spring"],
+    ["spring", [-1, -20], [-8, -26], "crystal"],
+    ["crystal", [-24, -31], [-32, -27], "noble"],
+    ["crystal", [-22, -19], [-26, -12], "metal"],
+    ["spring", [5, -22], [2, -30], [4, -37], "gas"],
+    ["codex", [17.5, 11], [23, 14.5], [33, 18], "halogen"],
+    ["spring", [10.5, -9.5], [18, -9], [28, -8], [38, -9], "quarry"],
+    ["market", [10, 31], [20, 31], [28.5, 29.5], [29, 20.5], [35, 20], "halogen"],
+    ["quarry", [46.5, -16], [45, -23], "workshop"],
+    ["halogen", [47, 9], [43, 2], "quarry"]
   ]
 }
