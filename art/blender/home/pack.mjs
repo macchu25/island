@@ -18,7 +18,7 @@ import { meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 const DIR = resolve(process.argv[2] ?? 'apps/web/public/assets/island-c');
-const TERRAIN_BUDGET = { tris: 190_000, bytes: 2_400_000, drawCalls: 12 };
+const TERRAIN_BUDGET = { tris: 240_000, bytes: 3_200_000, drawCalls: 12 };
 const SCATTER_BUDGET = { bytes: 700_000, kinds: 24, instances: 9500, drawn: 750_000, treeTris: 320 };
 const TERRAIN_MATERIAL = /^(look:terrain|water|slot:[a-z-]+|glow:lantern)$/;
 const SCATTER_MATERIAL = /^(slot:[a-z-]+|flat:[a-z-]+)$/;

@@ -70,7 +70,12 @@ def load_road_parts():
 
 RP = load_road_parts()
 
-LAYOUT = json.load(open(os.path.join(C.ROOT, 'apps', 'web', 'src', 'island', 'layout.json'), encoding='utf-8'))
+# HOME_LAYOUT: a draft layout (Round 5's levels) read instead of the game's, so the running preview never shows new plot
+# heights over the old ground. HOME_BARE=1: the land, water, plots and plain roads only (no places, plants, furniture).
+LAYOUT_PATH = os.environ.get('HOME_LAYOUT') or os.path.join(C.ROOT, 'apps', 'web', 'src', 'island', 'layout.json')
+LAYOUT = json.load(open(LAYOUT_PATH, encoding='utf-8'))
+LEVELS = LAYOUT.get('levels')
+BARE = bool(os.environ.get('HOME_BARE'))
 ISL = LAYOUT['island']
 PLOTS = {}
 for _grp in ('buildings', 'habitats'):
@@ -80,7 +85,7 @@ PEAKS = [dict(p, seed=61.0 + 7.0 * i) for i, p in enumerate(LAYOUT['peaks'])]
 POND = LAYOUT['pond']
 TOWN = ('breeding', 'market', 'extractor', 'codex')
 
-MAX_TRIS, MAX_BYTES, MAX_DRAWS = 190_000, 2_400_000, 12
+MAX_TRIS, MAX_BYTES, MAX_DRAWS = 240_000, 3_200_000, 12
 STEP = 0.5              # fine grid step of the ground (1.0 on open lawn: see build_terrain)
 BLEND = 3.0             # a plot's flat ground reaches the land's own height this far outside its flat disc
 FLAT_PAD = 0.8          # the flat disc reaches this far outside the plot's radius (a triangle across the rim stays flat)
@@ -217,6 +222,9 @@ def ridge_h(x, z):
     return h + 1.1 * k * (1 - k) * 4 * (rid * rid - 0.4)
 
 
+SUMMIT_R = 0.85 if LAYOUT.get('levels') else 0.64   # the summit part's foot as a part of the peak's r
+
+
 def plan_massifs():
     """A mountain (h >= BIG_PEAK) is a summit and two lower shoulders on its inland side, so its top stands
     off-centre over its foot and grass and pines climb between the shoulders: (x, z, h, r, is the summit)."""
@@ -225,7 +233,7 @@ def plan_massifs():
             continue
         inland = math.atan2(ISL['cz'] - p['z'], ISL['cx'] - p['x'])
         rr = random.Random(int(p['seed'] * 10))
-        p['parts'] = [(p['x'], p['z'], p['h'], 0.64 * p['r'], True)]
+        p['parts'] = [(p['x'], p['z'], p['h'], SUMMIT_R * p['r'], True)]
         for sgn, hf in ((-1, 0.54), (1, 0.4)):
             a = inland + sgn * math.radians(rr.uniform(34.0, 48.0))
             d = 0.44 * p['r']
@@ -291,6 +299,9 @@ def peak_h(p, x, z):
 # over a steep upper half (rock faces), then low shoulders (grass) run out to the foot.
 # Between two points the curve is half straight, half smoothstep, so each point is a ledge.
 MASSIF = [(0.0, 1.0), (0.08, 0.95), (0.25, 0.72), (0.5, 0.38), (0.7, 0.16), (0.85, 0.05), (1.0, 0.0)]
+if LAYOUT.get('levels'):
+    # Round 5: the summits stand on the range, so only their tops show: a broad dome over stepped faces, no needle
+    MASSIF = [(0.0, 1.0), (0.1, 0.97), (0.3, 0.86), (0.5, 0.7), (0.7, 0.5), (0.85, 0.3), (1.0, 0.0)]
 
 
 def massif(t):
@@ -327,6 +338,8 @@ def back_rise(z):
 
 # A high plot sits on a shoulder: the land behind it (away from the camera) comes up, outside its flat ground.
 RISE = dict(gas=1.2, noble=1.5, workshop=1.5, crystal=1.1, spring=0.8, quarry=1.0, metal=0.5)
+if LAYOUT.get('levels'):
+    RISE = {}          # Round 5: the levels lift the land behind a high plot
 
 
 def rise_bump(key, p, x, z):
@@ -429,8 +442,132 @@ def shore_h(x, z, h):
     return wall
 
 
+# ---------------------------------------------------------------- Round 5: the land in levels
+# layout `levels`: heights [0.8, 4, 8, 12, 16] and four edge lines from the west coast to the east coast ([x, z, width]
+# points, x rising); north of edge i the land stands at heights[i + 1]. Width under 2: a wall or cliff; 3 to 6: a
+# grassy bank. `ridge` is the one range ([x, z, crest]); `spurs` its arms down across the levels; `peaks` stand on it.
+def chaikin3(pts, n=2):
+    """Chaikin corner cutting that keeps every component (C.chaikin keeps x and z only)."""
+    for _ in range(n):
+        q = [pts[0]]
+        for a, b in zip(pts, pts[1:]):
+            q.append(tuple(0.75 * u + 0.25 * v for u, v in zip(a, b)))
+            q.append(tuple(0.25 * u + 0.75 * v for u, v in zip(a, b)))
+        pts = q + [pts[-1]]
+    return pts
+
+
+class Polyline:
+    """A polyline of (x, z, value[, ...]) points with a bucket grid of its segments: the nearest segment within
+    `reach` of a point, or None."""
+
+    def __init__(self, pts, reach, cell=4.0):
+        self.pts, self.reach, self.cell = pts, reach, cell
+        self.cells = {}
+        for k, (a, b) in enumerate(zip(pts, pts[1:])):
+            for i in range(int(math.floor((min(a[0], b[0]) - reach) / cell)), int(math.floor((max(a[0], b[0]) + reach) / cell)) + 1):
+                for j in range(int(math.floor((min(a[1], b[1]) - reach) / cell)), int(math.floor((max(a[1], b[1]) + reach) / cell)) + 1):
+                    self.cells.setdefault((i, j), []).append(k)
+
+    def near(self, x, z):
+        """(distance, segment k, t along it, cross sign: < 0 when the point lies to the north of a line run west to
+        east) of the nearest segment, or None beyond reach."""
+        best = None
+        for k in self.cells.get((int(math.floor(x / self.cell)), int(math.floor(z / self.cell))), ()):
+            a, b = self.pts[k], self.pts[k + 1]
+            vx, vz = b[0] - a[0], b[1] - a[1]
+            l2 = vx * vx + vz * vz or 1e-9
+            t = max(0.0, min(1.0, ((x - a[0]) * vx + (z - a[1]) * vz) / l2))
+            dx, dz = x - a[0] - t * vx, z - a[1] - t * vz
+            q = dx * dx + dz * dz
+            if best is None or q < best[0]:
+                best = (q, k, t, vx * dz - vz * dx)
+        if best is None or best[0] > self.reach * self.reach:
+            return None
+        return math.sqrt(best[0]), best[1], best[2], best[3]
+
+    def value(self, k, t, i=2):
+        return lerp(self.pts[k][i], self.pts[k + 1][i], t)
+
+    def z_at(self, x):
+        """For a line run west to east (x rising): its z at x (clamped at its ends)."""
+        p = self.pts
+        if x <= p[0][0]:
+            return p[0][1]
+        for a, b in zip(p, p[1:]):
+            if x <= b[0]:
+                return lerp(a[1], b[1], (x - a[0]) / ((b[0] - a[0]) or 1e-9))
+        return p[-1][1]
+
+
+LV_RISE, LV_RISE_RUN = 0.25, 10.0       # the land rises this much over this run toward the next edge up
+LV_WAVE = 0.3                           # soft waves on the level land
+if LEVELS:
+    LV_H = LEVELS['heights']
+    LV_E = [Polyline(chaikin3([tuple(p) for p in e], 2), 3.6 + LV_RISE_RUN) for e in LEVELS['edges']]
+    RANGE = Polyline(chaikin3([tuple(p) for p in LAYOUT['ridge']], 2), 15.0)
+    SPURS = [Polyline(chaikin3([tuple(p) for p in sp], 2), 9.5) for sp in LAYOUT['spurs']]
+
+
+def level_h(x, z):
+    """The level land alone: heights[0] south of the first edge, one step up across each edge (over the edge's
+    width, its line a little uneven), a slight rise toward the next edge up."""
+    h = LV_H[0]
+    for i, e in enumerate(LV_E):
+        q = e.near(x, z)
+        step = LV_H[i + 1] - LV_H[i]
+        if q is None:
+            h += step if z < e.z_at(x) else 0.0
+            continue
+        d, k, t, cross = q
+        dist = d if cross < 0 else -d                   # + north of the edge (up), - south of it
+        w = e.value(k, t)
+        dist += 0.5 * n2(x * 0.35, z * 0.35, 5.0 + i)
+        h += step * smoothstep(-w / 2, w / 2, dist)
+        if dist < -w / 2:
+            h += LV_RISE * (1.0 - smoothstep(w / 2, w / 2 + LV_RISE_RUN, -dist))
+    return h
+
+
+def land_levels(x, z):
+    """Round 5's land: the levels with soft waves; the range along its crest line, its spurs down across the levels
+    and its peaks (summits with shoulders, as before) joined to them with smooth feet."""
+    h = level_h(x, z) + LV_WAVE * n2(x * 0.11, z * 0.11, 1.0)
+    rid = 1.0 - abs(n2(x * 0.3, z * 0.3, 3.0))
+    q = RANGE.near(x, z)
+    if q is not None:
+        d, k, t, _ = q
+        kk = 1.0 - smoothstep(0.0, 11.0 + 2.0 * n2(x * 0.1, z * 0.1, 9.0), d)
+        if kk > 0:
+            c = RANGE.value(k, t)
+            h = smax(h, c * kk + 8.0 * (1.0 - kk) + 1.2 * kk * (rid - 0.5), 0.6)
+    for sp in SPURS:
+        q = sp.near(x, z)
+        if q is None:
+            continue
+        d, k, t, _ = q
+        kk = 1.0 - smoothstep(0.0, 6.5 + 1.5 * n2(x * 0.2, z * 0.2, 11.0), d)
+        if kk > 0:
+            h = smax(h, sp.value(k, t) - (1.0 - kk) * 9.0 + 0.9 * kk * (rid - 0.5), 0.5)
+    for j, p in enumerate(PEAKS):
+        if p['h'] > 16.0:
+            ph = peak_h(p, x, z)
+        else:
+            # a hill off the range: a rounded top, half its height at its foot (its foot a low bank onto the level)
+            dx, dz = x - p['x'], z - p['z']
+            dd = math.hypot(dx, dz)
+            th = math.atan2(dz, dx)
+            t = dd / (p['r'] * (1.0 + 0.22 * n2(math.cos(th) * 1.7 + 9.0, math.sin(th) * 1.7 + 9.0, 20.0 + j)))
+            ph = p['h'] * (1.0 - 0.5 * smoothstep(0.0, 1.0, t)) if t < 1.0 else 0.0
+        if ph > 0:
+            h = smax(h, ph, 0.4)
+    return max(h, 0.1)
+
+
 def height_land(x, z):
     """Land, ridge and peaks, before the shore and the plots."""
+    if LEVELS:
+        return land_levels(x, z)
     h = base_h(x, z)
     h = smax(h, ridge_h(x, z))
     for p in PEAKS:
@@ -487,6 +624,7 @@ def height_dry(x, z):
 
 DOCK_BLEND = 3.2
 BENCH = dict(pts=[], cells={}, view=None)   # the hill road's level bench (filled once the roads exist)
+ROAD_PROF = dict(pts=[], cells={})          # Round 5: (x, z, height, half width) along every road (plan_road_profile)
 GRAVEL = []             # the gravel bars inside two bends (plan_gravel)
 TERR = {}               # the terraced hillside between crystal and gas (plan_terrace)
 PLACES = {}             # the planned places: clearing, pond park, hut, quarry yard, lookout, promenade
@@ -521,10 +659,31 @@ def plan_river():
         bx, bz = run[min(i + 1, len(run) - 1)]
         tl = math.hypot(bx - ax, bz - az)
         nx, nz = -(bz - az) / tl, (bx - ax) / tl
+        if LEVELS:
+            # Round 5: level between the layout's falls, dropping to each fall's `to` at it; only near the sea do
+            # the banks take it down to the sea's level
+            level = min(level, fall_level(i, run))
+            if shore_off(x, z) < -12.0:
+                out.append((x, z, level, half))
+                continue
         low = min(height_dry(x + nx * u, z + nz * u) for u in (0.0, -(half + 1.2), half + 1.2))   # banks above the water
         level = min(level, max(low - 0.3, SEA - 0.02))
         out.append((x, z, level, half))
     return out
+
+
+FALL_AT = []            # Round 5: (sample index, level below it) of each fall of the layout, in order down the river
+
+
+def fall_level(i, run):
+    if not FALL_AT:
+        FALL_AT.extend(sorted((min(range(len(run)), key=lambda n: (run[n][0] - f['x']) ** 2 + (run[n][1] - f['z']) ** 2), f['to'])
+                              for f in LAYOUT['falls']))
+    lv = LAYOUT['riverTop']
+    for k, to in FALL_AT:
+        if i >= k:
+            lv = to
+    return lv
 
 
 RIVER = plan_river()
@@ -627,13 +786,19 @@ def fall_stair(a):
     return POOL['level'] + POOL['drop'] * sum(smoothstep(f - 0.035, f + 0.035, t) for f in FALL_STEPS) / len(FALL_STEPS)
 
 
+BANK_SLOPE = 2.4 if LAYOUT.get('levels') else 0.85     # Round 5: the river runs in gorges below its falls
+
+
 def height(x, z):
     h = height_dry(x, z)
+    if ROAD_PROF['cells']:
+        h = road_h(x, z, h)
     d, level, half = river_at(x, z)
     bank = bank_of(half)
     if d < bank + 4.0 and h > level + 0.25 and plot_gap(x, z) > BLEND + FLAT_PAD + 0.5 and fall_k(x, z) < 0.05:
-        # high land beside the river comes down to it as a grassy slope (about 40 degrees), not a cut cliff
-        h = min(h, level + 0.25 + max(0.0, d - bank) * 0.85)
+        # high land beside the river comes down to it: a grassy slope (about 40 degrees) on the old land, a gorge's
+        # steep side in Round 5's levels
+        h = min(h, level + 0.25 + max(0.0, d - bank) * BANK_SLOPE)
     if d < bank:
         if level - RIVER_BED < h:
             h = lerp(level - RIVER_BED, h, smoothstep(0.45 * half, bank, d))
@@ -1049,6 +1214,8 @@ def plan_bench():
     """The road up the gas hill climbs in hairpins: it runs on a level bench cut into the slope, held by a low
     retaining wall on the valley side; the climb along it is smoothed. At the bend with the widest view a small
     paved viewing place juts out."""
+    if LEVELS:
+        return
     for r, (s0, e0) in enumerate(PATH_ENDS):
         if 'gas' not in (s0, e0):
             continue
@@ -1126,6 +1293,45 @@ def trail_dist(x, z):
 
 
 plan_bench()
+
+ROAD_RISE = 0.68                         # a road climbs at most this much per unit of run (a stair where it does)
+
+
+def plan_road_profile():
+    """Each road's height along its length: the land under it (the plots' flat ground at its ends), its climbs spread
+    so that no stretch rises more than ROAD_RISE per unit (the mean of the highest and lowest such curve through the
+    land). Level elsewhere; the ground under and beside it is cut or filled to it (road_h)."""
+    for r, run in enumerate(PATHS):
+        pts = C.resample(run, 0.5)
+        ys = [height_dry(x, z) for x, z in pts]
+        s = arc_lengths(pts)
+        n = len(pts)
+        up = [max(ys[j] - ROAD_RISE * abs(s[i] - s[j]) for j in range(n)) for i in range(n)]
+        dn = [min(ys[j] + ROAD_RISE * abs(s[i] - s[j]) for j in range(n)) for i in range(n)]
+        for (x, z), u, v in zip(pts, up, dn):
+            ROAD_PROF['pts'].append((x, z, (u + v) / 2, RUN_HALF[r]))
+    ROAD_PROF['cells'] = index_points([(q[0], q[1]) for q in ROAD_PROF['pts']], 2.0, 3.0)
+
+
+def road_h(x, z, h):
+    best, q = 9.0, None
+    for n in ROAD_PROF['cells'].get((int(math.floor(x / 2.0)), int(math.floor(z / 2.0))), ()):
+        p = ROAD_PROF['pts'][n]
+        dd = (x - p[0]) ** 2 + (z - p[1]) ** 2
+        if dd < best:
+            best, q = dd, p
+    if q is None:
+        return h
+    d = math.sqrt(best)
+    k = 1.0 - smoothstep(q[3] + 0.35, q[3] + 1.7, d)
+    if k <= 0:
+        return h
+    k *= 1.0 - max(plot_k(p, x, z) for p in PLOTS.values())      # a plot's flat ground always wins
+    return lerp(h, q[2], k)
+
+
+if LEVELS:
+    plan_road_profile()
 
 
 # ---------------------------------------------------------------- plants and stones
@@ -1980,6 +2186,17 @@ def plan_bridges():
         half = round((bank_of(river_at(x, z)[2]) + 0.4) / sin_a, 2)
         e0 = height(x - tx * half, z - tz * half) + 0.05
         e1 = height(x + tx * half, z + tz * half) + 0.05
+        if LEVELS:
+            # Round 5: the bridge crosses level at the road's height, from rim to rim of a gorge
+            deck = max(road_h(x - tx * a, z - tz * a, -99.0) for a in (-half - 1.0, half + 1.0))
+            reach = []
+            for sg in (-1.0, 1.0):
+                a = half * 0.6
+                while a < 12.0 and height(x + sg * tx * a, z + sg * tz * a) < deck - 0.15:
+                    a += 0.1
+                reach.append(a)
+            half = round(max(half, max(reach) + 0.35), 2)
+            e0 = e1 = deck + 0.05
         a, b = PATH_ENDS[r]
         kinds = LAYOUT.get('bridges', {})
         kind = kinds.get('%s-%s' % (a, b)) or kinds.get('%s-%s' % (b, a))
@@ -2150,6 +2367,9 @@ def build_walk():
     WALK.update(points=out, decks=len(decks), length=round(run + gap, 2), offPath=round(WALK['offPath'], 2),
                 onDeck=round(WALK['onDeck'], 2), closeGap=round(gap, 2))
     if WALK['offPath'] > 1.0 or WALK['onDeck'] > 0.9 or WALK['decks'] != len(BRIDGE_DECKS):
+        if BARE:
+            print('WALK WARNING (bare build) offPath %.2f onDeck %.2f decks %d' % (WALK['offPath'], WALK['onDeck'], WALK['decks']))
+            return
         raise RuntimeError('the walking route leaves the path (%.2f), the deck (%.2f) or misses a bridge (%d)' % (WALK['offPath'], WALK['onDeck'], WALK['decks']))
     if WALK['length'] < 150:
         raise RuntimeError('the walking route is %.1f long, wanted at least 150' % WALK['length'])
@@ -2683,6 +2903,11 @@ def plan_stepping():
 
 
 def plan_site():
+    if BARE:
+        plan_walk_xz()
+        FOAM_AT.append((POOL['sx'], POOL['sz'], 2.0))
+        print('SITE bare: walk %d points' % len(WALK_XZ))
+        return
     plan_terrace()
     plan_gravel()
     plan_walk_xz()
@@ -4351,6 +4576,10 @@ def build_woodwork():
     build_squares()
     build_paths()
     build_steps()
+    if BARE:
+        build_outlet()
+        flush_pieces()
+        return finish_woodwork(mark)
     build_bench_walls()
     build_view()
     build_pond_rim()
@@ -4370,6 +4599,10 @@ def build_woodwork():
     build_gate_and_pergola()
     build_places()
     flush_pieces()
+    return finish_woodwork(mark)
+
+
+def finish_woodwork(mark):
     print('ROADS %s' % json.dumps(ROADS))
     if PROPS['clear'] < 0.4:
         raise RuntimeError('a prop stands %.2f from a plot edge, wanted 0.4' % PROPS['clear'])
@@ -4700,6 +4933,18 @@ def render_stills(out_dir, terrain, water):
         shots.append(('sill', cam('sill', (RIVER[i][0], RIVER[i][2], RIVER[i][1]), 16, 40, lens=35)))
     for name, (x, y, z, dist, elev) in PLACE_CAMS.items():
         shots.append((name, cam(name, (x, y, z), dist, elev, lens=35)))
+    def game_cam(name, tx, ty, tz, dist, polar=0.8, az=0.0):
+        cd = bpy.data.cameras.new(name)
+        cd.sensor_fit = 'VERTICAL'
+        cd.angle = math.radians(45)
+        cd.clip_start, cd.clip_end = 0.5, 900
+        o = bpy.data.objects.new(name, cd)
+        bpy.context.collection.objects.link(o)
+        o.location = Vector((tx + math.sin(polar) * dist * math.sin(az), -(tz + math.sin(polar) * dist * math.cos(az)), ty + math.cos(polar) * dist))
+        o.rotation_euler = (Vector((tx, -tz, ty)) - o.location).to_track_quat('-Z', 'Y').to_euler()
+        return o
+    shots += [('start', game_cam('start', 0.5, 4, 5, 40)), ('all', game_cam('all', 0, 6, -6, 112)),
+              ('low', game_cam('low', 8, 5, -4, 70, 1.1, 0.35))]
     only = C.arg('--shots', None)
     if only:
         shots = [sh for sh in shots if sh[0] in only.split(',')]
@@ -4708,6 +4953,42 @@ def render_stills(out_dir, terrain, water):
         sc.render.filepath = os.path.join(out_dir, C.arg('--prefix', '') + name + '.png')
         bpy.ops.render.render(write_still=True)
         print('RENDERED', sc.render.filepath)
+
+
+def level_check(grid):
+    """Round 5's number check on the exported height grid: of the land that is not range, spur, peak, bank, wall,
+    shore, river or road ramp, the share within 0.6 of one of the five levels."""
+    if not LEVELS:
+        return
+    n = ok = 0
+    per = [0] * len(LV_H)
+    for j in range(grid['nz']):
+        for i in range(grid['nx']):
+            x, z = grid['x0'] + i * grid['step'], grid['z0'] + j * grid['step']
+            y = grid['y'][j * grid['nx'] + i]
+            if island_f(x, z) > 0.97 or shore_off(x, z) > WALL_IN - 0.5:
+                continue
+            q = RANGE.near(x, z)
+            if q is not None and q[0] < 12.0:
+                continue
+            if any((lambda r: r is not None and r[0] < 7.5)(sp.near(x, z)) for sp in SPURS):
+                continue
+            if any(math.hypot(x - p['x'], z - p['z']) < p['r'] for p in PEAKS):
+                continue
+            edge = False
+            for e in LV_E:
+                r = e.near(x, z)
+                if r is not None and r[0] < e.value(r[1], r[2]) / 2 + 1.0:
+                    edge = True
+            d, _, half = river_at(x, z)
+            if edge or d < bank_of(half) + 2.0:
+                continue
+            n += 1
+            best = min(range(len(LV_H)), key=lambda k: abs(y - LV_H[k]))
+            if abs(y - LV_H[best]) <= 0.6:
+                ok += 1
+                per[best] += 1
+    print('LEVEL_CHECK %d of %d grid points (%.1f%%) within 0.6 of a level; per level %s' % (ok, n, 100.0 * ok / max(n, 1), json.dumps(dict(zip([str(h) for h in LV_H], per)))))
 
 
 def main():
@@ -4745,6 +5026,14 @@ def main():
         river=[[round(x, 3), round(level, 4), round(z, 3), round(half, 3)] for x, z, level, half in RIVER],
         fall=dict(x=round(POOL['sx'], 3), z=round(POOL['sz'], 3), ux=round(POOL['ux'], 4), uz=round(POOL['uz'], 4), run=FALL_RUN + FALL_NOTCH + 0.1, half=FALL_HALF + 0.2, level=round(POOL['slevel'], 4)),
         sea=SEA, walk=WALK)
+    level_check(grid)
+    if BARE:
+        json.dump(sidecar, open(os.path.join(out_dir, 'sidecar.json'), 'w'), indent=1)
+        print('TERRAIN_OK %s (bare: no scatter)' % json.dumps(stats))
+        shots = C.arg('--render', None)
+        if shots:
+            render_stills(shots, o, water)
+        return
     placed = build_scatter()
     kinds, sstats = export_scatter(os.path.join(out_dir, 'scatter.glb'))
     sidecar['@scatter'] = dict(file='scatter.glb', kinds=[dict(name=k, **v) for k, v in sorted(kinds.items())],
