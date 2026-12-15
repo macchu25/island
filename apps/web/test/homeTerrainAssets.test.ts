@@ -22,6 +22,8 @@ interface Manifest {
     file: string; tris: number; bytes: number; drawCalls: number; glows: { kind: string; x: number; y: number; z: number }[];
     plots: Record<string, V3>; heights: Grid; walk: V3[];
     river: { top: number; mouth: number }; bridges: { count: number; clearWidth: number; at: number[][] };
+    wheels?: { x: number; y: number; z: number; yaw: number; r: number; speed: number; water: number }[];
+    water?: Record<string, string>;
   };
   scatter: { file: string; bytes: number; kinds: { name: string; count: number; tris: number }[] };
 }
@@ -110,6 +112,19 @@ describe('shipped home island ground (island-c)', () => {
     });
     expect(length).toBeGreaterThanOrEqual(150);
     expect(Math.hypot(w[0]![0] - w[w.length - 1]![0], w[0]![2] - w[w.length - 1]![2])).toBeLessThanOrEqual(1.5);
+  });
+
+  it('four water wheels, each with its paddles in water: the axle above the water, the rim below it', () => {
+    const wheels = manifest.terrain.wheels ?? [];
+    expect(wheels).toHaveLength(4);
+    for (const w of wheels) {
+      expect(w.r).toBeGreaterThanOrEqual(0.3);
+      expect(w.r).toBeLessThanOrEqual(4);
+      expect(w.speed).toBeGreaterThan(0);
+      expect(w.water).toBeLessThan(w.y);
+      expect(w.water).toBeGreaterThan(w.y - w.r);
+    }
+    expect(manifest.terrain.water).toEqual({ river: 'water', falls: 'water' });
   });
 
   it('three bridges at least 2.2 clear, and the river runs down to the sea', () => {

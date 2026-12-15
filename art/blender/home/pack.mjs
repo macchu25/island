@@ -294,6 +294,16 @@ async function packTerrain(info) {
     pier: { start: pier.start, end: pier.end, land: pier.land },
     props: info.props,
   };
+  // The water wheels the scene draws and turns: each one's axle above its water, its paddles dipping in.
+  if (info.wheels !== undefined) {
+    if (!Array.isArray(info.wheels) || info.wheels.length > 16) fail(`${file}: wheels is not a list of at most 16`);
+    for (const w of info.wheels) {
+      if (!finite(w.x, w.y, w.z, w.yaw, w.r, w.speed, w.water) || w.r < 0.3 || w.r > 4 || w.speed <= 0 || w.speed > 6)
+        fail(`${file}: wheel ${JSON.stringify(w)} is not a wheel`);
+      if (!(w.water < w.y && w.water > w.y - w.r)) fail(`${file}: wheel at (${w.x}, ${w.z}) has its water ${w.water} outside its axle ${w.y} and rim`);
+    }
+    entry.wheels = info.wheels;
+  }
   // The moving water: the material names the scene animates (river and falls share one), each one the ground uses.
   if (info.water !== undefined) {
     const used = new Set(doc.getRoot().listMaterials().map((m) => m.getName()));

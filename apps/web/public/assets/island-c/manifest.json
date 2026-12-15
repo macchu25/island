@@ -44,8 +44,8 @@
   },
   "terrain": {
     "file": "terrain.glb",
-    "tris": 195868,
-    "bytes": 2815000,
+    "tris": 196866,
+    "bytes": 2836980,
     "drawCalls": 12,
     "glows": [
       {
@@ -8990,9 +8990,9 @@
       "benches": 6,
       "wells": 1,
       "gardens": 5,
-      "mills": 0,
+      "mills": 1,
       "lighthouses": 1,
-      "woodstacks": 0,
+      "woodstacks": 1,
       "shoreBlocks": 705,
       "seaRocks": 4,
       "steps": 0,
@@ -9003,6 +9003,44 @@
       "promenadeLamps": 6,
       "promenadeBenches": 2
     },
+    "wheels": [
+      {
+        "x": 16.296,
+        "y": 4.26,
+        "z": -3.112,
+        "yaw": -0.5746,
+        "r": 1.1,
+        "speed": 1.1,
+        "water": 3.38
+      },
+      {
+        "x": 19.059,
+        "y": 4.26,
+        "z": -10.716,
+        "yaw": -2.6125,
+        "r": 1.1,
+        "speed": 1.182,
+        "water": 3.38
+      },
+      {
+        "x": 36.886,
+        "y": 8.4,
+        "z": -19.875,
+        "yaw": -1.8401,
+        "r": 1,
+        "speed": 1.3,
+        "water": 7.6
+      },
+      {
+        "x": 22.064,
+        "y": 13.467,
+        "z": -37.988,
+        "yaw": -2.1242,
+        "r": 2.333,
+        "speed": 0.5,
+        "water": 11.6
+      }
+    ],
     "water": {
       "river": "water",
       "falls": "water"
@@ -9010,7 +9048,7 @@
   },
   "scatter": {
     "file": "scatter.glb",
-    "bytes": 212068,
+    "bytes": 212076,
     "kinds": [
       {
         "name": "boulder-a",
