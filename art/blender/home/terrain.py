@@ -128,6 +128,9 @@ def plan_headlands():
         reach = (e - 1.0) + 1.15 * r / ISL['rz']        # how far its foot would stand past the plain ellipse
         amount = max(0.03, min(0.13, reach + 0.04)) * smoothstep(0.55, 0.8, e)
         out.append((math.degrees(th), amount, max(8.0, math.degrees(1.1 * r / (ISL['rx'] * e)))))
+    out.extend(BAYS)
+    d = PLOTS['dock']                                   # the sand cove south of the dock lies in a shallow bay
+    out.append((math.degrees(math.atan2((d['z'] - ISL['cz']) / ISL['rz'], (d['x'] - ISL['cx']) / ISL['rx'])) - 10.4, -0.05, 4.0))
     # the dock: the outline passes DOCK_SHORE beyond its rim, straight out from the island's centre (a headland or a
     # bay, whichever it takes), so that its pier stands over the sea
     d = PLOTS['dock']
@@ -141,6 +144,10 @@ def plan_headlands():
 
 
 DOCK_SHORE = 2.4
+# The coast's own bays and headland (angle in degrees in ellipse space, amount as a factor of the radius, half width
+# in degrees): in the south two bays with a rounded headland between them (east of the knoll, west of the river's
+# mouth), in the west one bay below the dock.
+BAYS = [(84.0, -0.12, 5.0), (97.0, 0.055, 5.5), (111.0, -0.13, 5.5), (188.0, -0.12, 7.0)]
 HEADLANDS = plan_headlands()
 
 
@@ -437,6 +444,8 @@ def height_dry(x, z):
     d = math.hypot(x - POND['x'], z - POND['z'])
     if d < POND['r'] + 4.0:
         h = lerp(h, POND_GROUND, 1.0 - smoothstep(POND['r'] + 0.8, POND['r'] + 4.0, d))
+    if BENCH['cells']:
+        h = bench_h(x, z, h)
     ks = {}
     sea_fade = 1.0 - smoothstep(-3.0, -0.4, shore_off(x, z))   # a plot's blend never lifts the shore's foot
     for key, p in PLOTS.items():
@@ -463,6 +472,7 @@ def height_dry(x, z):
 
 
 DOCK_BLEND = 3.2
+BENCH = dict(pts=[], cells={}, view=None)   # the hill road's level bench (filled once the roads exist)
 
 
 def _pond_level():
@@ -723,6 +733,60 @@ def ground(x, z, h, slope):
     return rock, sand, tuple(min(1.0, max(0.0, c)) for c in tint)
 
 
+# ---------------------------------------------------------------- road grades, aprons and squares
+PATH_W = 1.7            # a lane: cobbles, an uneven pebble edge (the corner recipe's width)
+AVENUE_W = 2.6          # the avenue: a band of slabs between cobbles, a raised kerb on each side
+TRAIL_W = 0.9           # a footpath: single stepping stones in the grass
+COBBLE_UP = 0.06        # a path's top above the ground (its edges a little lower)
+APRON_UP = 0.03         # an apron's top above the ground (a path's ribbon ends a little above it)
+APRON_W = 1.0
+# Paved squares: a plot's apron widens toward `th` (radians, three.js ground) into a square with its own pattern.
+SQUARES = {
+    'breeding': dict(th=math.pi / 2, depth=3.3, width=0.85, pattern=None),     # the plaza where its three paths leave
+    'dock': dict(th=None, depth=3.0, width=0.9, pattern='ring'),               # th: toward its roads (plan_squares)
+    'market': dict(th=math.pi / 2, depth=3.0, width=1.0, pattern='fan'),
+    'metal': dict(th=math.pi * 0.47, depth=3.0, width=1.05, pattern='grid'),
+}
+SQUARE_MAX = max(q['depth'] for q in SQUARES.values())
+
+
+def square_dirs():
+    """A square without a set direction faces its roads: the mean direction of their first way points."""
+    for key, q in SQUARES.items():
+        if q['th'] is not None:
+            continue
+        p = PLOTS[key]
+        sx = sz = 0.0
+        for entry in LAYOUT['paths']:
+            for i in (0, -1):
+                if entry[i] == key:
+                    nb = entry[1] if i == 0 else entry[-2]
+                    nb = (PLOTS[nb]['x'], PLOTS[nb]['z']) if isinstance(nb, str) else nb
+                    d = math.hypot(nb[0] - p['x'], nb[1] - p['z'])
+                    sx, sz = sx + (nb[0] - p['x']) / d, sz + (nb[1] - p['z']) / d
+        q['th'] = math.atan2(sz, sx)
+
+
+square_dirs()
+
+
+def apron_w(key, th):
+    w = APRON_W + 0.2 * n2(math.cos(th) * 1.6, math.sin(th) * 1.6, 31.0 + 2.3 * sorted(PLOTS).index(key))
+    q = SQUARES.get(key)
+    if q and q['th'] is not None:
+        w += q['depth'] * math.exp(-(ang_diff(th, q['th']) / q['width']) ** 2)
+    return w
+
+
+def on_apron(x, z, pad=0.0):
+    """True on a plot's cobbled apron (or the plot itself), pad further out."""
+    for key, p in PLOTS.items():
+        rho = math.hypot(x - p['x'], z - p['z'])
+        if rho < p['r'] + APRON_W + SQUARE_MAX + 0.5 + pad and rho < p['r'] + apron_w(key, math.atan2(z - p['z'], x - p['x'])) + pad:
+            return True
+    return False
+
+
 # ---------------------------------------------------------------- paths (three.js ground axes)
 def plot_edge(key, frm):
     """The point of a plot's rim that faces `frm`."""
@@ -731,9 +795,31 @@ def plot_edge(key, frm):
     return (p['x'] + (frm[0] - p['x']) / d * p['r'], p['z'] + (frm[1] - p['z']) / d * p['r'])
 
 
+def arc_lengths(pts):
+    out = [0.0]
+    for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+        out.append(out[-1] + math.hypot(bx - ax, bz - az))
+    return out
+
+
+def normals(pts):
+    out = []
+    for i in range(len(pts)):
+        ax, az = pts[max(i - 1, 0)]
+        bx, bz = pts[min(i + 1, len(pts) - 1)]
+        tl = math.hypot(bx - ax, bz - az) or 1.0
+        out.append((-(bz - az) / tl, (bx - ax) / tl))
+    return out
+
+
+FORK_GAP = 4.0          # two roads nearer than this to each other before a plot join in a fork
+
+
 def plan_paths():
-    """The layout's path graph: each entry from plot rim to plot rim through its way points."""
-    runs, ends = [], []
+    """The layout's path graph: each entry from plot rim to plot rim through its way points, as soft curves. Its grade
+    (avenue or lane) comes from the layout's `avenue` list."""
+    avenue = {frozenset(e) for e in LAYOUT.get('avenue', [])}
+    runs, ends, halves = [], [], []
     for entry in LAYOUT['paths']:
         pts = [tuple(e) if isinstance(e, list) else e for e in entry]
         way = []
@@ -746,11 +832,82 @@ def plan_paths():
                 way.append(e)
         runs.append(C.resample(C.chaikin(way, 4), 0.5))
         ends.append((pts[0], pts[-1]))
-    return runs, ends
+        halves.append((AVENUE_W if frozenset((pts[0], pts[-1])) in avenue else PATH_W) / 2)
+    draws = [(0.0, arc_lengths(r)[-1]) for r in runs]
+    forks = plan_forks(runs, ends, halves, draws)
+    return runs, ends, halves, draws, forks
 
 
-PATHS, PATH_ENDS = plan_paths()
+def plan_forks(runs, ends, halves, draws):
+    """Where two roads run within FORK_GAP of each other out of a plot, they join before it: one trunk from the plot's
+    apron to a fork, the two roads parting there round a small planter (a signpost out in the country). The wider road
+    carries the trunk; the other's ribbon ends at the fork (its run keeps the trunk for the walk)."""
+    forks = []
+    done = set()
+    for key, p in PLOTS.items():
+        touch = [(r, ends[r][0] == key) for r in range(len(runs)) if key in ends[r]]
+        pairs = []
+        for i in range(len(touch)):
+            for j in range(i + 1, len(touch)):
+                (ra, sa), (rb, sb) = touch[i], touch[j]
+                A = runs[ra] if sa else runs[ra][::-1]
+                B = runs[rb] if sb else runs[rb][::-1]
+                k = 0
+                while k < min(len(A), len(B)) - 3 and math.hypot(A[k][0] - B[k][0], A[k][1] - B[k][1]) < FORK_GAP:
+                    k += 1
+                th = math.atan2(A[k][1] + B[k][1] - 2 * p['z'], A[k][0] + B[k][0] - 2 * p['x'])
+                if 0.5 * k >= apron_w(key, th) + 2.5:
+                    pairs.append((k, touch[i], touch[j]))
+        for k, (ra, sa), (rb, sb) in sorted(pairs, reverse=True):
+            if (ra, key) in done or (rb, key) in done:
+                continue
+            done.update({(ra, key), (rb, key)})
+            if halves[rb] > halves[ra]:
+                (ra, sa), (rb, sb) = (rb, sb), (ra, sa)
+            A = runs[ra] if sa else runs[ra][::-1]
+            B = runs[rb] if sb else runs[rb][::-1]
+            th = math.atan2(A[k][1] + B[k][1] - 2 * p['z'], A[k][0] + B[k][0] - 2 * p['x'])
+            kf = max(int(2 * (apron_w(key, th) + 1.6)), k - 7)
+            fx, fz = (A[kf][0] + B[kf][0]) / 2, (A[kf][1] + B[kf][1]) / 2
+            rx, rz = plot_edge(key, (fx, fz))
+            trunk = [(rx + (fx - rx) * t / 8, rz + (fz - rz) * t / 8) for t in range(8)]
+            out = []
+            for R, X in ((ra, A), (rb, B)):
+                tail = X[min(k + 2, len(X) - 2):]
+                pts = C.resample(C.chaikin(trunk + [(fx, fz)] + tail, 3), 0.5)
+                pts[0] = (rx, rz)
+                out.append(pts if R == ra and sa or R == rb and sb else pts[::-1])
+            runs[ra], runs[rb] = out
+            sf = arc_lengths(C.resample(trunk + [(fx, fz)], 0.25))[-1]
+            L = arc_lengths(runs[rb])[-1]
+            draws[rb] = (sf, L) if sb else (0.0, L - sf)
+            A = runs[ra] if sa else runs[ra][::-1]
+            B = runs[rb] if sb else runs[rb][::-1]
+            q = None
+            for m in range(int(sf * 2), min(len(A), len(B))):
+                if math.hypot(A[m][0] - B[m][0], A[m][1] - B[m][1]) > halves[ra] + halves[rb] + 1.5:
+                    q = ((A[m][0] + B[m][0]) / 2, (A[m][1] + B[m][1]) / 2)
+                    break
+            forks.append(dict(plot=key, x=fx, z=fz, carrier=ra, joiner=rb, crotch=q))
+    return forks
+
+
+PATHS, PATH_ENDS, RUN_HALF, RUN_DRAW, FORKS = plan_paths()
 SEGS = [(a[0], a[1], b[0], b[1]) for run in PATHS for a, b in zip(run, run[1:])]
+SEG_RUN = [r for r, run in enumerate(PATHS) for _ in run[1:]]
+SEG_DRAWN = [RUN_DRAW[r][0] - 0.3 <= (sa + sb) / 2 <= RUN_DRAW[r][1] + 0.3 for r, run in enumerate(PATHS)
+             for sa, sb in zip(arc_lengths(run), arc_lengths(run)[1:])]
+
+
+def run_pts(r, step):
+    """Points of run r about every `step`, within the part that is drawn (a joining road's ribbon ends at its fork)."""
+    pts = C.resample(PATHS[r], step)
+    s0, s1 = RUN_DRAW[r]
+    return [q for q, s in zip(pts, arc_lengths(pts)) if s0 - 1e-6 <= s <= s1 + 1e-6]
+
+
+def is_avenue(r):
+    return RUN_HALF[r] > PATH_W / 2 + 0.01
 
 
 PATH_CELL, PATH_REACH = 4.0, 8.0
@@ -758,23 +915,168 @@ PATH_CELLS = index_points([((a + c) / 2, (b + d) / 2) for a, b, c, d in SEGS], P
 
 
 def path_dist(x, z):
-    """Distance to the nearest path's centre line (PATH_REACH or more when far)."""
+    """Distance to the nearest road, measured as if every road were a lane: from its edge, plus PATH_W / 2 (so the
+    same clearances hold beside the wider avenue). PATH_REACH or more when far."""
     return path_near(x, z)[0]
 
 
 def path_near(x, z):
-    """(distance to the nearest path's centre line, that segment's direction angle); (PATH_REACH, 0) when far."""
-    best, ang = PATH_REACH, 0.0
+    """(distance as path_dist, that segment's direction angle, its run); (PATH_REACH, 0, -1) when far."""
+    best, ang, run = PATH_REACH, 0.0, -1
     for n in PATH_CELLS.get((int(math.floor(x / PATH_CELL)), int(math.floor(z / PATH_CELL))), ()):
         ax, az, bx, bz = SEGS[n]
         vx, vz = bx - ax, bz - az
         wx, wz = x - ax, z - az
         l2 = vx * vx + vz * vz
         t = 0.0 if l2 == 0 else max(0.0, min(1.0, (wx * vx + wz * vz) / l2))
-        d = math.hypot(wx - t * vx, wz - t * vz)
+        d = math.hypot(wx - t * vx, wz - t * vz) - (RUN_HALF[SEG_RUN[n]] - PATH_W / 2)
         if d < best:
-            best, ang = d, math.atan2(vz, vx)
-    return best, ang
+            best, ang, run = d, math.atan2(vz, vx), SEG_RUN[n]
+    return best, ang, run
+
+
+def plan_trails():
+    """The layout's footpaths as soft curves, each starting on a road or an apron (a first point inside a plot moves
+    out to its apron's rim)."""
+    out = []
+    for t in LAYOUT.get('trails', []):
+        pts = [tuple(q) for q in t['points']]
+        for key, p in PLOTS.items():
+            for i in (0, -1):
+                x, z = pts[i]
+                d = math.hypot(x - p['x'], z - p['z'])
+                if d < p['r'] + 0.5:
+                    nb = pts[1] if i == 0 else pts[-2]
+                    th = math.atan2(nb[1] - p['z'], nb[0] - p['x'])
+                    rad = p['r'] + apron_w(key, th) - 0.2
+                    pts[i] = (p['x'] + rad * math.cos(th), p['z'] + rad * math.sin(th))
+        loop = math.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 0.1
+        if loop:                                    # a closed ring: corner cutting all the way round
+            sm = pts[:-1]
+            for _ in range(3):
+                sm = [q for i in range(len(sm)) for q in (
+                    (0.75 * sm[i][0] + 0.25 * sm[(i + 1) % len(sm)][0], 0.75 * sm[i][1] + 0.25 * sm[(i + 1) % len(sm)][1]),
+                    (0.25 * sm[i][0] + 0.75 * sm[(i + 1) % len(sm)][0], 0.25 * sm[i][1] + 0.75 * sm[(i + 1) % len(sm)][1]))]
+            sm = sm + sm[:1]
+        else:
+            sm = C.chaikin(pts, 3)
+        sm = C.resample(sm, 0.25)
+        out.append(dict(name=t['name'], pts=sm, loop=loop))
+        # it starts from a road: where its nearest stone is off the road's edge, a short spur joins them
+        i = min(range(len(sm)), key=lambda n: path_dist(*sm[n])) if loop else 0
+        if path_dist(*sm[i]) - PATH_W / 2 > 0.45 and not on_apron(sm[i][0], sm[i][1], 0.2):
+            rx, rz = road_point(*sm[i])
+            spur = C.resample([(rx, rz), sm[i]], 0.25)
+            if loop:
+                out.append(dict(name=t['name'] + '-spur', pts=spur, loop=False))
+            else:
+                out[-1]['pts'] = spur[:-1] + sm
+    return out
+
+
+def road_point(x, z):
+    """The nearest point on a road's centre line."""
+    best, q = 1e9, (x, z)
+    for ax, az, bx, bz in SEGS:
+        vx, vz = bx - ax, bz - az
+        l2 = vx * vx + vz * vz
+        t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((x - ax) * vx + (z - az) * vz) / l2))
+        d = math.hypot(x - ax - t * vx, z - az - t * vz)
+        if d < best:
+            best, q = d, (ax + t * vx, az + t * vz)
+    return q
+
+
+TRAILS = plan_trails()
+TRAIL_SEGS = [(a[0], a[1], b[0], b[1]) for t in TRAILS for a, b in zip(t['pts'], t['pts'][1:])]
+TRAIL_CELLS = index_points([((a + c) / 2, (b + d) / 2) for a, b, c, d in TRAIL_SEGS], PATH_CELL, 4.5)
+
+
+BENCH_CROSS = 0.08      # a hillside steeper than this across the road gets a bench and a retaining wall
+BENCH_IN = 0.55         # the bench reaches this far beyond the road's edge (on the valley side the wall stands there)
+
+
+def plan_bench():
+    """The road up the gas hill climbs in hairpins: it runs on a level bench cut into the slope, held by a low
+    retaining wall on the valley side; the climb along it is smoothed. At the bend with the widest view a small
+    paved viewing place juts out."""
+    for r, (s0, e0) in enumerate(PATH_ENDS):
+        if 'gas' not in (s0, e0):
+            continue
+        pts = C.resample(PATHS[r], 0.5)
+        hn = [height_dry(x, z) for x, z in pts]
+        hs = [sum(hn[max(0, i - 5):i + 6]) / len(hn[max(0, i - 5):i + 6]) for i in range(len(hn))]
+        nrm = normals(pts)
+        for i, ((x, z), (nx, nz)) in enumerate(zip(pts, nrm)):
+            hl = height_dry(x + nx * 2.0, z + nz * 2.0)
+            hr = height_dry(x - nx * 2.0, z - nz * 2.0)
+            BENCH['pts'].append((x, z, nx, nz, hs[i], 1 if hl < hr else -1, abs(hl - hr) / 4.0, r))
+        hd = [math.atan2(b[1] - a[1], b[0] - a[0]) for a, b in zip(pts, pts[1:])]
+        best = None
+        for i in range(8, len(hd) - 8):
+            turn = ang_diff(hd[i + 6], hd[i - 6])
+            if abs(turn) > 2.0 and abs(turn) >= max(abs(ang_diff(hd[j + 6], hd[j - 6])) for j in range(i - 4, i + 5)):
+                nx, nz = nrm[i]
+                sd = -1 if turn > 0 else 1                   # the bend's outer side
+                cx, cz = pts[i][0] + nx * sd * (RUN_HALF[r] + 1.45), pts[i][1] + nz * sd * (RUN_HALF[r] + 1.45)
+                view = cz + 0.3 * abs(cx)                     # toward the camera and the open side
+                if plot_gap(cx, cz) > 3.0 and (best is None or view > best[0]):
+                    best = (view, cx, cz, hs[i], nx * sd, nz * sd)
+        if best:
+            BENCH['view'] = dict(x=best[1], z=best[2], h=best[3], ox=best[4], oz=best[5], r=1.35)
+    BENCH['cells'] = index_points([(q[0], q[1]) for q in BENCH['pts']], 2.0, 3.5)
+
+
+def bench_near(x, z):
+    """The bench's nearest sample to (x, z) within 3.5, or None."""
+    best, q = 3.5, None
+    for n in BENCH['cells'].get((int(math.floor(x / 2.0)), int(math.floor(z / 2.0))), ()):
+        p = BENCH['pts'][n]
+        d = math.hypot(x - p[0], z - p[1])
+        if d < best:
+            best, q = d, p
+    return q
+
+
+def bench_h(x, z, h):
+    v = BENCH['view']
+    if v is not None:
+        d = math.hypot(x - v['x'], z - v['z'])
+        if d < v['r'] + 1.6:
+            k = 1.0 - smoothstep(v['r'] + 0.15, v['r'] + 1.6, d)
+            if h > v['h']:
+                h = lerp(h, v['h'], k)                      # cut into the slope
+            elif d < v['r'] + 0.25:
+                h = v['h']                                  # held up by its parapet
+    q = bench_near(x, z)
+    if q is None:
+        return h
+    px, pz, nx, nz, hc, down, cross, r = q
+    if cross < BENCH_CROSS:
+        return h
+    b = (x - px) * nx + (z - pz) * nz
+    edge = RUN_HALF[r] + BENCH_IN
+    ab = abs(b)
+    if ab <= edge:
+        return hc
+    if b * down > 0:                                        # the valley side: the wall holds the bench; below it the slope
+        return h if h < hc else lerp(hc, h, smoothstep(edge, edge + 1.5, ab))
+    return lerp(hc, h, smoothstep(edge, edge + 1.6, ab))   # the hill side: a cut bank
+
+
+def trail_dist(x, z):
+    """Distance to the nearest footpath's centre line (4.0 or more when far)."""
+    best = 4.0
+    for n in TRAIL_CELLS.get((int(math.floor(x / PATH_CELL)), int(math.floor(z / PATH_CELL))), ()):
+        ax, az, bx, bz = TRAIL_SEGS[n]
+        vx, vz = bx - ax, bz - az
+        l2 = vx * vx + vz * vz
+        t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((x - ax) * vx + (z - az) * vz) / l2))
+        best = min(best, math.hypot(x - ax - t * vx, z - az - t * vz))
+    return best
+
+
+plan_bench()
 
 
 # ---------------------------------------------------------------- plants and stones
@@ -869,7 +1171,7 @@ def open_lawn(x, z, h, site, path, walk, occ=0.6):
     """Cheap tests first: away from the plots, the paths, the walking route, the props, the gardens and the water."""
     if site_gap(x, z) < site or path_dist(x, z) < path or not occ_free(x, z, occ) or in_garden(x, z, 0.6):
         return False
-    return walk_dist(x, z) >= walk and water_dist(x, z) > 0.6
+    return walk_dist(x, z) >= walk and water_dist(x, z) > 0.6 and trail_dist(x, z) > min(path, 1.2)
 
 
 def want_pine(x, z, h):
@@ -907,7 +1209,7 @@ def want_bush(x, z, h):
 
 def want_tuft(x, z, h):
     """A kept lawn: few tufts in the open, more at its edges (the shore's top course, wall feet, the woods)."""
-    if site_gap(x, z) < 0.5 or path_dist(x, z) < 1.2 or in_garden(x, z, 0.3) or walk_dist(x, z) < 1.05:
+    if site_gap(x, z) < 0.5 or path_dist(x, z) < 1.2 or in_garden(x, z, 0.3) or walk_dist(x, z) < 1.05 or trail_dist(x, z) < 0.55:
         return 0.0
     grass, _, _ = weights(x, z, h)
     if grass < 0.6:
@@ -937,6 +1239,7 @@ def make_kinds():
     C.tm('crop_leaf', 'grass', tint=(0.42, 0.7, 0.36), label='t_crop_leaf')
     C.tm('crop_gold', 'grass', tint=(1.0, 0.84, 0.34), label='t_crop_gold')
     C.tm('crop_dark', 'grass', tint=(0.3, 0.5, 0.3), label='t_crop_dark')
+    C.tm('slab', 'sandstone', tint=(1.0, 0.95, 0.86), label='t_slab')     # the avenue's slabs and kerbs, the squares' patterns
 
     def broadleaf(seed, mkey, trunk_key, crown_r, crown_h, trunk_h, lobes):
         rr = random.Random(seed)
@@ -1100,68 +1403,15 @@ def path_points(step):
 
 
 def place_avenues(rr):
-    """Avenue trees on both sides of the low paths, staggered, every AVENUE_GAP."""
+    """The avenue's paired trees (planned with its lamps): broadleaf, one in eight soft gold."""
     n = 0
-    for r, run in enumerate(PATHS):
-        pts = C.resample(run, 0.5)
-        since = AVENUE_GAP * 0.6
-        side = 1 if r % 2 else -1
-        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
-            since += 0.5
-            if since < AVENUE_GAP / 2:
-                continue
-            tl = math.hypot(bx - ax, bz - az)
-            tx, tz = (bx - ax) / tl, (bz - az) / tl
-            x, z = ax - tz * side * AVENUE_SIDE, az + tx * side * AVENUE_SIDE
-            h = height(x, z)
-            if h > 3.6 or forest(x, z) > 0.5 or in_strip(x, z, 1.3) or shore_off(x, z) > -3.0 or not open_lawn(x, z, h, 1.8, AVENUE_SIDE - 0.25, 1.9, 0.9):
-                continue
-            n += 1
-            kind = 'broad_c' if n % 8 == 0 else ('broad_a' if n % 3 else 'broad_b')
-            sc = rr.uniform(0.85, 1.05)
-            if not tree_free(x, z, 1.25 * sc, False):
-                continue
-            put(kind, x, z, h - 0.05, scale=sc, rr=rr, tilt=0.03)
-            add_tree(x, z, 1.25 * sc, False)
-            OCC.append((x, z, 0.4))
-            since, side = 0.0, -side
+    for x, z in AVENUE_TREES:
+        n += 1
+        kind = 'broad_c' if n % 8 == 0 else 'broad_a'
+        sc = rr.uniform(0.9, 1.0)
+        put(kind, x, z, height(x, z) - 0.05, scale=sc, rr=rr, tilt=0.02)
+        add_tree(x, z, 1.25 * sc, False)
     return n
-
-
-def place_edges(rr):
-    """Trimmed hedges along some paths in the town, low dry-stone walls along some paths in the country."""
-    counts = dict(hedges=0, walls=0)
-    for r, run in enumerate(PATHS):
-        mid = run[len(run) // 2]
-        kind = 'hedge' if town_k(*mid) > 0.3 else 'wall'
-        pts = C.resample(run, 1.55)
-        for side in (-1, 1):
-            spots = []                              # (ok, piece) along the run: runs of three or more only
-            for n, ((ax, az), (bx, bz)) in enumerate(zip(pts, pts[1:])):
-                tl = math.hypot(bx - ax, bz - az)
-                tx, tz = (bx - ax) / tl, (bz - az) / tl
-                cx, cz = (ax + bx) / 2 - tz * side * HEDGE_SIDE, (az + bz) / 2 + tx * side * HEDGE_SIDE
-                ok = n2(n * 1.55 * 0.06, r * 3.1 + side * 1.7, 71.0) > -0.05
-                ends = [(cx - tx * 0.78, cz - tz * 0.78), (cx + tx * 0.78, cz + tz * 0.78)]
-                if ok and (on_apron(cx, cz, 0.3) or in_bridge(cx, cz, 1.5) or shore_off(cx, cz) > -3.0):
-                    ok = False
-                if ok and not all(open_lawn(x, z, 0.0, 0.8, HEDGE_SIDE - 0.25, 1.05, 0.25) and slope_at(x, z) < 0.6 for x, z in ends + [(cx, cz)]):
-                    ok = False
-                spots.append((ok, cx, cz, tx, tz, ends))
-            n = 0
-            while n < len(spots):
-                m = n
-                while m < len(spots) and spots[m][0]:
-                    m += 1
-                if m - n >= 3:
-                    for ok, cx, cz, tx, tz, ends in spots[n:m]:
-                        ha, hb = height(*ends[0]), height(*ends[1])
-                        pitch = -math.atan2(hb - ha, 1.56)
-                        put(kind, cx, cz, (ha + hb) / 2 - 0.04, yaw=math.atan2(-tz, tx), scale=(1.0, rr.uniform(0.95, 1.05), rr.uniform(0.9, 1.1)), rr=rr, pitch=pitch)
-                        OCC.append((cx, cz, 0.6))
-                        counts['hedges' if kind == 'hedge' else 'walls'] += 1
-                n = m + 1
-    return counts
 
 
 def path_half(x, z, seed):
@@ -1169,11 +1419,29 @@ def path_half(x, z, seed):
     return PATH_W / 2 * (0.9 + 0.12 * n2(x * 0.8, z * 0.8, seed) + 0.08 * n2(x * 2.7, z * 2.7, seed + 9.0))
 
 
+def covered(x, z, r):
+    """True on another road's drawn ribbon (a fork's trunk is drawn by its carrier only)."""
+    for n in PATH_CELLS.get((int(math.floor(x / PATH_CELL)), int(math.floor(z / PATH_CELL))), ()):
+        q = SEG_RUN[n]
+        if q == r or not SEG_DRAWN[n]:
+            continue
+        ax, az, bx, bz = SEGS[n]
+        vx, vz = bx - ax, bz - az
+        l2 = vx * vx + vz * vz
+        t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((x - ax) * vx + (z - az) * vz) / l2))
+        if math.hypot(x - ax - t * vx, z - az - t * vz) < RUN_HALF[q] - 0.05:
+            return True
+    return False
+
+
 def place_kerbs(rr):
-    """Small stones along both edges of every path, and a ring of them round the outer edge of every apron."""
+    """The lanes' uneven edge: small stones along both sides, with worn grass between them; a ring of stones round
+    the outer edge of every apron. (The avenue has a dressed kerb in the woodwork.)"""
     n = 0
-    for r, run in enumerate(PATHS):
-        pts = C.resample(run, 0.5)
+    for r in range(len(PATHS)):
+        if is_avenue(r):
+            continue
+        pts = run_pts(r, 0.5)
         for i, (ax, az) in enumerate(pts[:-1]):
             bx, bz = pts[i + 1]
             tl = math.hypot(bx - ax, bz - az)
@@ -1185,11 +1453,16 @@ def place_kerbs(rr):
                     continue
                 off = path_half(ax, az, seed) + rr.uniform(0.02, 0.14)
                 x, z = ax - tz * side * off, az + tx * side * off
-                if on_apron(x, z, -0.05) or in_bridge(x, z, 0.4) or water_dist(x, z) < 0.35 or shore_off(x, z) > -2.3 or plot_gap(x, z) < 0.1:
+                if (on_apron(x, z, -0.05) or in_bridge(x, z, 0.4) or water_dist(x, z) < 0.35 or shore_off(x, z) > -2.3 or plot_gap(x, z) < 0.1
+                        or covered(x, z, r)):
                     continue
                 s = rr.uniform(0.09, 0.15)
                 put('pebble_a', x, z, height(x, z) - 0.02, scale=(s, s * rr.uniform(0.7, 1.0), s * 0.75), rr=rr, tilt=0.3)
                 n += 1
+                if rr.random() < 0.3:                   # worn grass between the edge stones
+                    g = off - rr.uniform(0.05, 0.2)
+                    gx, gz = ax - tz * side * g + tx * 0.25, az + tx * side * g + tz * 0.25
+                    put('tuft_a', gx, gz, height(gx, gz) + COBBLE_UP - 0.03, scale=rr.uniform(0.5, 0.75), rr=rr, tilt=0.1)
     for key, p in PLOTS.items():
         steps = int(2 * math.pi * (p['r'] + 1.0) / 0.42)
         for k in range(steps):
@@ -1205,7 +1478,7 @@ def place_kerbs(rr):
 
 
 def flower_ok(x, z):
-    if path_dist(x, z) < 1.25 or site_gap(x, z) < 0.7 or water_dist(x, z) < 0.6 or in_garden(x, z, 0.3) or not occ_free(x, z, 0.35):
+    if path_dist(x, z) < 1.25 or site_gap(x, z) < 0.7 or water_dist(x, z) < 0.6 or in_garden(x, z, 0.3) or not occ_free(x, z, 0.35) or trail_dist(x, z) < 0.6:
         return False
     return shore_off(x, z) < -2.6 and walk_dist(x, z) >= 1.05 and not on_apron(x, z, 0.3)
 
@@ -1347,7 +1620,6 @@ def build_scatter():
         tufts=scatter(('tuft_a', 'tuft_c'), TUFTS, 503, want_tuft, 0.9, 1.5, tilt=0.15),
         footBoulders=scatter(('boulder_a',), FOOT_BOULDERS, 511, want_foot_boulder, 0.9, 1.5, sink=0.2, tilt=0.2),
     )
-    n.update(place_edges(rr))
     n['kerbs'] = place_kerbs(rr)
     n['flowers'], n['flowerPatches'], n['flowerBeds'] = place_flowers(rr)
     n['lilies'], n['reeds'] = place_water_plants(rr)
@@ -1755,32 +2027,10 @@ def build_walk():
         raise RuntimeError('the walking route is %.1f long, wanted at least 150' % WALK['length'])
 
 
-# ---------------------------------------------------------------- cobbles: aprons, the plaza, gardens (planned early)
-PATH_W = 1.7            # cobble paths, as the corner recipe's
-COBBLE_UP = 0.06        # a path's top above the ground (its edges a little lower)
-APRON_UP = 0.03         # an apron's top above the ground (a path's ribbon ends a little above it)
-APRON_W = 1.0
-# The plaza: the breeding plot's apron widens to the south, where its three paths leave (a small cobbled square).
-PLAZA = dict(key='breeding', th=math.pi / 2, depth=3.3, width=0.85)
+# ---------------------------------------------------------------- gardens and stepping stones (planned early)
 GARDENS = []            # fenced garden patches between the town plots: x, z, L, D, cu, su (axis along L)
 GARDEN_L, GARDEN_D = 4.4, 3.2
 STEPPING = []           # stepping stones across the river: x, z, level, scale
-
-
-def apron_w(key, th):
-    w = APRON_W + 0.2 * n2(math.cos(th) * 1.6, math.sin(th) * 1.6, 31.0 + 2.3 * sorted(PLOTS).index(key))
-    if key == PLAZA['key']:
-        w += PLAZA['depth'] * math.exp(-(ang_diff(th, PLAZA['th']) / PLAZA['width']) ** 2)
-    return w
-
-
-def on_apron(x, z, pad=0.0):
-    """True on a plot's cobbled apron (or the plot itself), pad further out."""
-    for key, p in PLOTS.items():
-        rho = math.hypot(x - p['x'], z - p['z'])
-        if rho < p['r'] + APRON_W + PLAZA['depth'] + 0.5 + pad and rho < p['r'] + apron_w(key, math.atan2(z - p['z'], x - p['x'])) + pad:
-            return True
-    return False
 
 
 def in_bridge(x, z, pad=0.0):
@@ -1803,7 +2053,7 @@ def plan_gardens():
             x, z = float(i), float(j)
             if town_k(x, z) < 0.4 or water_dist(x, z) < 3.0 or shore_off(x, z) > -6.0:
                 continue
-            best, ang = path_near(x, z)              # the garden's long side along the nearest path
+            best, ang, _ = path_near(x, z)           # the garden's long side along the nearest path
             if best < GARDEN_D / 2 + 1.5 or best > GARDEN_D / 2 + 5.0:
                 continue
             cu, su = math.cos(ang), math.sin(ang)
@@ -1857,7 +2107,7 @@ def plan_site():
 
 
 # ---------------------------------------------------------------- woodwork, stone and props (the 'pier' node)
-PROPS = dict(lanterns=0, bollards=0, signposts=0, crates=0, barrels=0, boats=0, benches=0, wells=0, gardens=0, mills=0,
+PROPS = dict(lanterns=0, bollards=0, signposts=0, planters=0, crates=0, barrels=0, boats=0, benches=0, wells=0, gardens=0, mills=0,
              lighthouses=0, woodstacks=0, shoreBlocks=0, seaRocks=0, steps=0, clear=1e9, boatFloor=0.0)
 GLOWS = []
 BOAT_FLOOR = 0.09
@@ -1962,36 +2212,135 @@ def bollard(x, z):
     prop_at('bollards', x, z, 0.2, occ=0.4)
 
 
-def build_lanterns():
-    """Along every path a lamp about every LANTERN_GAP, on alternate sides: a tall post, or a low stone bollard in
-    the strip in front of a plot."""
-    placed = []
-    for r, run in enumerate(PATHS):
-        pts = C.resample(run, 0.5)
-        since, side = LANTERN_GAP * 0.55, 1 if r % 2 else -1
-        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
-            since += 0.5
-            if since < LANTERN_GAP:
+AVENUE_TREES = []       # (x, z, kind): the avenue's paired trees, placed with the plants
+AV_STEP = 2.6           # along the avenue: a pair of trees, then a pair of lamps, this far apart
+AV_TREE_OUT, AV_LAMP_OUT = 1.05, 0.38   # beyond the kerb
+
+
+def planter(x, z, r=0.55):
+    """A low round stone planter with a clipped shrub (under STRIP_TALL: it may stand in front of a plot)."""
+    h0 = height(x, z)
+    C.cyl((x, -z, h0 + 0.17), r, 0.42, 'rim', G, verts=10)
+    C.cyl((x, -z, h0 + 0.395), r + 0.04, 0.05, 'rim', G, verts=10)
+    o = C.sphere((x, -z, h0 + 0.5), r * 0.78, 'bush', G, segs=8, rings=5, scale=(1, 1, 0.72))
+    C.lumpy(o, 0.12, 2.2, int(abs(x * 13 + z * 7)) % 97)
+    ROADS['planters'] += 1
+    prop_at('planters', x, z, r, occ=r + 0.15)
+
+
+def signpost(x, z, dirs):
+    """A post with one arrow board for each of up to three ways (unit vectors in x, z)."""
+    h0 = height(x, z)
+    C.box((x, -z, h0 + 0.95), (0.13, 0.13, 1.9), 'timber_dark', G, bevel=0.02)
+    C.cyl((x, -z, h0 + 0.05), 0.18, 0.2, 'shore', G, verts=7)
+    for k, (dx, dz) in enumerate(dirs[:3]):
+        C.box((x + dx * 0.34, -(z + dz * 0.34), h0 + 1.7 - 0.27 * k), (0.86, 0.05, 0.2), 'timber', G, rot=(0, 0, math.atan2(-dz, dx)))
+    prop_at('signposts', x, z, 0.8, occ=0.4)
+
+
+def lamp_ok(x, z, placed, gap):
+    return (dry_open(x, z, 0.8, 1.15) and not on_apron(x, z, 0.3) and not in_garden(x, z, 0.5) and walk_dist(x, z) >= 0.9
+            and occ_free(x, z, 0.3) and trail_dist(x, z) > 0.7 and all(math.hypot(x - p[0], z - p[1]) >= gap for p in placed))
+
+
+def lamp(x, z, tx, tz, sd):
+    """A tall lamp post facing the road, or a low stone bollard in the strip in front of a plot."""
+    if in_strip(x, z, 0.4):
+        bollard(x, z)
+    else:
+        lantern_post(x, z, math.atan2(tx * sd, tz * sd))
+        OCC.append((x, z, 0.5))
+
+
+def avenue_stations():
+    """Stations along each avenue every AV_STEP, off the aprons, bridges and forks: (x, z, tangent, normal, k)."""
+    out = []
+    for r in range(len(PATHS)):
+        if not is_avenue(r):
+            continue
+        pts = run_pts(r, 0.5)
+        nrm = normals(pts)
+        sa = arc_lengths(pts)
+        k, nxt = 0, 1.6
+        for (x, z), (nx, nz), s in zip(pts, nrm, sa):
+            if s < nxt:
                 continue
-            tl = math.hypot(bx - ax, bz - az)
-            tx, tz = (bx - ax) / tl, (bz - az) / tl
-            for sd in (side, -side):
-                x, z = ax - tz * sd * LANTERN_SIDE, az + tx * sd * LANTERN_SIDE
-                if (not dry_open(x, z, 1.0, 1.3) or on_apron(x, z, 0.3) or in_garden(x, z, 0.5) or walk_dist(x, z) < 1.05
-                        or not occ_free(x, z, 0.3) or any(math.hypot(x - p[0], z - p[1]) < 3.8 for p in placed)):
-                    continue
-                if in_strip(x, z, 0.4):
-                    bollard(x, z)
-                else:
-                    lantern_post(x, z, math.atan2(tx * sd, tz * sd))
-                    OCC.append((x, z, 0.5))
-                placed.append((x, z))
-                since, side = 0.0, -sd
+            nxt = s + AV_STEP
+            k += 1
+            if on_apron(x, z, 0.6) or in_bridge(x, z, 1.4) or joins_here(r, x, z, 2.2):
+                continue
+            out.append((x, z, nz, -nx, nx, nz, k, r))
+    return out
+
+
+def build_lanterns():
+    """The avenue: pairs of trees and pairs of lamps facing each other across it, in turn (low planters and bollards
+    where the strip in front of a plot keeps everything low; a pair is both or neither). The lanes: a lantern only at
+    a bend, a fork, a bridge's end or a flight's foot, never at equal steps."""
+    placed = []
+    for x, z, tx, tz, nx, nz, k, r in avenue_stations():
+        tree = k % 2 == 0
+        off = RUN_HALF[r] + (AV_TREE_OUT if tree else AV_LAMP_OUT)
+        spots = [(x + nx * sd * off, z + nz * sd * off, sd) for sd in (1, -1)]
+        low = any(in_strip(px, pz, 1.4 if tree else 0.4) for px, pz, _ in spots)
+        if tree:
+            if all(math.hypot(px - q[0], pz - q[1]) > 0.5 for px, pz, _ in spots for q in placed) and all(
+                    open_lawn(px, pz, 0.0, 1.5, 1.2, 0.9, 0.5) and slope_at(px, pz) < 0.5 and height(px, pz) > 0.15
+                    and shore_off(px, pz) < -3.0 and trail_dist(px, pz) > 1.0 for px, pz, _ in spots):
+                for px, pz, _ in spots:
+                    if low:
+                        planter(px, pz)
+                    else:
+                        AVENUE_TREES.append((px, pz))
+                        OCC.append((px, pz, 0.45))
+        elif all(lamp_ok(px, pz, [], 0) for px, pz, _ in spots):
+            for px, pz, sd in spots:
+                lamp(px, pz, tx, tz, sd)
+                placed.append((px, pz))
+    gap = 6.0
+    spots = []                                      # (priority, x, z, tangent x, tangent z, run)
+    for f in FORKS:
+        r = f['carrier']
+        pts = run_pts(r, 0.5)
+        i = min(range(len(pts)), key=lambda n: math.hypot(pts[n][0] - f['x'], pts[n][1] - f['z']))
+        j = min(i + 1, len(pts) - 1)
+        i = j - 1
+        tl = math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]) or 1.0
+        spots.append((0, f['x'], f['z'], (pts[j][0] - pts[i][0]) / tl, (pts[j][1] - pts[i][1]) / tl, r))
+    for bp in BRIDGE_PLAN:
+        for sgn in (-1, 1):
+            spots.append((1, bp['x'] + bp['tx'] * sgn * (bp['half'] + 0.9), bp['z'] + bp['tz'] * sgn * (bp['half'] + 0.9),
+                          bp['tx'], bp['tz'], bp['path']))
+    for x, z, tx, tz, r in STAIR_FEET:
+        spots.append((2, x, z, tx, tz, r))
+    for r in range(len(PATHS)):
+        if is_avenue(r):
+            continue
+        pts = run_pts(r, 0.5)
+        hd = [math.atan2(b[1] - a[1], b[0] - a[0]) for a, b in zip(pts, pts[1:])]
+        turn = [ang_diff(hd[min(i + 5, len(hd) - 1)], hd[max(i - 5, 0)]) for i in range(len(hd))]
+        for i in range(6, len(hd) - 6):
+            if abs(turn[i]) > 0.6 and abs(turn[i]) >= max(abs(t) for t in turn[i - 6:i + 7]):
+                (ax, az), (bx, bz) = pts[i], pts[i + 1]
+                tl = math.hypot(bx - ax, bz - az)
+                spots.append((3, ax, az, (bx - ax) / tl, (bz - az) / tl, r, -1 if turn[i] > 0 else 1))
+    for sp in sorted(spots, key=lambda q: q[0]):
+        _, x, z, tx, tz, r = sp[:6]
+        sides = (sp[6], -sp[6]) if len(sp) > 6 else (1, -1)
+        if is_avenue(r) and sp[0] != 1:
+            continue
+        off = RUN_HALF[r] + 0.7
+        for sd in sides:
+            px, pz = x - tz * sd * off, z + tx * sd * off
+            if lamp_ok(px, pz, placed, gap):
+                lamp(px, pz, tx, tz, sd)
+                placed.append((px, pz))
                 break
 
 
 def build_signposts():
-    """At a plot where three or more paths meet: a post with one arrow board for each of up to three ways."""
+    """At a plot where three or more paths meet: a signpost with a board for each of up to three ways. At a fork: a
+    small round planter in its crotch in the town, a signpost out in the country."""
     for key, p in PLOTS.items():
         runs = [PATHS[r] if s == key else list(reversed(PATHS[r])) for r, (s, e) in enumerate(PATH_ENDS) if key in (s, e)]
         if len(runs) < 3:
@@ -2002,21 +2351,39 @@ def build_signposts():
             for extra in (1.9, 2.4, 2.9):
                 sx, sz = p['x'] + (p['r'] + extra) * math.cos(a), p['z'] + (p['r'] + extra) * math.sin(a)
                 if (dry_open(sx, sz, 1.0, 1.3) and not in_strip(sx, sz, 0.3) and walk_dist(sx, sz) >= 1.1 and not on_apron(sx, sz, 0.2)
-                        and occ_free(sx, sz, 0.4) and not in_garden(sx, sz, 0.5)):
+                        and occ_free(sx, sz, 0.4) and not in_garden(sx, sz, 0.5) and trail_dist(sx, sz) > 0.8):
                     spots.append((sx, sz))
         if not spots:
             continue
         x, z = max(spots, key=lambda q: -abs(path_dist(q[0], q[1]) - 1.6) - 0.2 * math.hypot(q[0] - p['x'], q[1] - p['z']))
-        h0 = height(x, z)
-        C.box((x, -z, h0 + 0.95), (0.13, 0.13, 1.9), 'timber_dark', G, bevel=0.02)
-        C.cyl((x, -z, h0 + 0.05), 0.18, 0.2, 'shore', G, verts=7)
-        for k, run in enumerate(runs[:3]):
+        dirs = []
+        for run in runs[:3]:
             far = C.resample(run, 3.0)[1]
             dx, dz = far[0] - p['x'], far[1] - p['z']
             dl = math.hypot(dx, dz)
-            dx, dz = dx / dl, dz / dl
-            C.box((x + dx * 0.34, -(z + dz * 0.34), h0 + 1.7 - 0.27 * k), (0.86, 0.05, 0.2), 'timber', G, rot=(0, 0, math.atan2(-dz, dx)))
-        prop_at('signposts', x, z, 0.8, occ=0.4)
+            dirs.append((dx / dl, dz / dl))
+        signpost(x, z, dirs)
+    for f in FORKS:
+        ROADS['forks'] += 1
+        if f['crotch'] is None:
+            continue
+        x, z = f['crotch']
+        if not occ_free(x, z, 0.3) or water_dist(x, z) < 1.0:
+            continue
+        if town_k(x, z) > 0.25 or in_strip(x, z, 0.4):
+            planter(x, z, 0.5)
+        else:
+            p = PLOTS[f['plot']]
+            dirs = []
+            for r in (f['carrier'], f['joiner']):
+                pts = C.resample(PATHS[r] if PATH_ENDS[r][0] == f['plot'] else PATHS[r][::-1], 0.5)
+                i = min(range(len(pts)), key=lambda n: math.hypot(pts[n][0] - x, pts[n][1] - z))
+                q = pts[min(i + 8, len(pts) - 1)]
+                dl = math.hypot(q[0] - x, q[1] - z) or 1.0
+                dirs.append(((q[0] - x) / dl, (q[1] - z) / dl))
+            dl = math.hypot(p['x'] - x, p['z'] - z)
+            dirs.append(((p['x'] - x) / dl, (p['z'] - z) / dl))
+            signpost(x, z, dirs)
 
 
 def crate_at(x, z, base, size, yaw):
@@ -2227,45 +2594,181 @@ def build_sea_rocks():
 
 
 # ---------------------------------------------------------------- cobbles and stone steps
+PIECES = {}             # mkey -> (verts, faces): small solids gathered into one mesh per key (kerbs, slabs, walls)
+
+
+def add_piece(mkey, verts, quads, up=False):
+    """Add a solid (or, with up, an open surface) to the key's gathered mesh; every face turned outward from the
+    piece's centre (or up)."""
+    vs, fs = PIECES.setdefault(mkey, ([], []))
+    base = len(vs)
+    cx = sum(v[0] for v in verts) / len(verts)
+    cy = sum(v[1] for v in verts) / len(verts)
+    cz = sum(v[2] for v in verts) / len(verts)
+    for q in quads:
+        nx = ny = nz = 0.0
+        for i in range(len(q)):                  # Newell's normal
+            ax, ay, az = verts[q[i]]
+            bx, by, bz = verts[q[(i + 1) % len(q)]]
+            nx += (ay - by) * (az + bz)
+            ny += (az - bz) * (ax + bx)
+            nz += (ax - bx) * (ay + by)
+        if up:
+            out = nz
+        else:
+            fx = sum(verts[i][0] for i in q) / len(q) - cx
+            fy = sum(verts[i][1] for i in q) / len(q) - cy
+            fz = sum(verts[i][2] for i in q) / len(q) - cz
+            out = nx * fx + ny * fy + nz * fz
+        fs.append(tuple(base + i for i in (q if out >= 0 else q[::-1])))
+    vs.extend(verts)
+
+
+def flush_pieces():
+    for mkey, (vs, fs) in sorted(PIECES.items()):
+        if fs:
+            C.mesh('pieces_' + mkey, vs, fs, mkey, G, smooth=False)
+    PIECES.clear()
+
+
+def block(mkey, a0, a1, h0, h1):
+    """A block without a bottom: (inner, outer) ground points at its two ends a0 and a1 (x, z), from h0 (bottom) to
+    h1 (top), one value per end."""
+    (i0, o0), (i1, o1) = a0, a1
+    v = [(i0[0], -i0[1], h0[0]), (o0[0], -o0[1], h0[0]), (o1[0], -o1[1], h0[1]), (i1[0], -i1[1], h0[1]),
+         (i0[0], -i0[1], h1[0]), (o0[0], -o0[1], h1[0]), (o1[0], -o1[1], h1[1]), (i1[0], -i1[1], h1[1])]
+    add_piece(mkey, v, [(4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+
+
+def ribbon_pieces(r, step):
+    """The drawn part of run r cut where it enters an apron, a bridge or the water: lists of points."""
+    pieces, piece = [], []
+    for q in run_pts(r, step):
+        if on_apron(q[0], q[1], -0.45) or in_bridge(q[0], q[1], 0.0) or water_dist(q[0], q[1]) < 0.3:
+            if len(piece) > 1:
+                pieces.append(piece)
+            piece = []
+        else:
+            piece.append(q)
+    if len(piece) > 1:
+        pieces.append(piece)
+    return pieces
+
+
+def tuck(r, x, z):
+    """How far a joining road's ribbon sinks under its carrier's at a fork (0 elsewhere)."""
+    for f in FORKS:
+        if f['joiner'] == r and math.hypot(x - f['x'], z - f['z']) < 5.0:
+            d = path_near_run(x, z, f['carrier'])
+            return 0.035 * (1.0 - smoothstep(RUN_HALF[f['carrier']], RUN_HALF[f['carrier']] + 0.5, d))
+    return 0.0
+
+
+def path_near_run(x, z, r):
+    """Distance to run r's centre line."""
+    best = 1e9
+    for (ax, az), (bx, bz) in zip(PATHS[r], PATHS[r][1:]):
+        if abs(ax - x) > 6 or abs(az - z) > 6:
+            continue
+        vx, vz = bx - ax, bz - az
+        l2 = vx * vx + vz * vz
+        t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((x - ax) * vx + (z - az) * vz) / l2))
+        best = min(best, math.hypot(x - ax - t * vx, z - az - t * vz))
+    return best
+
+
+def joins_here(r, x, z, pad):
+    """True where a joining road meets run r (the carrier) at a fork: its kerb opens there."""
+    for f in FORKS:
+        if f['carrier'] == r and math.hypot(x - f['x'], z - f['z']) < 8.0:
+            for q in run_pts(f['joiner'], 0.5):
+                if math.hypot(x - q[0], z - q[1]) < RUN_HALF[f['joiner']] + pad:
+                    return True
+    return False
+
+
+ROADS = dict(avenueSlabs=0, kerbs=0, trailStones=0, forks=0, planters=0, squares=0, wallPieces=0, views=0)
+
+
 def build_paths():
-    """Cobble ribbons along the path graph, about PATH_W wide, a few centimetres proud of the grass and following the
-    ground; each ends inside an apron or at a bridge's deck."""
-    for r, run in enumerate(PATHS):
-        pieces, piece = [], []
-        for q in C.resample(run, 0.4):
-            if on_apron(q[0], q[1], -0.45) or in_bridge(q[0], q[1], 0.0) or water_dist(q[0], q[1]) < 0.3:
-                if len(piece) > 1:
-                    pieces.append(piece)
-                piece = []
-            else:
-                piece.append(q)
-        if len(piece) > 1:
-            pieces.append(piece)
-        for pc in pieces:
+    """The roads, a few centimetres proud of the grass and following the ground; each ends inside an apron, at a
+    bridge's deck or (a joining road) under its carrier at a fork. A lane: cobbles with an uneven edge. The avenue:
+    cobbles under a middle band of light stone slabs, and a raised dressed kerb on each side."""
+    for r in range(len(PATHS)):
+        av = is_avenue(r)
+        for pc in ribbon_pieces(r, 0.4):
             verts, faces = [], []
             n = len(pc)
-            for i, (qx, qz) in enumerate(pc):
-                ax, az = pc[max(i - 1, 0)]
-                bx, bz = pc[min(i + 1, n - 1)]
-                tl = math.hypot(bx - ax, bz - az)
-                nx, nz = -(bz - az) / tl, (bx - ax) / tl
-                wl, wr = path_half(qx, qz, 1.3 + r), path_half(qx, qz, 7.1 + r)
+            for i, ((qx, qz), (nx, nz)) in enumerate(zip(pc, normals(pc))):
+                if av:
+                    wl = wr = RUN_HALF[r]
+                else:
+                    wl, wr = path_half(qx, qz, 1.3 + r), path_half(qx, qz, 7.1 + r)
+                sink = tuck(r, qx, qz)
                 for u in (1.0, 0.5, 0.0, -0.5, -1.0):
                     w = wl if u > 0 else wr
                     px, pz = qx + nx * u * w, qz + nz * u * w
-                    verts.append((px, -pz, height(px, pz) + COBBLE_UP - 0.022 * u * u))
+                    verts.append((px, -pz, height(px, pz) + COBBLE_UP - 0.022 * u * u - sink))
             for i in range(n - 1):
                 for k in range(4):
                     a = i * 5 + k
                     faces.append((a, a + 1, a + 6, a + 5))
             surface('path', verts, faces, 'cobble')
+            if av:
+                avenue_dress(r, pc)
+
+
+SLAB_HALF, KERB_W, KERB_UP = 0.62, 0.2, 0.12
+
+
+def avenue_dress(r, pc):
+    """The avenue's middle band of slabs (about 0.75 long, small joints between them) and its two kerbs, in pieces
+    about 0.8 long that follow the ground."""
+    pts = C.resample(pc, 0.4)
+    nrm = normals(pts)
+    half = RUN_HALF[r]
+    rr = random.Random(5100 + r)
+    # slabs: every second point to the next but one (0.8), a 0.05 joint
+    for i in range(0, len(pts) - 2, 2):
+        (ax, az), (bx, bz) = pts[i], pts[i + 2]
+        tl = math.hypot(bx - ax, bz - az)
+        tx, tz = (bx - ax) / tl, (bz - az) / tl
+        a0 = (ax + tx * 0.025, az + tz * 0.025)
+        a1 = (bx - tx * 0.025, bz - tz * 0.025)
+        (n0x, n0z), (n1x, n1z) = nrm[i], nrm[i + 2]
+        corner = [(a0[0] + n0x * SLAB_HALF, a0[1] + n0z * SLAB_HALF), (a1[0] + n1x * SLAB_HALF, a1[1] + n1z * SLAB_HALF),
+                  (a1[0] - n1x * SLAB_HALF, a1[1] - n1z * SLAB_HALF), (a0[0] - n0x * SLAB_HALF, a0[1] - n0z * SLAB_HALF)]
+        lift = rr.uniform(0.008, 0.02)
+        top = [(x, -z, height(x, z) + COBBLE_UP + lift) for x, z in corner]
+        low = [(x, -z, height(x, z) + COBBLE_UP - 0.03) for x, z in corner]
+        add_piece('slab', low + top, [(4, 5, 6, 7), (0, 1, 5, 4), (2, 3, 7, 6)])
+        ROADS['avenueSlabs'] += 1
+    # kerbs: pieces two points long (0.8) on each side, a 0.03 joint, open where a road joins at a fork
+    for side in (1, -1):
+        for i in range(0, len(pts) - 2, 2):
+            ends = []
+            for j, back in ((i, 1), (i + 2, -1)):
+                (qx, qz), (nx, nz) = pts[j], nrm[j]
+                tx, tz = nz, -nx
+                cx, cz = qx + tx * back * 0.015, qz + tz * back * 0.015
+                inner = (cx + nx * side * (half - KERB_W), cz + nz * side * (half - KERB_W))
+                outer = (cx + nx * side * (half + 0.01), cz + nz * side * (half + 0.01))
+                ends.append((inner, outer))
+            mx = (ends[0][0][0] + ends[1][1][0]) / 2
+            mz = (ends[0][0][1] + ends[1][1][1]) / 2
+            if joins_here(r, mx, mz, 0.35) or water_dist(mx, mz) < 0.4:
+                continue
+            h0 = [min(height(*ends[k][0]), height(*ends[k][1])) - 0.05 for k in (0, 1)]
+            h1 = [max(height(*ends[k][0]), height(*ends[k][1])) + COBBLE_UP + KERB_UP for k in (0, 1)]
+            block('slab', ends[0], ends[1], h0, h1)
+            ROADS['kerbs'] += 1
 
 
 def build_aprons():
     """A cobbled ring round every plot (in place of a bare halo); the breeding plot's widens to the south into a small
     square where its three paths leave."""
     for key, p in PLOTS.items():
-        plaza = key == PLAZA['key']
+        plaza = key in SQUARES
         seg = 112 if plaza else 64
         rings = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0] if plaza else [0.0, 0.5, 1.0]
         verts, faces = [], []
@@ -2284,23 +2787,208 @@ def build_aprons():
         surface('apron_' + key, verts, faces, 'cobble')
 
 
+STAIR_FEET = []          # (x, z, tangent x, tangent z, run): the lower end of each flight of steps
+
+
 def build_steps():
-    """Stone steps where a path climbs steeply: level slabs across the cobbles, each standing proud of the slope."""
-    for r, run in enumerate(PATHS):
-        pts = C.resample(run, 0.42)
+    """Stone steps where a path climbs steeply: level slabs across the road, each standing proud of the slope. A
+    flight's foot is kept for a lantern."""
+    for r in range(len(PATHS)):
+        pts = run_pts(r, 0.42)
+        prev = False
+        flight = []
         for (ax, az), (bx, bz) in zip(pts, pts[1:]):
             mx, mz = (ax + bx) / 2, (az + bz) / 2
-            if on_apron(mx, mz, 0.2) or in_bridge(mx, mz, 0.5):
-                continue
             ha, hb = height(ax, az), height(bx, bz)
             tl = math.hypot(bx - ax, bz - az)
-            if abs(hb - ha) / tl < STEEP:
+            step = not (on_apron(mx, mz, 0.2) or in_bridge(mx, mz, 0.5)) and abs(hb - ha) / tl >= STEEP
+            if step:
+                top = max(ha, hb) + COBBLE_UP + 0.02
+                low = min(ha, hb) - 0.03
+                yaw = math.atan2(-(bz - az), bx - ax)
+                C.box((mx, -mz, (top + low) / 2), (tl + 0.03, 2 * RUN_HALF[r] - 0.15, top - low), 'shore', G, rot=(0, 0, yaw), bevel=0.03)
+                PROPS['steps'] += 1
+                flight.append((ax, az, bx, bz, ha, hb))
+            elif prev and flight:
+                ax0, az0, bx0, bz0, ha0, hb0 = flight[0] if flight[0][4] < flight[-1][5] else flight[-1]
+                lo = (ax0, az0) if ha0 < hb0 else (bx0, bz0)
+                tl = math.hypot(bx0 - ax0, bz0 - az0)
+                STAIR_FEET.append((lo[0], lo[1], (bx0 - ax0) / tl, (bz0 - az0) / tl, r))
+                flight = []
+            prev = step
+
+
+def build_bench_walls():
+    """The low retaining wall on the valley side of the hill road's bench: only in runs of 2 units or more, so no
+    stub stands alone; open at the viewing place."""
+    v = BENCH['view']
+    pts = BENCH['pts']
+    ok = []
+    for i, (x, z, nx, nz, hc, down, cross, r) in enumerate(pts):
+        edge = RUN_HALF[r] + BENCH_IN
+        wx, wz = x + nx * down * (edge - 0.1), z + nz * down * (edge - 0.1)
+        ox, oz = x + nx * down * (edge + 0.7), z + nz * down * (edge + 0.7)
+        good = (cross >= BENCH_CROSS and hc - height(ox, oz) > 0.12 and not on_apron(wx, wz, 0.3) and not in_bridge(wx, wz, 0.5)
+                and (v is None or math.hypot(wx - v['x'], wz - v['z']) > v['r'] + 0.5))
+        ok.append(good)
+    i = 0
+    while i < len(pts):
+        j = i
+        while j < len(pts) and ok[j] and pts[j][7] == pts[i][7] and pts[j][5] == pts[i][5]:
+            j += 1
+        if j - i >= 5:
+            for k in range(i, j - 1):
+                ends = []
+                for x, z, nx, nz, hc, down, cross, r in (pts[k], pts[k + 1]):
+                    edge = RUN_HALF[r] + BENCH_IN
+                    ends.append(((x + nx * down * (edge - 0.28), z + nz * down * (edge - 0.28)),
+                                 (x + nx * down * (edge + 0.02), z + nz * down * (edge + 0.02))))
+                h0 = [min(height(*e[0]), height(*e[1])) - 0.2 for e in ends]
+                h1 = [pts[k][4] + COBBLE_UP + 0.3, pts[k + 1][4] + COBBLE_UP + 0.3]
+                block('rock', ends[0], ends[1], h0, h1)
+                ROADS['wallPieces'] += 1
+        i = max(j, i + 1)
+
+
+def build_view():
+    """The viewing place at a bend of the hill road: a small paved half round, a parapet along its rim, a bench."""
+    v = BENCH['view']
+    if v is None:
+        return
+    seg, rings = 20, (0.0, 0.5, 1.0)
+    verts, faces = [], []
+    for k in range(seg):
+        th = 2 * math.pi * k / seg
+        for f in rings:
+            rad = f * v['r']
+            x, z = v['x'] + rad * math.cos(th), v['z'] + rad * math.sin(th)
+            verts.append((x, -z, height(x, z) + COBBLE_UP - 0.01 * f))
+    for k in range(seg):
+        for j in range(len(rings) - 1):
+            a, b = k * len(rings) + j, ((k + 1) % seg) * len(rings) + j
+            faces.append((a, a + 1, b + 1, b))
+    surface('view', verts, faces, 'cobble')
+    out = math.atan2(v['oz'], v['ox'])
+    n = 14
+    for k in range(n):
+        t0 = out - 1.9 + 3.8 * k / n
+        t1 = out - 1.9 + 3.8 * (k + 1) / n
+        ends = []
+        for t in (t0, t1):
+            c, sn = math.cos(t), math.sin(t)
+            ends.append(((v['x'] + c * (v['r'] - 0.05), v['z'] + sn * (v['r'] - 0.05)), (v['x'] + c * (v['r'] + 0.25), v['z'] + sn * (v['r'] + 0.25))))
+        h0 = [min(height(*e[0]), height(*e[1])) - 0.2 for e in ends]
+        block('rock', ends[0], ends[1], h0, [v['h'] + 0.5, v['h'] + 0.5])
+        ROADS['wallPieces'] += 1
+    bench(v['x'] + v['ox'] * 0.25, v['z'] + v['oz'] * 0.25, v['ox'], v['oz'])
+    OCC.append((v['x'], v['z'], v['r']))
+    ROADS['views'] += 1
+
+
+def stone(x, z, rad, yaw, rr):
+    """A flat stepping stone: an uneven six-sided slab a few centimetres proud of the grass."""
+    ring = []
+    for k in range(6):
+        a = yaw + k * math.pi / 3 + rr.uniform(-0.18, 0.18)
+        rk = rad * rr.uniform(0.82, 1.08)
+        ring.append((x + rk * math.cos(a), z + rk * math.sin(a)))
+    lift = rr.uniform(0.03, 0.05)
+    top = [(px, -pz, height(px, pz) + lift) for px, pz in ring]
+    low = [(px, -pz, height(px, pz) - 0.05) for px, pz in ring]
+    add_piece('shore', low + top, [tuple(range(6, 12))] + [(k, (k + 1) % 6, 6 + (k + 1) % 6, 6 + k) for k in range(6)])
+
+
+def build_trails():
+    """The footpaths: single flat stones in the grass about every 0.72, a little off the line by turns."""
+    rr = random.Random(5300)
+    for t in TRAILS:
+        pts = C.resample(t['pts'], 0.72)
+        for (x, z), (nx, nz) in zip(pts, normals(pts)):
+            j = rr.uniform(-0.1, 0.1)
+            x, z = x + nx * j, z + nz * j
+            if (on_apron(x, z, 0.1) or path_dist(x, z) < PATH_W / 2 + 0.3 or water_dist(x, z) < 0.35 or shore_off(x, z) > -2.4
+                    or plot_gap(x, z) < 0.7 or in_bridge(x, z, 0.5) or not occ_free(x, z, 0.05) or in_garden(x, z, 0.2)):
                 continue
-            top = max(ha, hb) + COBBLE_UP + 0.02
-            low = min(ha, hb) - 0.03
-            yaw = math.atan2(-(bz - az), bx - ax)
-            C.box((mx, -mz, (top + low) / 2), (tl + 0.03, PATH_W - 0.15, top - low), 'shore', G, rot=(0, 0, yaw), bevel=0.03)
-            PROPS['steps'] += 1
+            stone(x, z, rr.uniform(0.27, 0.34), rr.uniform(0.0, math.pi), rr)
+            ROADS['trailStones'] += 1
+
+
+def in_square(key, x, z, pad=0.25):
+    """True on the widened part of a plot's apron (its square), pad inside its edges."""
+    p = PLOTS[key]
+    th = math.atan2(z - p['z'], x - p['x'])
+    w = apron_w(key, th)
+    rho = math.hypot(x - p['x'], z - p['z'])
+    return w - APRON_W > 0.7 and p['r'] + 0.35 < rho < p['r'] + w - pad
+
+
+def band(key, pts, w, lift=0.012):
+    """A light stone band w wide along pts on a square's paving (its pattern)."""
+    if len(pts) < 2:
+        return
+    verts, faces = [], []
+    for i, ((x, z), (nx, nz)) in enumerate(zip(pts, normals(pts))):
+        for u in (1, -1):
+            px, pz = x + nx * u * w / 2, z + nz * u * w / 2
+            verts.append((px, -pz, height(px, pz) + APRON_UP + lift))
+        if i:
+            a = 2 * (i - 1)
+            faces.append((a, a + 1, a + 3, a + 2))
+    add_piece('slab', verts, faces, up=True)
+
+
+def build_squares():
+    """Each square's own pattern of light stone on its cobbles: rings at the dock, a fan at the market, a grid of
+    slabs at the metal plot."""
+    for key, q in SQUARES.items():
+        if not q['pattern']:
+            continue
+        p = PLOTS[key]
+        ROADS['squares'] += 1
+        if q['pattern'] == 'ring':
+            for R in (p['r'] + 1.25, p['r'] + 2.05, p['r'] + 2.85):
+                run = []
+                for k in range(-60, 61):
+                    th = q['th'] + k * 0.03
+                    x, z = p['x'] + R * math.cos(th), p['z'] + R * math.sin(th)
+                    if in_square(key, x, z):
+                        run.append((x, z))
+                    elif run:
+                        break
+                band(key, run, 0.2)
+        elif q['pattern'] == 'fan':
+            for k in range(-9, 10):
+                th = q['th'] + k * 0.17
+                run = []
+                rad = p['r'] + 0.45
+                while rad < p['r'] + q['depth'] + APRON_W:
+                    x, z = p['x'] + rad * math.cos(th), p['z'] + rad * math.sin(th)
+                    if in_square(key, x, z):
+                        run.append((x, z))
+                    rad += 0.35
+                band(key, run, 0.13)
+            for R in (p['r'] + 1.7, p['r'] + 2.9):
+                run = []
+                for k in range(-60, 61):
+                    th = q['th'] + k * 0.03
+                    x, z = p['x'] + R * math.cos(th), p['z'] + R * math.sin(th)
+                    if in_square(key, x, z):
+                        run.append((x, z))
+                band(key, run, 0.16)
+        elif q['pattern'] == 'grid':
+            ux, uz = math.cos(q['th']), math.sin(q['th'])
+            vx, vz = -uz, ux
+            cell, joint = 0.85, 0.07
+            rr = random.Random(5400)
+            for i in range(12):
+                for j in range(-10, 11):
+                    a0, a1 = p['r'] + 0.5 + i * cell + joint / 2, p['r'] + 0.5 + (i + 1) * cell - joint / 2
+                    b0, b1 = (j - 0.5) * cell + joint / 2, (j + 0.5) * cell - joint / 2
+                    corner = [(p['x'] + ux * a + vx * b, p['z'] + uz * a + vz * b) for a, b in ((a0, b0), (a1, b0), (a1, b1), (a0, b1))]
+                    if not all(in_square(key, x, z, 0.3) for x, z in corner):
+                        continue
+                    lift = rr.uniform(0.01, 0.02)
+                    add_piece('slab', [(x, -z, height(x, z) + APRON_UP + lift) for x, z in corner], [(0, 1, 2, 3)], up=True)
 
 
 # ---------------------------------------------------------------- the pond, the river, the waterfall
@@ -2644,11 +3332,11 @@ def well(x, z):
 
 def build_plaza_props():
     """On the square south of the breeding plot: a stone well and two benches, off the walking route."""
-    p = PLOTS[PLAZA['key']]
+    p = PLOTS['breeding']
     spots = []
     for deg in range(30, 151, 4):
         th = math.radians(deg)
-        w = apron_w(PLAZA['key'], th)
+        w = apron_w('breeding', th)
         rad = p['r'] + 1.2
         while rad < p['r'] + w + 0.6:
             x, z = p['x'] + rad * math.cos(th), p['z'] + rad * math.sin(th)
@@ -2776,8 +3464,11 @@ def build_woodwork():
     build_shore()
     build_sea_rocks()
     build_aprons()
+    build_squares()
     build_paths()
     build_steps()
+    build_bench_walls()
+    build_view()
     build_pond_rim()
     build_bank_edging()
     build_pool_rocks()
@@ -2791,6 +3482,9 @@ def build_woodwork():
     build_lanterns()
     build_signposts()
     build_cargo()
+    build_trails()
+    flush_pieces()
+    print('ROADS %s' % json.dumps(ROADS))
     if PROPS['clear'] < 0.4:
         raise RuntimeError('a prop stands %.2f from a plot edge, wanted 0.4' % PROPS['clear'])
     print('PROPS %s' % json.dumps(PROPS))
@@ -2843,7 +3537,8 @@ def fine_cell(x, z, h4, hc):
 
 
 def fine_extra(x, z):
-    return False
+    v = BENCH['view']
+    return v is not None and math.hypot(x - v['x'], z - v['z']) < v['r'] + 2.0
 
 
 def build_terrain():
