@@ -78,6 +78,16 @@ describe('scene state', () => {
     expect(ui()).toMatchObject({ panel: 'none', mineId: null });
   });
 
+  it('openCat opens that cat\'s card over the island, without moving the camera; close puts it away', () => {
+    ui().openCat('engineer');
+    expect(ui()).toMatchObject({ panel: 'cat', catKind: 'engineer', mineId: null, focus: null });
+    ui().close();
+    expect(ui()).toMatchObject({ panel: 'none', catKind: null });
+    ui().openCat('thief');
+    ui().closeAll();
+    expect(ui()).toMatchObject({ panel: 'none', catKind: null });
+  });
+
   it('focusMine gives a new key on every call, also for the same mine', () => {
     ui().focusMine('iron');
     const first = ui().focus!;

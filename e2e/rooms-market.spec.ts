@@ -267,3 +267,48 @@ test('Chợ close-ups at 1280x720: focus, hover and pressed on "Giao", a focused
   await shootEl(page, 'market', pod, 'market-state-pod-focus-hover');
   await page.mouse.move(2, 700);
 });
+
+test('Chợ: on a desktop the floor is shared 3 to 7: the keeper cat\'s stage takes 30% of it and the goods 70%, on both tabs', async ({ page }) => {
+  const mk = await mockMarket(page);
+  await newPlayer(page, DESKTOP, 'mk37');
+  for (const size of [{ width: 1280, height: 720 }, { width: 1440, height: 810 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(size);
+    for (const tab of ['sell', 'orders'] as const) {
+      const market = await show(page, mk, 'B', tab);
+      const box = async (sel: string) => (await market.locator(sel).first().boundingBox())!;
+      const [floor, cat, goods] = [await box('.market-floor'), await box('.market-host'), await box('.market-goods')];
+      const label = `${size.width}x${size.height} ${tab}`;
+      // The shares of what the two sides hold together (the floor less the gap between them).
+      expect(cat.width / (cat.width + goods.width), label).toBeCloseTo(0.3, 2);
+      expect(cat.x, label).toBeLessThan(goods.x);
+      expect(goods.x + goods.width, label).toBeLessThanOrEqual(floor.x + floor.width + 1);
+      // The stage is whole on the screen: the cat is not cut off by the window's lower edge.
+      expect(cat.y + cat.height, label).toBeLessThanOrEqual(size.height);
+      expect(cat.y, label).toBeGreaterThanOrEqual(0);
+    }
+  }
+});
+
+test('Chợ: next to the keeper cat an order slip keeps its text inside its own edge, with two-digit stock, at every desktop width', async ({ page }) => {
+  const mk = await mockMarket(page);
+  await newPlayer(page, DESKTOP, 'mkslip');
+  for (const size of [{ width: 1024, height: 768 }, { width: 1200, height: 800 }, { width: 1280, height: 720 }, { width: 1440, height: 810 }]) {
+    await page.setViewportSize(size);
+    for (const state of ['A', 'B'] as const) {
+      const market = await show(page, mk, state, 'orders');
+      // How far any "(bạn có N)" reaches past the slip's right edge less 6 px, with N forced to two digits.
+      const past = await market.evaluate((root) => Array.from(root.querySelectorAll<HTMLElement>('.market-order')).flatMap((slip) => {
+        const edge = slip.getBoundingClientRect().right - 6;
+        return Array.from(slip.querySelectorAll<HTMLElement>('.whitespace-nowrap')).filter((s) => s.textContent?.startsWith('(bạn có')).map((s) => {
+          const was = s.textContent;
+          s.textContent = '(bạn có 88)';
+          const right = s.getBoundingClientRect().right;
+          s.textContent = was;
+          return Math.round(right - edge);
+        });
+      }));
+      expect(past.length, `${size.width} ${state}: slips measured`).toBeGreaterThan(0);
+      expect(Math.max(...past), `${size.width} ${state}: px past the slip's edge`).toBeLessThanOrEqual(0);
+    }
+  }
+});

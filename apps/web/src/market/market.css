@@ -243,3 +243,48 @@
   height: 150px;
   margin: 0 auto;
 }
+
+/*
+ * The room's floor: the keeper cat's side and the goods' side, left to right.
+ * From 1024 px the floor is shared 3 to 7 (the owner's rule, 2026-12-13): the cat's stage takes three parts of
+ * the width and the goods take seven, whatever the tab. The stage keeps its own shape, so it grows with its
+ * share (444 px wide at the floor's full 1480 px). Below 1024 px there is no cat and the goods take the floor.
+ */
+.market-floor {
+  max-width: 940px;
+}
+.market-host.room-cat {
+  display: none;
+}
+.market-goods {
+  flex: 1 1 0;
+  min-width: 0;
+}
+@media (min-width: 64rem) {
+  .market-floor {
+    max-width: 1480px;
+    gap: 1.25rem;
+  }
+  .market-host.room-cat {
+    display: block;
+    flex: 3 1 0;
+    min-width: 0;
+    align-self: center;
+    /* Stays in the window while a long list of goods scrolls past, and in a low window stands at its top. */
+    position: sticky;
+    top: 0;
+    bottom: 0;
+  }
+  .market-goods {
+    flex: 7 1 0;
+    container: market-goods / inline-size;
+  }
+}
+/* Four order bays in a row only when the goods' own side holds them: the cat takes 30% of the floor, so the window's
+   width does not say it. 51rem leaves a bay 192 px, the narrowest that keeps "(bạn có 88)" inside its slip. */
+@container market-goods (min-width: 51rem) {
+  .market-bays {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
