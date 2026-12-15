@@ -17,6 +17,7 @@ import { StatsOverlay } from '../island/c/StatsOverlay';
 import { statsEnabled } from '../island/c/variant';
 import { ExpeditionPanel } from '../expeditions/ExpeditionPanel';
 import { MineCard } from '../mining/MineCard';
+import { CatCard } from '../mining/CatCard';
 import { MiningScene } from '../mining/MiningScene';
 import { SailOverlay } from '../mining/SailOverlay';
 import { miningEnabled } from '../mining/variant';
@@ -97,6 +98,7 @@ export function LabScreen() {
       {room === 'labs' && <LabsPanel />}
       {panel === 'monster' && <MonsterDetail />}
       {panel === 'mine' && <MineCard />}
+      {panel === 'cat' && <CatCard />}
       {/* The trip between the islands; nothing while no trip is under way. */}
       <SailOverlay />
       {result && <DiscoveryOverlay result={result} onClose={() => setResult(null)} />}

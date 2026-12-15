@@ -173,7 +173,7 @@ describe('the ground of the mining island', () => {
 
   it('the cats are on the island only when the terrain is drawn and brings a walking route', async () => {
     const has = (r: Awaited<ReturnType<typeof world>>) => r.scene.findAll((n) => String(n.instance.name).startsWith('mining-cat-')).length;
-    expect(has(await world({ version: 1, files: {}, terrain: { ...TERRAIN, walk: WALK } }))).toBe(2);
+    expect(has(await world({ version: 1, files: {}, terrain: { ...TERRAIN, walk: WALK } }))).toBe(4);
     expect(has(await world({ version: 1, files: {}, terrain: TERRAIN }))).toBe(0);
     expect(has(await world({ version: 1, files: {} }))).toBe(0);            // the flat stand-in ground: no route to walk
   });

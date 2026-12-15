@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CAT_DUTY, CAT_LANE, CAT_REST_S, CAT_SPEED, CAT_STRIDE, LEGS, catBody, catClock, catPeriod, catPose, footAt, gaitOf, loop, restPose, stretch,
+  CAT_DUTY, CAT_LANE, CAT_REST_S, CAT_SPEED, CAT_STRIDE, LEGS, catBody, catClock, catPeriod, catPose, footAt, gaitOf, loop, standPose, strideOf, stretch,
   type CatFrame, type Leg, type RoutePoint,
 } from '../src/mining/cat';
 
 const straight: RoutePoint[] = [[0, 0.5, 0], [0, 0.5, 10], [0, 0.5, 20]];
 const bent: RoutePoint[] = [[0, 0, 0], [0, 0, 6], [2, 0.3, 9], [6, 0.6, 10], [12, 0.6, 10]];
 /** The cat walks upright: its feet stand 0.15 to each side of its middle. */
-const frame: CatFrame = { half: 0.15 };
+const frame: CatFrame = { half: 0.15, pace: 1 };
 const CAP = Math.PI * CAT_LANE;
 
 describe('a stretch of the route', () => {
@@ -75,22 +75,22 @@ describe('the cat\'s clock', () => {
   const l = loop(straight);
 
   it('walks to the far stop, is busy there, walks on to the near stop, is busy there: one round is one loop', () => {
-    const T = catPeriod(l);
-    expect(catClock(l, 0)).toEqual({ distance: 0, speed: 0, rest: 0 });
-    const far = catClock(l, T / 2 - CAT_REST_S / 2);
+    const T = catPeriod(l, frame);
+    expect(catClock(l, frame, 0)).toEqual({ distance: 0, speed: 0, rest: 0 });
+    const far = catClock(l, frame, T / 2 - CAT_REST_S / 2);
     expect(far.distance).toBeCloseTo(l.stop, 9);
     expect(far.speed).toBe(0);
     expect(far.rest).toBe(1);
-    expect(catClock(l, T).distance).toBeCloseTo(l.length, 9);
-    expect(catClock(l, T + 3).distance).toBeGreaterThan(l.length);       // the next round goes on from there
+    expect(catClock(l, frame, T).distance).toBeCloseTo(l.length, 9);
+    expect(catClock(l, frame, T + 3).distance).toBeGreaterThan(l.length);       // the next round goes on from there
   });
 
   it('never jumps: it gathers speed, holds it, and slows to each stop', () => {
-    const T = catPeriod(l);
+    const T = catPeriod(l, frame);
     const dt = 0.02;
     let top = 0;
     for (let t = 0; t < 2 * T; t += dt) {
-      const [a, b] = [catClock(l, t), catClock(l, t + dt)];
+      const [a, b] = [catClock(l, frame, t), catClock(l, frame, t + dt)];
       expect(b.distance - a.distance).toBeGreaterThanOrEqual(-1e-9);
       expect(b.distance - a.distance).toBeLessThanOrEqual(CAT_SPEED * dt + 1e-9);
       expect(Math.abs(b.speed - a.speed)).toBeLessThan(0.03);
@@ -104,7 +104,7 @@ describe('the cat\'s clock', () => {
 
 describe('the cat\'s walk', () => {
   const l = loop(bent);
-  const g = gaitOf(l);
+  const g = gaitOf(l, frame);
   const swinging = (phase: number) => LEGS.filter((leg) => footAt(l, frame, leg, g.distance(phase)).swing > 0);
 
   it('is a walk on two feet: the left and the right lift in turn, half a cycle apart', () => {
@@ -150,7 +150,7 @@ describe('the cat\'s walk', () => {
 
   it('a foot in the air travels from its last place to its next, highest in the middle', () => {
     const s = loop(straight);
-    const gs = gaitOf(s);
+    const gs = gaitOf(s, frame);
     const at = (p: number) => footAt(s, frame, 'l', gs.distance(p));
     const [from, mid, to] = [at(6.5), at(6.8), at(7.1)];
     expect(mid.swing).toBeCloseTo(0.5, 6);
@@ -163,7 +163,7 @@ describe('the cat\'s walk', () => {
 
   it('a foot is planted beside where the body will be in the middle of its time on the ground', () => {
     const s = loop(straight);
-    const gs = gaitOf(s);
+    const gs = gaitOf(s, frame);
     for (const [leg, side, lands] of [['l', 1, 0], ['r', -1, 0.5]] as const) {
       const d = gs.distance(9 - lands + CAT_DUTY / 2);                  // the middle of the leg's stance
       const [f, b] = [footAt(s, frame, leg, d), catBody(s, d)];
@@ -171,6 +171,52 @@ describe('the cat\'s walk', () => {
       expect(f.z).toBeCloseTo(b.z, 6);
       expect(f.x).toBeCloseTo(b.x + side * frame.half, 6);              // the left is +x on the way out
     }
+  });
+});
+
+describe('a cat on shorter legs', () => {
+  const l = loop(straight);
+  /** Legs half as long as the ones the walk was tuned on. */
+  const small: CatFrame = { half: 0.15, pace: 0.5 };
+
+  it('takes steps as much shorter as its legs are', () => {
+    const [g, tuned] = [gaitOf(l, small), gaitOf(l, frame)];
+    expect(l.stop / g.cycles[0]).toBeCloseTo(CAT_STRIDE * 0.5, 1);
+    expect(g.cycles[0] / tuned.cycles[0]).toBeCloseTo(2, 1);
+    expect(g.phase(l.stop)).toBeCloseTo(g.cycles[0], 9);
+  });
+
+  it('walks slower by the same share: its steps keep the rhythm of the tuned walk, they do not come quicker', () => {
+    let top = 0;
+    for (let t = 0; t < catPeriod(l, small); t += 0.05) top = Math.max(top, catClock(l, small, t).speed);
+    expect(top).toBeCloseTo(CAT_SPEED * 0.5, 6);
+    expect(top / strideOf(small)).toBeCloseTo(CAT_SPEED / CAT_STRIDE, 6);     // step cycles a second: the same
+    expect(catPeriod(l, small)).toBeGreaterThan(catPeriod(l, frame));
+    expect(catPose(l, small, 6).moving).toBe(1);                           // a full walk is its own full speed
+  });
+
+  it('its feet still do not slide, and each still lifts in turn', () => {
+    const g = gaitOf(l, small);
+    const last = new Map<Leg, { cycle: number; x: number; z: number }>();
+    let [held, lifted] = [0, 0];
+    for (let d = 1; d < l.stop - 1; d += 0.007) {
+      const up = LEGS.filter((leg) => footAt(l, small, leg, d).swing > 0);
+      expect(up.length).toBeLessThanOrEqual(1);
+      lifted += up.length;
+      for (const leg of LEGS) {
+        const f = footAt(l, small, leg, d);
+        const was = last.get(leg);
+        if (f.swing === 0 && was && was.cycle === f.cycle) {
+          expect(Math.hypot(f.x - was.x, f.z - was.z)).toBeLessThan(1e-9);
+          held += 1;
+        }
+        if (f.swing === 0) last.set(leg, { cycle: f.cycle, x: f.x, z: f.z });
+        else last.delete(leg);
+      }
+    }
+    expect(held).toBeGreaterThan(500);
+    expect(lifted).toBeGreaterThan(200);
+    expect(g.cycles[0]).toBeGreaterThan(10);
   });
 });
 
@@ -196,16 +242,16 @@ describe('the cat at a time', () => {
 
   it('walking: the pose is the clock\'s place on the loop, at full swing once it is up to speed', () => {
     const p = catPose(l, frame, 6);
-    const c = catClock(l, 6);
+    const c = catClock(l, frame, 6);
     expect(p.moving).toBeCloseTo(1, 6);
     expect(p.rest).toBe(0);
     expect(p.body).toEqual(catBody(l, c.distance));
     for (const leg of LEGS) expect(p.feet[leg]).toEqual(footAt(l, frame, leg, c.distance));
-    expect(p.phase).toBeCloseTo(gaitOf(l).phase(c.distance), 9);
+    expect(p.phase).toBeCloseTo(gaitOf(l, frame).phase(c.distance), 9);
   });
 
   it('at a stop it is busy on two planted feet and stays where it is', () => {
-    const T = catPeriod(l);
+    const T = catPeriod(l, frame);
     const [a, b] = [catPose(l, frame, T / 2 - CAT_REST_S + 1), catPose(l, frame, T / 2 - 1)];
     for (const p of [a, b]) {
       expect(p.moving).toBe(0);
@@ -219,12 +265,20 @@ describe('the cat at a time', () => {
     expect(b.feet).toEqual(a.feet);
     expect(catPose(l, frame, T / 2 - CAT_REST_S / 2).rest).toBe(1);
   });
+});
 
-  it('with reduced motion it stands at the near stop', () => {
-    const p = restPose(l, frame);
-    expect(p.rest).toBe(0);
-    expect(p.moving).toBe(0);
-    expect(p.body).toEqual(catBody(l, 0));
-    for (const leg of LEGS) expect(p.feet[leg].swing).toBe(0);
+describe('the cat standing for its picture', () => {
+  it('stands square: where it is put, facing ahead, its feet side by side under it, neither walking nor busy, at ease', () => {
+    const p = standPose(frame);
+    expect(p.body).toMatchObject({ x: 0, y: 0, z: 0, yaw: 0, slope: 0 });
+    expect(p.feet.l).toMatchObject({ x: frame.half, y: 0, z: 0, lift: 0, swing: 0 });
+    expect(p.feet.r).toMatchObject({ x: -frame.half, y: 0, z: 0, lift: 0, swing: 0 });
+    expect([p.moving, p.rest, p.ease]).toEqual([0, 0, 1]);
+  });
+
+  it('on its route a cat is never at ease: walking or busy', () => {
+    const l = loop(straight);
+    expect(catPose(l, frame, 6).ease ?? 0).toBe(0);
+    expect(catPose(l, frame, catPeriod(l, frame) / 2 - 3).ease ?? 0).toBe(0);
   });
 });

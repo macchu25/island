@@ -8,11 +8,11 @@
  * function of the time, so a test or a screenshot can stand at any moment. MiningCats.tsx bends the skeleton to it.
  */
 
-/** Ground units per second at a full walk. */
+/** Ground units per second at a full walk, for a cat on the legs the walk was tuned on (`pace` 1). */
 export const CAT_SPEED = 0.55;
 /** Seconds busy at each stop. */
 export const CAT_REST_S = 7;
-/** Ground covered by one step cycle (both feet once). The real stride is the nearest that fits the loop. */
+/** Ground covered by one step cycle (both feet once) at `pace` 1. The real stride is the nearest that fits the loop. */
 export const CAT_STRIDE = 0.36;
 /** The share of a cycle a foot is on the ground. Over 0.5, the cat never has both feet in the air. */
 export const CAT_DUTY = 0.6;
@@ -53,10 +53,19 @@ export type Leg = (typeof LEGS)[number];
 /** When in the cycle each foot comes down: the walk's two beats. */
 const LEG_PHASE: Record<Leg, number> = { l: 0, r: 0.5 };
 
-/** The cat's build, in ground units: half the width between its feet. */
+/**
+ * The cat's build. `half`: half the width between its feet, in ground units. `pace`: its legs as a share of the
+ * legs the walk was tuned on (1). A cat on shorter legs takes steps as much shorter, at the same rhythm, so it
+ * covers as much less ground: its feet always reach where they are meant to stand, and its legs never have to
+ * fold and open faster than the tuned walk's do.
+ */
 export interface CatFrame {
   half: number;
+  pace: number;
 }
+
+export const strideOf = (f: CatFrame): number => CAT_STRIDE * f.pace;
+export const speedOf = (f: CatFrame): number => CAT_SPEED * f.pace;
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (v: number) => {
@@ -161,13 +170,14 @@ export interface Gait {
   distance(phase: number): number;
 }
 
-const gaits = new WeakMap<Loop, Gait>();
+const gaits = new WeakMap<Loop, Map<number, Gait>>();
 
-export function gaitOf(l: Loop): Gait {
-  const known = gaits.get(l);
+export function gaitOf(l: Loop, f: CatFrame): Gait {
+  const stride = strideOf(f);
+  const known = gaits.get(l)?.get(stride);
   if (known) return known;
   const [a, b] = [l.stop, l.length - l.stop];
-  const [na, nb] = [Math.max(1, Math.round(a / CAT_STRIDE)), Math.max(1, Math.round(b / CAT_STRIDE))];
+  const [na, nb] = [Math.max(1, Math.round(a / stride)), Math.max(1, Math.round(b / stride))];
   const g: Gait = {
     cycles: [na, nb],
     phase(distance) {
@@ -181,7 +191,8 @@ export function gaitOf(l: Loop): Gait {
       return lap * l.length + (q < na ? (q / na) * a : a + ((q - na) / nb) * b);
     },
   };
-  gaits.set(l, g);
+  if (!gaits.has(l)) gaits.set(l, new Map());
+  gaits.get(l)!.set(stride, g);
   return g;
 }
 
@@ -199,13 +210,13 @@ export interface Foot {
 
 /** Where a foot stands in one of its cycles: beside the body as the body will be half way through the foot's time down. */
 function plant(l: Loop, f: CatFrame, leg: Leg, cycle: number) {
-  const p = l.at(gaitOf(l).distance(cycle - LEG_PHASE[leg] + CAT_DUTY / 2));
+  const p = l.at(gaitOf(l, f).distance(cycle - LEG_PHASE[leg] + CAT_DUTY / 2));
   const reach = leg === 'l' ? f.half : -f.half;
   return { x: p.x + Math.cos(p.yaw) * reach, y: p.y, z: p.z - Math.sin(p.yaw) * reach };
 }
 
 export function footAt(l: Loop, f: CatFrame, leg: Leg, distance: number): Foot {
-  const u = gaitOf(l).phase(distance) + LEG_PHASE[leg];
+  const u = gaitOf(l, f).phase(distance) + LEG_PHASE[leg];
   const cycle = Math.floor(u + 1e-7);
   const part = Math.max(0, u - cycle);
   const here = plant(l, f, leg, cycle);
@@ -237,28 +248,30 @@ export interface CatClock {
   rest: number;
 }
 
-/** A walk of `way` ground units from standing to standing: seconds it takes, and the ground covered and speed at a time in it. */
-function walk(way: number) {
-  const ramp = Math.min(ACCEL_S, way / CAT_SPEED);
-  const time = way / CAT_SPEED + ramp;
+/** A walk of `way` ground units from standing to standing at a full speed of `top`: seconds it takes, and the ground covered and speed at a time in it. */
+function walk(way: number, top: number) {
+  const ramp = Math.min(ACCEL_S, way / top);
+  const time = way / top + ramp;
   return {
     time,
     at(u: number): { covered: number; speed: number } {
-      if (u < ramp) return { covered: (CAT_SPEED * u * u) / (2 * ramp), speed: (CAT_SPEED * u) / ramp };
-      if (u <= time - ramp) return { covered: CAT_SPEED * (u - ramp / 2), speed: CAT_SPEED };
+      if (u < ramp) return { covered: (top * u * u) / (2 * ramp), speed: (top * u) / ramp };
+      if (u <= time - ramp) return { covered: top * (u - ramp / 2), speed: top };
       const left = time - u;
-      return { covered: way - (CAT_SPEED * left * left) / (2 * ramp), speed: (CAT_SPEED * left) / ramp };
+      return { covered: way - (top * left * left) / (2 * ramp), speed: (top * left) / ramp };
     },
   };
 }
 
 /** Seconds for one whole round of the loop, both rests included. */
-export function catPeriod(l: Loop): number {
-  return walk(l.stop).time + walk(l.length - l.stop).time + 2 * CAT_REST_S;
+export function catPeriod(l: Loop, f: CatFrame): number {
+  const top = speedOf(f);
+  return walk(l.stop, top).time + walk(l.length - l.stop, top).time + 2 * CAT_REST_S;
 }
 
-export function catClock(l: Loop, seconds: number): CatClock {
-  const [out, back] = [walk(l.stop), walk(l.length - l.stop)];
+export function catClock(l: Loop, f: CatFrame, seconds: number): CatClock {
+  const top = speedOf(f);
+  const [out, back] = [walk(l.stop, top), walk(l.length - l.stop, top)];
   const period = out.time + back.time + 2 * CAT_REST_S;
   const lap = Math.floor(seconds / period);
   const base = lap * l.length;
@@ -287,19 +300,26 @@ export interface CatPose {
   moving: number;
   /** 0 walking or standing, 1 busy with its work at a stop. */
   rest: number;
+  /** 1: standing at ease for its picture (a card). Never on the route. */
+  ease?: number;
 }
 
 function poseAt(l: Loop, f: CatFrame, c: CatClock): CatPose {
   const feet = Object.fromEntries(LEGS.map((leg) => [leg, footAt(l, f, leg, c.distance)])) as Record<Leg, Foot>;
-  return { body: catBody(l, c.distance), feet, phase: gaitOf(l).phase(c.distance), moving: c.speed / CAT_SPEED, rest: c.rest };
+  return { body: catBody(l, c.distance), feet, phase: gaitOf(l, f).phase(c.distance), moving: c.speed / speedOf(f), rest: c.rest };
 }
 
 /** The cat `seconds` after it set out from the near stop. */
 export function catPose(l: Loop, f: CatFrame, seconds: number): CatPose {
-  return poseAt(l, f, catClock(l, seconds));
+  return poseAt(l, f, catClock(l, f, seconds));
 }
 
-/** With reduced motion: standing at the near stop. */
-export function restPose(l: Loop, f: CatFrame): CatPose {
-  return poseAt(l, f, { distance: 0, speed: 0, rest: 0 });
+/**
+ * The cat standing for its picture, as a card shows it: at the origin, facing ahead (+z), its feet side by side
+ * under it, at ease. No route: `f.half` is in the units the cat is drawn in.
+ */
+export function standPose(f: CatFrame, yaw = 0): CatPose {
+  // `yaw` turns the whole cat about the vertical where it stands: its feet turn with it, so they stay side by side.
+  const foot = (side: number): Foot => ({ x: Math.cos(yaw) * side, y: 0, z: 0 - Math.sin(yaw) * side, lift: 0, swing: 0, cycle: 0 });
+  return { body: { x: 0, y: 0, z: 0, yaw, slope: 0 }, feet: { l: foot(f.half), r: foot(-f.half) }, phase: 0, moving: 0, rest: 0, ease: 1 };
 }

@@ -1,5 +1,5 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { Bone, BufferGeometry, Group, MeshBasicMaterial, Object3D, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Bone, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -12,18 +12,22 @@ vi.mock('@react-three/drei', () => ({
 vi.mock('../src/island/IslandMonsters', () => ({ BlobShadow: () => null }));
 
 import { LEGS, catPeriod, catPose, loop, stretch, type CatFrame } from '../src/mining/cat';
+import { TUNED_LEG } from '../src/mining/catRig';
+import { Standing } from '../src/mining/CatIdle';
 import { CATS, CAT_SCALE, MiningCats } from '../src/mining/MiningCats';
+import { useUi } from '../src/state/ui';
 
 const route: [number, number, number][] = [[0, 0.5, 0], [0, 0.5, 40]];
 const [HALF, HIP, ANKLE] = [0.105, 0.24, 0.05];
-const frame: CatFrame = { half: HALF * CAT_SCALE };
+const frame: CatFrame = { half: HALF * CAT_SCALE, pace: 1 };
 const FOOT = { l: 'footL', r: 'footR' } as const;
 const [thief, engineer] = [CATS.find((c) => c.kind === 'thief')!, CATS.find((c) => c.kind === 'engineer')!];
 const loopOf = (cat: (typeof CATS)[number]) => loop(stretch(route, cat.span[0], cat.span[1]));
 /** The pose of a cat `seconds` after the island was drawn. */
 const poseOf = (cat: (typeof CATS)[number], seconds: number) => catPose(loopOf(cat), frame, seconds + cat.start);
 
-function skeleton(skip: string[] = []): Group {
+/** `hip`: the height of the hips' joints; the knees are half way down to the ankles, a hair forward. */
+function skeleton(skip: string[] = [], hip = HIP): Group {
   const cat = new Group();
   cat.name = 'cat';
   const made = new Map<string, Object3D>([['cat', cat]]);
@@ -49,8 +53,8 @@ function skeleton(skip: string[] = []): Group {
     add(`ear${side}`, 'head', s * 0.14, 0.81, 0);
     add(`arm${side}1`, 'chest', s * 0.19, 0.46, 0);
     add(`arm${side}2`, `arm${side}1`, s * 0.25, 0.385, 0.005);
-    add(`leg${side}1`, 'hips', s * HALF, HIP, 0);
-    add(`leg${side}2`, `leg${side}1`, s * HALF, 0.145, 0.01);
+    add(`leg${side}1`, 'hips', s * HALF, hip, 0);
+    add(`leg${side}2`, `leg${side}1`, s * HALF, (hip + ANKLE) / 2, 0.01);
     add(`foot${side}`, `leg${side}2`, s * HALF, ANKLE, 0);
   }
   return cat;
@@ -76,12 +80,12 @@ const turnOf = (o: Object3D) => o.quaternion.toArray().map((v) => v.toFixed(2)).
 const step = (r: Renderer, frames: number, dt: number) => ReactThreeTestRenderer.act(async () => { await r.advanceFrames(frames, dt); });
 
 describe('the cats on the island', () => {
-  it('there are two, an engineer and a thief, each on its own stretch of the route with a gap between them', async () => {
+  it('there are four, an engineer, a thief, a gentleman and a miner, each on its own stretch of the route with a gap between them', async () => {
     const r = await ReactThreeTestRenderer.create(<MiningCats points={route} />);
     await step(r, 2, 0.1);
-    expect(groups(r).map((g) => g.name).sort()).toEqual(['mining-cat-engineer', 'mining-cat-thief']);
+    expect(groups(r).map((g) => g.name).sort()).toEqual(['mining-cat-engineer', 'mining-cat-gentleman', 'mining-cat-miner', 'mining-cat-thief']);
     const spans = [...CATS].sort((a, b) => a.span[0] - b.span[0]);
-    expect(spans[1]!.span[0] - spans[0]!.span[1]).toBeGreaterThanOrEqual(0.08);          // of a route some 30 long: over two cats' width
+    for (let i = 1; i < spans.length; i += 1) expect(spans[i]!.span[0] - spans[i - 1]!.span[1]).toBeGreaterThanOrEqual(0.04);   // of a route some 30 long: 1.2, over a cat's width
     for (const g of groups(r)) expect(g.scale.x).toBe(CAT_SCALE);
   });
 
@@ -108,6 +112,36 @@ describe('the cats on the island', () => {
       }
       expect(down).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it('a cat on short legs walks a walk of its own size: every step of the way each foot reaches its place on the ground', async () => {
+    const hip = 0.163;                                                       // legs 0.115 long: six tenths of the tuned ones
+    const leg = 2 * Math.hypot((hip - ANKLE) / 2, 0.01);
+    file.scene = skeleton([], hip);
+    const small: CatFrame = { half: HALF * CAT_SCALE, pace: Math.round((leg / TUNED_LEG) * 100) / 100 };
+    expect(small.pace).toBe(0.6);
+    const r = await ReactThreeTestRenderer.create(<MiningCats points={route} />);
+    await step(r, 70, 0.1);
+    let [down, up, straightest] = [0, 0, 0];
+    for (let i = 1; i <= 80; i += 1) {
+      await step(r, 1, 0.025);                                               // two seconds: about four step cycles
+      const pose = catPose(loopOf(engineer), small, 7 + i * 0.025 + engineer.start);
+      expect(pose.moving).toBe(1);
+      expect(catOf(r, 'engineer').position.z).toBeCloseTo(pose.body.z, 6);
+      for (const side of LEGS) {
+        const [foot, ankle, top] = [pose.feet[side], worldOf(r, 'engineer', FOOT[side]), worldOf(r, 'engineer', side === 'l' ? 'legL1' : 'legR1')];
+        expect(ankle.x, `${side} at ${i}`).toBeCloseTo(foot.x, 3);
+        expect(ankle.z, `${side} at ${i}`).toBeCloseTo(foot.z, 3);
+        if (foot.swing === 0) {
+          expect(ankle.y, `${side} at ${i}`).toBeCloseTo(0.5 + ANKLE * CAT_SCALE, 3);
+          down += 1;
+        } else up += 1;
+        straightest = Math.max(straightest, top.distanceTo(ankle) / (leg * CAT_SCALE));
+      }
+    }
+    expect(down).toBeGreaterThan(80);
+    expect(up).toBeGreaterThan(40);
+    expect(straightest).toBeLessThan(0.985);                                 // never pulled out straight: the knee does not snap
   });
 
   it('a foot that is down stays where it is while the body moves on over it', async () => {
@@ -197,7 +231,7 @@ describe('the cats on the island', () => {
   it('at its stop the engineer bends to its work and hammers with one arm, on two planted feet', async () => {
     const r = await ReactThreeTestRenderer.create(<MiningCats points={route} />);
     const l = loopOf(engineer);
-    const at = catPeriod(l) / 2 - 3.5 - engineer.start;                        // the middle of the far stop
+    const at = catPeriod(l, frame) / 2 - 3.5 - engineer.start;                        // the middle of the far stop
     expect(at).toBeGreaterThan(8);
     await step(r, Math.round(at / 0.25), 0.25);
     expect(poseOf(engineer, at).rest).toBe(1);
@@ -218,7 +252,7 @@ describe('the cats on the island', () => {
   it('at its stop the thief crouches and looks to both sides', async () => {
     const r = await ReactThreeTestRenderer.create(<MiningCats points={route} />);
     const l = loopOf(thief);
-    const at = catPeriod(l) / 2 - 5.5 - thief.start;                           // early in the far stop
+    const at = catPeriod(l, frame) / 2 - 5.5 - thief.start;                           // early in the far stop
     await step(r, Math.round(at / 0.25), 0.25);
     expect(poseOf(thief, at).rest).toBe(1);
     const looks: number[] = [];
@@ -235,17 +269,56 @@ describe('the cats on the island', () => {
     expect(inCat(r, 'thief', 'hips').y).toBeLessThan(0.25 - 0.05);
   });
 
-  it('with reduced motion each stands at the near end of its stretch and nothing moves', async () => {
+  it('a system that asks for less motion does not stop the cats: they walk on, as the home island\'s creatures do', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener: () => {}, removeEventListener: () => {} }));
     const r = await ReactThreeTestRenderer.create(<MiningCats points={route} />);
     await step(r, 5, 0.1);
-    const snap = () => CATS.flatMap((c) => [catOf(r, c.kind), ...['hips', 'head', 'tail2', 'armR1', 'legL1', 'earL', 'cape'].map((n) => bone(r, c.kind, n))]
-      .map((o) => [...o.position.toArray(), ...o.quaternion.toArray()].map((v) => v.toFixed(5)).join()));
-    const first = snap();
+    const places = () => CATS.map((c) => catOf(r, c.kind).position.clone());
+    const first = places();
     await step(r, 30, 0.1);
-    expect(snap()).toEqual(first);
-    for (const cat of CATS) expect(catOf(r, cat.kind).position.z).toBeCloseTo(catPose(loopOf(cat), frame, 0).body.z, 6);
-    expect(catOf(r, 'engineer').position.z).toBeGreaterThan(catOf(r, 'thief').position.z + 2);
+    const went = places().map((at, i) => at.distanceTo(first[i]!));
+    for (const [i, cat] of CATS.entries()) expect(went[i], cat.kind).toBeGreaterThan(0.3);
+  });
+
+  it('nor does it freeze a cat on its card or in its room: the cat breathes, and the merchant looks from side to side', async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener: () => {}, removeEventListener: () => {} }));
+    const r = await ReactThreeTestRenderer.create(<Standing kind="merchant" face={0} />);
+    const cat = () => r.scene.findAll((n) => n.instance.name === 'card-cat-merchant')[0]!.instance as Object3D;
+    const heads: number[] = [];
+    for (let i = 0; i < 18; i += 1) {
+      await step(r, 5, 0.1);
+      const q = cat().getObjectByName('head')!.quaternion;
+      heads.push(2 * Math.atan2(q.y, q.w));
+    }
+    expect(Math.max(...heads) - Math.min(...heads)).toBeGreaterThan(0.3);
+  });
+
+  it('a click on a cat opens its card; a drag that ends on it does not', async () => {
+    const r = await ReactThreeTestRenderer.create(<MiningCats points={route} />);
+    await step(r, 2, 0.1);
+    const hit = r.scene.findAll((n) => n.instance.name === 'hit-cat-engineer');
+    expect(hit).toHaveLength(1);
+    expect((hit[0]!.instance as Mesh).visible && ((hit[0]!.instance as Mesh).material as MeshBasicMaterial).visible).toBe(false);
+    await r.fireEvent(hit[0]!, 'click', { delta: 40, stopPropagation() {} });
+    expect(useUi.getState().panel).not.toBe('cat');
+    await r.fireEvent(hit[0]!, 'click', { delta: 0, stopPropagation() {} });
+    expect(useUi.getState()).toMatchObject({ panel: 'cat', catKind: 'engineer' });
+    await r.fireEvent(r.scene.findAll((n) => n.instance.name === 'hit-cat-thief')[0]!, 'click', { delta: 0, stopPropagation() {} });
+    expect(useUi.getState().catKind).toBe('thief');
+    useUi.getState().closeAll();
+  });
+
+  it('a cat whose picture holds its own light is shown as it is painted: the island\'s tone mapping leaves it alone, a lit cat keeps it', async () => {
+    const [painted, lit] = [new MeshBasicMaterial(), new MeshStandardMaterial()];
+    const [a, b] = [skeleton(), skeleton()];
+    a.add(new Mesh(new BufferGeometry(), painted));
+    b.add(new Mesh(new BufferGeometry(), lit));
+    file.scene = b;
+    file.broken.set('cat-engineer.glb', a);
+    expect(painted.toneMapped).toBe(true);
+    await ReactThreeTestRenderer.create(<MiningCats points={route} />);
+    expect(painted.toneMapped).toBe(false);
+    expect(lit.toneMapped).toBe(true);
   });
 
   it('leaving the island gives back what each cat\'s own skeleton holds on the GPU', async () => {
@@ -260,7 +333,7 @@ describe('the cats on the island', () => {
     const r = await ReactThreeTestRenderer.create(<MiningCats points={route} />);
     await step(r, 2, 0.1);
     const mine = r.scene.findAll((n) => n.instance.name === 'cat-skin').map((n) => n.instance as SkinnedMesh);
-    expect(mine).toHaveLength(2);
+    expect(mine).toHaveLength(CATS.length);
     expect(mine[0]!.skeleton).not.toBe(mine[1]!.skeleton);
     for (const m of mine) expect(m.skeleton).not.toBe(skin.skeleton);
     const released = mine.map((m) => vi.spyOn(m.skeleton, 'dispose'));
@@ -270,15 +343,45 @@ describe('the cats on the island', () => {
     for (const spy of kept) expect(spy).not.toHaveBeenCalled();                 // the cached files stay whole
   });
 
-  it('without a route there are no cats', async () => {
-    const r = await ReactThreeTestRenderer.create(<MiningCats points={[]} />);
-    expect(groups(r)).toHaveLength(0);
+  it('the gentleman, too wide in its cape for a bridge, keeps to the ground before the bridge; the engineer alone crosses it', () => {
+    const gentleman = CATS.find((c) => c.kind === 'gentleman')!;
+    expect(gentleman.span[1]).toBeLessThanOrEqual(0.46);                        // the bridge lies past this share of the route
+    expect(engineer.span[0]).toBeGreaterThan(gentleman.span[1]);
+    expect(thief.span[1]).toBeLessThanOrEqual(0.46);
+  });
+
+  it('the miner, whose pickaxe reaches too far for a bridge, works the ground past the bridge up to Mỏ sắt; the engineer keeps the bridge', () => {
+    const miner = CATS.find((c) => c.kind === 'miner')!;
+    // The deck lies between 0.46 and 0.70 of the route (the ground climbs to the mine from there).
+    expect(engineer.span[0]).toBeLessThanOrEqual(0.51);
+    expect(engineer.span[1]).toBeGreaterThanOrEqual(0.7);
+    expect(miner.span[0]).toBeGreaterThan(engineer.span[1]);
+    expect(miner.span[0]).toBeGreaterThanOrEqual(0.74);
+    expect(miner.span[1]).toBe(1);                                              // the route ends at the mine's rim
+  });
+
+  it('the gentleman strolls upright with its card held up: the arm that holds it does not swing with the steps, and it does not creep', async () => {
+    const r = await ReactThreeTestRenderer.create(<MiningCats points={route} />);
+    const [upper, lower, free, hips, low] = [new Set<string>(), new Set<string>(), new Set<string>(), [] as number[], [] as number[]];
+    for (let i = 0; i < 40; i += 1) {
+      await step(r, 1, 0.1);
+      upper.add(turnOf(bone(r, 'gentleman', 'armR1')));
+      lower.add(turnOf(bone(r, 'gentleman', 'armR2')));
+      free.add(turnOf(bone(r, 'engineer', 'armR1')));
+      hips.push(inCat(r, 'gentleman', 'hips').y); low.push(inCat(r, 'thief', 'hips').y);
+    }
+    // Held: one turn on its shoulder and one on its forearm through the whole walk; an arm that swings takes many.
+    expect(upper.size).toBe(1);
+    expect(lower.size).toBe(1);
+    expect(free.size).toBeGreaterThan(5);
+    const mean = (v: number[]) => v.reduce((x, y) => x + y, 0) / v.length;
+    expect(mean(hips)).toBeGreaterThan(mean(low) + 0.02);                       // the thief creeps lower
   });
 
   it('a file without the skeleton draws no cat, and the other cat is still there', async () => {
     file.broken.set('cat-engineer.glb', skeleton(['footR']));
     const r = await ReactThreeTestRenderer.create(<MiningCats points={route} />);
     await step(r, 3, 0.1);
-    expect(groups(r).map((g) => g.name)).toEqual(['mining-cat-thief']);
+    expect(groups(r).map((g) => g.name).sort()).toEqual(['mining-cat-gentleman', 'mining-cat-miner', 'mining-cat-thief']);
   });
 });

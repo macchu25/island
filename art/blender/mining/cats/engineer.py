@@ -3,6 +3,9 @@ scarf, a brown backpack with a bedroll, a belt, a wrench in the right hand.
 
   blender -b --python art/blender/mining/cats/engineer.py -- --out DIR [--render DIR]
 
+NOTE: the game's cat-engineer.glb is no longer this recipe's: it is a supplied model on the same skeleton. Do not copy
+this recipe's output over it.
+
 Materials are the tight budget (8): the skin, the eyes' dark and white, the nose's pink, and four for the
 costume (YELLOW, BROWN, RUST, STEEL). So the face has no blush, and every costume part reuses one of the four.
 """

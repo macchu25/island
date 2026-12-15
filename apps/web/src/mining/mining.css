@@ -74,3 +74,79 @@
   from { transform: translateX(-140px); }
   to { transform: translateX(100vw); }
 }
+
+/* The cat's card: in the middle of the mining island, in the island's map skin (.map-ui: a wood board with a brass
+   rim). One side tells about the cat, the other shows it in 3D in a window set into the board. --rarity is the
+   colour of the cat's rarity: the tag, the window's glow and its rim. The tag's ink #2a1806 on each rarity colour
+   holds 7:1 or more (the palest pair, on the grey of "Thường", is 8.6:1). */
+.cat-layer {
+  justify-content: center;
+  align-items: center;
+  background: rgb(20 12 4 / 0.38);
+}
+.cat-card {
+  --rarity: 196 200 206;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  width: min(46rem, 100%);
+  min-height: 24rem;
+  max-height: calc(100% - 2rem);
+}
+.cat-card[data-rarity='uncommon'] { --rarity: 132 214 110; }
+.cat-card[data-rarity='rare'] { --rarity: 120 190 255; }
+.cat-card[data-rarity='epic'] { --rarity: 208 164 255; }
+.cat-card[data-rarity='legendary'] { --rarity: 255 196 92; }
+.cat-card[data-rarity='mythic'] { --rarity: 255 138 150; }
+.cat-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 26px 20px 26px 28px;
+  overflow-wrap: anywhere;
+}
+.cat-card-rarity {
+  align-self: flex-start;
+  padding: 3px 14px;
+  border-radius: 999px;
+  background: rgb(var(--rarity));
+  color: #2a1806;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.cat-card-facts {
+  display: grid;
+  gap: 14px;
+  margin-top: 4px;
+}
+.cat-card-facts dt {
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg-soft);
+}
+.cat-card-facts dd {
+  margin: 2px 0 0;
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+.cat-card-stage {
+  position: relative;
+  min-height: 22rem;
+  margin: 12px;
+  overflow: hidden;
+  border: 2px solid rgb(var(--rarity) / 0.8);
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse 70% 12% at 50% 90%, rgb(0 0 0 / 0.5), transparent 70%),
+    radial-gradient(circle at 50% 55%, rgb(var(--rarity) / 0.55), rgb(var(--rarity) / 0.14) 58%, rgb(44 27 14) 100%);
+}
+.cat-card-stage canvas {
+  display: block;
+}
+/* The close button sits over the window's corner. */
+.cat-card > .mine-card-close {
+  top: 18px;
+  right: 18px;
+}
