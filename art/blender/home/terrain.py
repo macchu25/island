@@ -458,6 +458,8 @@ def height_dry(x, z):
         h = lerp(h, POND_GROUND, 1.0 - smoothstep(POND['r'] + 0.8, POND['r'] + 4.0, d))
     if BENCH['cells']:
         h = bench_h(x, z, h)
+    if TERR.get('on'):
+        h = terrace_h(x, z, h)
     ks = {}
     sea_fade = 1.0 - smoothstep(-3.0, -0.4, shore_off(x, z))   # a plot's blend never lifts the shore's foot
     for key, p in PLOTS.items():
@@ -486,6 +488,8 @@ def height_dry(x, z):
 DOCK_BLEND = 3.2
 BENCH = dict(pts=[], cells={}, view=None)   # the hill road's level bench (filled once the roads exist)
 GRAVEL = []             # the gravel bars inside two bends (plan_gravel)
+TERR = {}               # the terraced hillside between crystal and gas (plan_terrace)
+PLACES = {}             # the planned places: clearing, pond park, hut, quarry yard, lookout, promenade
 
 
 def _pond_level():
@@ -1097,7 +1101,9 @@ plan_bench()
 
 # ---------------------------------------------------------------- plants and stones
 # At most 9,500 instances in 24 kinds and 750,000 triangles drawn (pack.mjs); a tree has at most 320 triangles.
-PINES, GROVE_TREES, BUSHES, TUFTS, FOOT_BOULDERS = 130, 60, 220, 1400, 20   # about 200 trees: the owner wants few, in groups
+PINES, GROVE_TREES, BUSHES, TUFTS, FOOT_BOULDERS = 50, 21, 220, 1400, 20
+WOOD_PINES, HILL_TREES = 80, 20     # the west pine wood, the wood hill's broadleaf wood (with the orchard's 12, the pond's 4
+                                    # and the river meadow's 3: about 205 trees)   # about 200 trees: the owner wants few, in groups
 FLOWER_PATCHES, LILIES, RIVER_REEDS = 120, 30, 200
 PINE_TIERS = 4
 KINDS_MAX = 24
@@ -1190,8 +1196,41 @@ def open_lawn(x, z, h, site, path, walk, occ=0.6):
     return walk_dist(x, z) >= walk and water_dist(x, z) > 0.6 and trail_dist(x, z) > min(path, 1.2)
 
 
+def wood_k(x, z):
+    """1 inside the west pine wood, 0 in its clearing, on the clearing's stepping-stone path and outside the wood."""
+    c = PLACES.get('clearing')
+    if not c:
+        return 0.0
+    d = math.hypot(x - c['x'], z - c['z'])
+    if d > 12.5 or d < c['r'] + 0.9 or seg_dist(x, z, c['line']) < 1.5:
+        return 0.0
+    return (1.0 - smoothstep(9.0, 12.5, d)) * smoothstep(-0.35, 0.1, n2(x * 0.2, z * 0.2, 71.0))
+
+
+def want_wood_pine(x, z, h):
+    if not wood_k(x, z) or in_strip(x, z, 1.2) or not open_lawn(x, z, h, 2.2, 2.0, 2.0, 1.0) or slope_at(x, z) > 0.85:
+        return 0.0
+    return wood_k(x, z)
+
+
+def hill_k(x, z):
+    """1 on the wood hill (its broadleaf wood), fading out past its foot."""
+    p = [p for p in PEAKS if p['name'] == 'wood'][0]
+    return 1.0 - smoothstep(p['r'] + 0.5, p['r'] + 3.0, math.hypot(x - p['x'], z - p['z']))
+
+
+def want_hill_grove(x, z, h):
+    k = hill_k(x, z)
+    if k <= 0 or in_strip(x, z, 1.6) or not open_lawn(x, z, h, 2.0, 2.2, 2.0, 1.2) or slope_at(x, z) > 0.9:
+        return 0.0
+    return k
+
+
 def want_pine(x, z, h):
     if in_strip(x, z, 1.2) or not open_lawn(x, z, h, 2.2, 2.0, 2.0, 1.0) or slope_at(x, z) > 0.85:
+        return 0.0
+    c = PLACES.get('clearing')
+    if c and math.hypot(x - c['x'], z - c['z']) < 13.0:
         return 0.0
     t, p = big_peak_t(x, z)
     if p is not None and t < 1.0 and h / p['h'] > ROCK_FROM - 0.07:
@@ -1208,7 +1247,7 @@ def want_grove(x, z, h):
     if grass < 0.85:
         return 0.0
     tk = town_k(x, z)
-    if tk > 0.35:
+    if tk > 0.35 or hill_k(x, z) > 0:
         return 0.0
     grove = smoothstep(0.05, 0.35, n2(x * 0.09, z * 0.09, 57.0))
     river = 1.0 - smoothstep(2.0, 5.0, water_dist(x, z))
@@ -1254,6 +1293,8 @@ def make_kinds():
     C.tm('soil', 'sandstone', tint=(0.5, 0.37, 0.27), label='t_soil')
     C.tm('crop_leaf', 'grass', tint=(0.42, 0.7, 0.36), label='t_crop_leaf')
     C.tm('crop_gold', 'grass', tint=(1.0, 0.84, 0.34), label='t_crop_gold')
+    C.tm('lawn', 'grass', tint=(0.52, 0.78, 0.4), label='t_lawn')
+    C.tm('wheat', 'sandstone', tint=(1.0, 0.74, 0.26), label='t_wheat')
     C.tm('crop_dark', 'grass', tint=(0.3, 0.5, 0.3), label='t_crop_dark')
     C.tm('slab', 'sandstone', tint=(1.0, 0.95, 0.86), label='t_slab')     # the avenue's slabs and kerbs, the squares' patterns
 
@@ -1353,6 +1394,9 @@ def setup_kinds():
 
 def put(kind, x, z, y, yaw=None, scale=1.0, rr=None, tilt=0.0, pitch=0.0):
     rr = rr or random
+    if y < SEA + 0.22:                          # nothing stands at the sea's edge (pack's rule)
+        print('PUT skipped %s at (%.1f, %.1f) y %.2f' % (kind, x, z, y))
+        return
     C.inst(kind, (x, -z, y), rot=(rr.uniform(-tilt, tilt), pitch + rr.uniform(-tilt, tilt), rr.uniform(0, 6.3) if yaw is None else yaw), scale=scale)
 
 
@@ -1566,6 +1610,8 @@ def place_flowers(rr):
 def place_crops(rr):
     n = 0
     for gi, g in enumerate(GARDENS):
+        if g.get('farm') or g.get('orchard'):
+            continue
         rows = int((g['D'] - 0.6) / 0.55) + 1
         for j in range(rows):
             b = -g['D'] / 2 + 0.3 + j * (g['D'] - 0.6) / max(rows - 1, 1)
@@ -1654,7 +1700,9 @@ def build_scatter():
     rr = random.Random(560)
     n = dict(
         avenue=place_avenues(rr),
+        hillWood=scatter(('broad_a', 'broad_b', 'broad_a', 'broad_c'), HILL_TREES, 513, want_hill_grove, 0.9, 1.25, sink=0.05, tilt=0.03, crown=1.25, group=5),
         groves=scatter(('broad_a', 'broad_a', 'broad_a', 'broad_b', 'broad_b', 'broad_a', 'broad_b', 'broad_c'), GROVE_TREES, 512, want_grove, 0.85, 1.2, sink=0.05, tilt=0.03, crown=1.25, group=4),
+        pineWood=scatter(('pine_a', 'pine_b', 'pine_a'), WOOD_PINES, 503, want_wood_pine, 0.85, 1.4, sink=0.05, tilt=0.04, crown=0.9, pine=True, group=7),
         pines=scatter(('pine_a', 'pine_b'), PINES, 501, want_pine, 0.8, 1.35, sink=0.05, tilt=0.04, crown=0.9, pine=True, group=6),
         bushes=scatter(('bush_a', 'bush_b'), BUSHES, 502, want_bush, 0.7, 1.25),
         tufts=scatter(('tuft_a', 'tuft_c'), TUFTS, 503, want_tuft, 0.9, 1.5, tilt=0.15),
@@ -2076,6 +2124,276 @@ def plan_gardens():
             break
 
 
+FARM_L, FARM_D = 4.6, 3.2
+FARM_CROPS = (['wheat'], ['crop_leaf'], ['wheat'], ['crop_dark', 'crop_leaf'], ['crop_leaf', 'wheat'])   # a patchwork
+ORCHARD = []            # (x, z): the orchard's trees, in rows beside the fields
+FARM = dict(cart=None, scarecrow=None)
+PLACE_CAMS = {}         # name: (x, y, z, distance, elevation): a still of each new place
+
+
+def field_free(x, z, cu, su, L, D, pad):
+    for a in (-L / 2 - pad, -L / 4, 0.0, L / 4, L / 2 + pad):
+        for b in (-D / 2 - pad, 0.0, D / 2 + pad):
+            px, pz = x + a * cu - b * su, z + a * su + b * cu
+            if (plot_gap(px, pz) < 1.5 or on_apron(px, pz, 0.5) or path_dist(px, pz) < 1.5 or walk_dist(px, pz) < 1.3
+                    or trail_dist(px, pz) < 0.9 or slope_at(px, pz) > 0.3 or shore_off(px, pz) > -4.5 or water_dist(px, pz) < 1.5
+                    or in_garden(px, pz, 0.8) or math.hypot(px - LIGHTHOUSE['x'], pz - LIGHTHOUSE['z']) < 3.5):
+                return False
+    return True
+
+
+def plan_farm():
+    """The farmland in the south-west: four or five fenced fields side by side along the avenue to the dock (one
+    patchwork, one direction), an orchard in rows beside them, a hay cart at a field's gate, a scarecrow in one."""
+    pts = [q for r in range(len(PATHS)) if PATH_ENDS[r] in (('extractor', 'dock'), ('dock', 'extractor')) for q in C.resample(PATHS[r], 1.0)]
+    ax, az = pts[0]
+    bx, bz = pts[-1]
+    ang = math.atan2(bz - az, bx - ax)
+    cu, su = math.cos(ang), math.sin(ang)
+    cands = []
+    for i in range(-58, -14):
+        for j in range(4, 40):
+            x, z = float(i), float(j)
+            if field_free(x, z, cu, su, FARM_L, FARM_D, 0.6):
+                cands.append((x, z))
+    print('FARM candidates %d' % len(cands))
+    if not cands:
+        return
+    fields = []
+    seed = max(cands, key=lambda q: -math.hypot(q[0] + 38.0, q[1] - 24.0))
+    fields.append(seed)
+    while len(fields) < 5:
+        best = None
+        for x, z in cands:
+            ok = True
+            for fx, fz in fields:
+                a = abs((x - fx) * cu + (z - fz) * su)
+                b = abs(-(x - fx) * su + (z - fz) * cu)
+                if a < FARM_L + 1.0 and b < FARM_D + 1.0:
+                    ok = False
+                    break
+            if not ok:
+                continue
+            d = min(math.hypot(x - fx, z - fz) for fx, fz in fields)
+            if best is None or d < best[0]:
+                best = (d, x, z)
+        if best is None or best[0] > FARM_L + 7.0:
+            break
+        fields.append((best[1], best[2]))
+    for n, (x, z) in enumerate(fields):
+        GARDENS.append(dict(x=x, z=z, L=FARM_L, D=FARM_D, cu=cu, su=su, farm=True, n=n))
+    # the orchard: three rows of four small trees on free grass next to the fields
+    for x, z in sorted(cands, key=lambda q: min(math.hypot(q[0] - fx, q[1] - fz) for fx, fz in fields)):
+        if field_free(x, z, cu, su, 7.5, 5.0, 0.3) and all(math.hypot(x - fx, z - fz) > 6.5 for fx, fz in fields):
+            for i in range(4):
+                for k in range(3):
+                    a, b = -3.3 + 2.2 * i, -2.0 + 2.0 * k + (0.5 if i % 2 else 0.0) - 0.25
+                    ORCHARD.append((x + a * cu - b * su, z + a * su + b * cu))
+            GARDENS.append(dict(x=x, z=z, L=7.5, D=5.0, cu=cu, su=su, orchard=True))
+            break
+    f = GARDENS[-len(fields) - (1 if ORCHARD else 0)]
+    FARM['scarecrow'] = (f['x'] + 0.4 * cu, f['z'] + 0.4 * su)
+    for g in [g for g in GARDENS if g.get('farm')][1:] + [f]:
+        for sgn in (1, -1):
+            x, z = g['x'] + (g['L'] / 2 + 1.2) * cu * sgn, g['z'] + (g['L'] / 2 + 1.2) * su * sgn
+            if field_free(x, z, cu, su, 1.2, 0.9, 0.1) and not in_garden(x, z, 0.5):
+                FARM['cart'] = (x, z, ang)
+                break
+        if FARM['cart']:
+            break
+    PLACE_CAMS['farm'] = (sum(q[0] for q in fields) / len(fields), 0.5, sum(q[1] for q in fields) / len(fields), 30, 42)
+    print('FARM fields %s orchard %d cart %s' % (json.dumps([[round(x, 1), round(z, 1)] for x, z in fields]), len(ORCHARD), FARM['cart']))
+
+
+T_N, T_W, T_U = 3, 1.9, 4.0     # the terraces: treads, each tread's depth, half its length
+
+
+def terrace_k(x, z, pad=0.0):
+    """(how much of the terracing holds at (x, z), u along the slope, v up it from the lowest wall)."""
+    t = TERR
+    dx, dz = x - t['x'], z - t['z']
+    u = dx * t['ux'] + dz * t['uz']
+    v = dx * t['vx'] + dz * t['vz']
+    k = (1.0 - smoothstep(T_U, T_U + 2.4 + pad, abs(u))) * smoothstep(-1.4 - pad, 0.0, v + 0.4) * (1.0 - smoothstep(T_N * T_W, T_N * T_W + 1.4 + pad, v))
+    return k, u, v
+
+
+def tread_h(v):
+    """The level ground at v: tread j (from v = j T_W) stands at H0 + j rise; a short ramp at each wall."""
+    t = TERR
+    j = max(0, min(T_N - 1, int(math.floor(v / T_W))))
+    hj = t['hs'][j]
+    below = t['hs'][j - 1] if j > 0 else t['hs'][0] - t['rise']
+    if v - j * T_W < 0.2:
+        return lerp(below, hj, smoothstep(-0.2, 0.2, v - j * T_W))
+    return hj
+
+
+def terrace_h(x, z, h):
+    if abs(x - TERR['x']) > 12 or abs(z - TERR['z']) > 12:
+        return h
+    k, u, v = terrace_k(x, z)
+    if k <= 0:
+        return h
+    return lerp(h, tread_h(v), k)
+
+
+def plan_terrace():
+    """The terraced hillside between the crystal and gas plots: T_N level treads up a grass slope, each held by a
+    straight dry-stone wall; u runs along the slope, v up it."""
+    cr, gs = PLOTS['crystal'], PLOTS['gas']
+    mx, mz = (cr['x'] + gs['x']) / 2, (cr['z'] + gs['z']) / 2
+    best = None
+    for i in range(-30, 12):
+        for j in range(-50, -16):
+            x, z = float(i), float(j)
+            sl = slope_at(x, z)
+            if not 0.2 < sl < 0.6:
+                continue
+            gx = height_dry(x + 0.5, z) - height_dry(x - 0.5, z)
+            gz = height_dry(x, z + 0.5) - height_dry(x, z - 0.5)
+            g = math.hypot(gx, gz) or 1.0
+            vx, vz = gx / g, gz / g
+            ux, uz = -vz, vx
+            ok = True
+            for a in (-T_U - 1.6, -T_U / 2, 0.0, T_U / 2, T_U + 1.6):
+                for b in (-1.8, 0.0, T_W * T_N / 2, T_W * T_N, T_W * T_N + 1.2):
+                    px, pz = x + a * ux + b * vx, z + a * uz + b * vz
+                    if (path_dist(px, pz) < 1.8 or plot_gap(px, pz) < 1.2 or water_dist(px, pz) < 2.0 or bench_near(px, pz) is not None
+                            or slope_at(px, pz) > 0.85):
+                        ok = False
+            if ok:
+                sc = -math.hypot(x - mx, z - mz) + 25.0 * min(sl, 0.45)
+                if best is None or sc > best[0]:
+                    best = (sc, x, z, ux, uz, vx, vz)
+    if best is None:
+        print('TERRACE none')
+        return
+    _, x, z, ux, uz, vx, vz = best
+    hs = []
+    for j in range(T_N):                             # each tread at the slope's own height across its middle
+        m = (j + 0.5) * T_W
+        hs.append(sum(height_dry(x + a * ux + m * vx, z + a * uz + m * vz) for a in (-T_U / 2, 0.0, T_U / 2)) / 3.0)
+    for j in range(1, T_N):
+        hs[j] = max(hs[j], hs[j - 1] + 0.3)
+    TERR.update(x=x, z=z, ux=ux, uz=uz, vx=vx, vz=vz, hs=hs, h0=hs[0], rise=(hs[-1] - hs[0]) / max(T_N - 1, 1), on=False)   # built up, not cut
+    cx, cz = x + vx * T_N * T_W / 2, z + vz * T_N * T_W / 2
+    PLACES['terrace'] = (cx, cz)
+    PLACE_CAMS['terrace'] = (cx, hs[1] + 0.5, cz, 18, 40)
+    print('TERRACE at (%.1f, %.1f) slope %.2f rise %.2f' % (x, z, slope_at(x, z), TERR['rise']))
+
+
+def build_terrace():
+    """The terraced garden: T_N beds built up the slope, each a dry-stone wall round a level lawn, each bed higher
+    than the one below, a strip of flowers along each bed's front."""
+    if not TERR:
+        return
+    t = TERR
+    rr = random.Random(1201)
+    P = lambda u, v: (t['x'] + u * t['ux'] + v * t['vx'], t['z'] + u * t['uz'] + v * t['vz'])
+    prev = -1e9
+    n = 0
+    for j in range(T_N):
+        v0, v1 = j * T_W - (0.15 if j else 0.0), (j + 1) * T_W
+        gs = [height(*P(u, v)) for u in (-T_U, -T_U / 2, 0, T_U / 2, T_U) for v in (v0, (v0 + v1) / 2, v1)]
+        top = max(max(gs) + 0.12, prev + 0.32)
+        bot = min(gs) - 0.2
+        us = [-T_U + 2 * T_U * k / 4 for k in range(5)]
+        for u0, u1 in zip(us, us[1:]):               # the wall, in four lengths with uneven tops
+            block('rock', (P(u0, v0), P(u0, v1)), (P(u1, v0), P(u1, v1)), (bot, bot), (top + rr.uniform(-0.03, 0.02), top + rr.uniform(-0.03, 0.02)))
+            n += 1
+        e = 0.16                                     # the lawn inside the coping
+        q = [P(-T_U + e, v0 + e), P(T_U - e, v0 + e), P(T_U - e, v1 - e), P(-T_U + e, v1 - e)]
+        add_piece('lawn', [(x, -z, top + 0.035) for x, z in q], [(0, 1, 2, 3)], up=True)
+        for k in range(16):                          # flowers along the front of the bed
+            fu = -T_U + 0.5 + (2 * T_U - 1.0) * k / 15
+            for dv in (0.45, 0.85):
+                fx, fz = P(fu + rr.uniform(-0.1, 0.1), v0 + dv)
+                put(('flowers_y', 'flowers_w', 'flowers_p')[(j + k) % 3], fx, fz, top + 0.02, scale=rr.uniform(1.0, 1.3), rr=rr)
+        prev = top
+    cx, cz = PLACES['terrace']
+    OCC.append((cx, cz, T_N * T_W / 2 + 0.8))
+    ROADS['terraceWalls'] = n
+    print('TERRACE %d wall pieces, %d beds' % (n, T_N))
+
+
+def free_spot(x, z, pad):
+    return (path_dist(x, z) > pad + 0.9 and plot_gap(x, z) > pad + 0.6 and not on_apron(x, z, pad) and trail_dist(x, z) > pad + 0.45
+            and walk_dist(x, z) > pad + 0.6 and water_dist(x, z) > pad + 0.2 and not in_garden(x, z, pad) and not in_bridge(x, z, pad)
+            and shore_off(x, z) < -1.5 - pad)
+
+
+def plan_places():
+    """Where the places go: the pine wood's clearing, the pond park's jetty, the fishing hut, the quarry yard, the
+    lookout on the meadow hill."""
+    # the clearing: the west's open spot farthest from any road
+    best = None
+    for i in range(-58, -34):
+        for j in range(-27, -3):
+            x, z = float(i), float(j)
+            if shore_off(x, z) > -7 or plot_gap(x, z) < 6 or slope_at(x, z) > 0.3 or in_garden(x, z, 4) or water_dist(x, z) < 5:
+                continue
+            d = path_dist(x, z)
+            if best is None or d > best[0]:
+                best = (d, x, z)
+    _, cx, cz = best
+    entry = None
+    for r in range(len(PATHS)):
+        for px, pz in run_pts(r, 0.5):
+            d = math.hypot(px - cx, pz - cz)
+            if entry is None or d < entry[0]:
+                entry = (d, px, pz, r)
+    _, ex, ez, er = entry
+    d = math.hypot(cx - ex, cz - ez)
+    dx, dz = (cx - ex) / d, (cz - ez) / d
+    sx, sz = ex + dx * (RUN_HALF[er] + 0.5), ez + dz * (RUN_HALF[er] + 0.5)
+    PLACES['clearing'] = dict(x=cx, z=cz, r=3.4, dx=dx, dz=dz, line=(sx, sz, cx - dx * 3.0, cz - dz * 3.0))
+    PLACE_CAMS['clearing'] = (cx, height(cx, cz), cz, 22, 45)
+    # the pond park: a jetty on the side away from the pergola and the trail's spur, benches and birches round it
+    PLACES['pond'] = dict(a=0.5 * math.pi - 0.75)
+    PLACE_CAMS['pond'] = (POND['x'], POND_LEVEL, POND['z'], 22, 42)
+    # the fishing hut at the end of the hut trail, facing the river
+    t = [t for t in TRAILS if t['name'] == 'hut'][0]
+    hx, hz = t['pts'][-1]
+    i = river_near(hx, hz)[0]
+    rx, rz = RIVER[i][0], RIVER[i][1]
+    d = math.hypot(rx - hx, rz - hz)
+    fx, fz = (rx - hx) / d, (rz - hz) / d
+    PLACES['hut'] = dict(x=hx - fx * 0.5, z=hz - fz * 0.5, fx=fx, fz=fz, river=i)
+    PLACE_CAMS['hut'] = (hx, 1.0, hz, 18, 40)
+    # the quarry yard: free level ground near the quarry plot
+    q = PLOTS['quarry']
+    best = None
+    for k in range(48):
+        a = 2 * math.pi * k / 48
+        for dd in (3.6, 4.4, 5.2, 6.0, 7.0, 8.0):
+            x, z = q['x'] + (q['r'] + dd) * math.cos(a), q['z'] + (q['r'] + dd) * math.sin(a)
+            if plot_gap(x, z) > 3.5 and all(free_spot(x + ox, z + oz, 0.3) and slope_at(x + ox, z + oz) < 0.3 for ox, oz in ((0, 0), (2.4, 0), (-2.4, 0), (0, 2.4), (0, -2.4))):
+                if best is None or dd < best[0]:
+                    best = (dd, x, z, a)
+    if best:
+        _, x, z, a = best
+        PLACES['yard'] = dict(x=x, z=z, a=a)
+        PLACE_CAMS['yard'] = (x, height(x, z), z, 18, 40)
+    # the lookout at the end of the lookout trail (the meadow hill's top)
+    t = [t for t in TRAILS if t['name'] == 'lookout'][0]
+    lx, lz = t['pts'][-1]
+    bx, bz = t['pts'][-6]
+    PLACES['lookout'] = dict(x=lx, z=lz, ea=math.atan2(bz - lz, bx - lx))
+    PLACE_CAMS['lookout'] = (lx, height(lx, lz), lz, 16, 40)
+    t = [t for t in TRAILS if t['name'] == 'promenade'][0]
+    m = t['pts'][len(t['pts']) // 2]
+    PLACE_CAMS['promenade'] = (m[0], 0.5, m[1], 30, 40)
+    print('PLACES %s' % json.dumps({k: [round(v['x'], 1), round(v['z'], 1)] for k, v in PLACES.items() if isinstance(v, dict) and 'x' in v}))
+
+
+def seg_dist(x, z, line):
+    ax, az, bx, bz = line
+    vx, vz = bx - ax, bz - az
+    t = max(0.0, min(1.0, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz or 1.0)))
+    return math.hypot(x - ax - vx * t, z - az - vz * t)
+
+
 def plan_stepping():
     """Five stepping stones across the upper river, away from the bridges and the pool."""
     best = None
@@ -2095,9 +2413,12 @@ def plan_stepping():
 
 
 def plan_site():
+    plan_terrace()
     plan_gravel()
     plan_walk_xz()
     plan_gardens()
+    plan_farm()
+    plan_places()
     plan_stepping()
     FOAM_AT.extend((x, z, 0.9) for x, z, _, _ in STEPPING)
     FOAM_AT.extend((RIVER[i][0], RIVER[i][1], 1.2) for i in range(4, len(RIVER)) if RIVER[i - 1][2] - RIVER[i][2] > 0.2)   # steps
@@ -2106,7 +2427,7 @@ def plan_site():
 
 
 # ---------------------------------------------------------------- woodwork, stone and props (the 'pier' node)
-PROPS = dict(lanterns=0, bollards=0, signposts=0, planters=0, avenueLamps=0, gates=0, pergolas=0, markers=0, crates=0, barrels=0, boats=0, benches=0, wells=0, gardens=0, mills=0,
+PROPS = dict(hut=0, yard=0, lookout=0, farm=0, lanterns=0, bollards=0, signposts=0, planters=0, avenueLamps=0, gates=0, pergolas=0, markers=0, crates=0, barrels=0, boats=0, benches=0, wells=0, gardens=0, mills=0,
              lighthouses=0, woodstacks=0, shoreBlocks=0, seaRocks=0, steps=0, clear=1e9, boatFloor=0.0)
 GLOWS = []
 BOAT_FLOOR = 0.09
@@ -3239,7 +3560,9 @@ def build_mill():
     north = sorted(BRIDGE_PLAN, key=lambda bp: bp['z'])[:2]
     i0, i1 = sorted(river_near(bp['x'], bp['z'])[0] for bp in north)
     mid = (i0 + i1) // 2
-    cands = sorted((i for i in range(i0 + 8, i1 - 7) if all(abs(i - g['i']) > 14 for g in GRAVEL)), key=lambda i: abs(i - mid))
+    hut = [t for t in TRAILS if t['name'] == 'hut'][0]['pts'][-1]
+    cands = sorted((i for i in range(i0 + 8, i1 - 7) if all(abs(i - g['i']) > 14 for g in GRAVEL)
+                    and math.hypot(RIVER[i][0] - hut[0], RIVER[i][1] - hut[1]) > 10.0), key=lambda i: abs(i - mid))
     for i in cands:
         x0, z0, level, half = RIVER[i]
         tx, tz = river_tangent(x0, z0)
@@ -3424,8 +3747,25 @@ def build_plaza_props():
             break
 
 
-def fence(at, L, D, gate_b=None, gate_w=0.6, post=0.8):
-    """A timber post-and-rail fence round the rectangle +-L/2 x +-D/2 of the frame `at`, a gate gap at b = gate_b."""
+def square_post(mkey, x, z, w, h0, h1, cu=1.0, su=0.0):
+    """A square column without a bottom (10 triangles), its sides along (cu, su)."""
+    def at(a, b):
+        return (x + a * cu - b * su, z + a * su + b * cu)
+    block(mkey, (at(-w / 2, -w / 2), at(-w / 2, w / 2)), (at(w / 2, -w / 2), at(w / 2, w / 2)), (h0, h0), (h1, h1))
+
+
+def beam(mkey, p0, p1, y0, y1, w, t):
+    """A rail from p0 (centre height y0) to p1 (y1), w wide and t deep, without a bottom (10 triangles)."""
+    dx, dz = p1[0] - p0[0], p1[1] - p0[1]
+    ln = math.hypot(dx, dz) or 1.0
+    nx, nz = -dz / ln * w / 2, dx / ln * w / 2
+    block(mkey, ((p0[0] - nx, p0[1] - nz), (p0[0] + nx, p0[1] + nz)), ((p1[0] - nx, p1[1] - nz), (p1[0] + nx, p1[1] + nz)),
+          (y0 - t / 2, y1 - t / 2), (y0 + t / 2, y1 + t / 2))
+
+
+def fence(at, L, D, gate_b=None, gate_w=0.6, post=1.15):
+    """A timber post-and-rail fence round the rectangle +-L/2 x +-D/2 of the frame `at`, a gate gap at b = gate_b
+    (about 26 triangles a metre)."""
     sides = [((-L / 2, -D / 2), (L / 2, -D / 2)), ((L / 2, -D / 2), (L / 2, D / 2)), ((L / 2, D / 2), (-L / 2, D / 2)), ((-L / 2, D / 2), (-L / 2, -D / 2))]
     for (a0, b0), (a1, b1) in sides:
         ln = math.hypot(a1 - a0, b1 - b0)
@@ -3435,14 +3775,12 @@ def fence(at, L, D, gate_b=None, gate_w=0.6, post=0.8):
             x0, z0 = at(pa, pb)
             x1, z1 = at(qa, qb)
             h0, h1 = height(x0, z0), height(x1, z1)
-            C.box((x0, -z0, h0 + 0.33), (0.09, 0.09, 0.76), 'timber_dark', G)
+            square_post('timber_dark', x0, z0, 0.1, h0 - 0.1, h0 + 0.72)
             ma, mb = (pa + qa) / 2, (pb + qb) / 2
             if gate_b is not None and abs(mb - gate_b) < 0.01 and abs(ma) < gate_w:
                 continue                            # the gate
-            d = math.hypot(x1 - x0, z1 - z0)
-            yaw, pitch = math.atan2(-(z1 - z0), x1 - x0), -math.atan2(h1 - h0, d)
             for up in (0.3, 0.58):
-                C.box(((x0 + x1) / 2, -(z0 + z1) / 2, (h0 + h1) / 2 + up), (d + 0.06, 0.05, 0.07), 'timber', G, rot=(0, pitch, yaw))
+                beam('timber', (x0, z0), (x1, z1), h0 + up, h1 + up, 0.05, 0.07)
 
 
 def soil_bed(at, L, D, crop, row=0.55):
@@ -3513,8 +3851,242 @@ def build_gardens():
         gate_b = D / 2 if path_dist(g['x'] - su * D / 2, g['z'] + cu * D / 2) < path_dist(g['x'] + su * D / 2, g['z'] - cu * D / 2) else -D / 2
         at = frame(g['x'], g['z'], cu, su)
         fence(at, L, D, gate_b)
-        soil_bed(at, L - 0.5, D - 0.5, crops[gi % len(crops)])
+        if g.get('farm'):
+            soil_bed(at, L - 0.5, D - 0.5, FARM_CROPS[g['n'] % len(FARM_CROPS)], row=0.5)
+        elif not g.get('orchard'):
+            soil_bed(at, L - 0.5, D - 0.5, crops[gi % len(crops)])
         prop_at('gardens', g['x'], g['z'], max(L, D) / 2)
+    build_farm()
+
+
+def build_farm():
+    """The orchard's trees in rows, a hay cart at a field's end, a scarecrow in the first field."""
+    rr = random.Random(977)
+    for x, z in ORCHARD:
+        sc = rr.uniform(0.5, 0.6)
+        put('broad_a' if rr.random() < 0.7 else 'broad_c', x, z, height(x, z) - 0.05, scale=sc, rr=rr, tilt=0.02)
+        add_tree(x, z, 1.25 * sc, False)
+    if FARM['cart']:
+        x, z, ang = FARM['cart']
+        cu, su = math.cos(ang), math.sin(ang)
+        at = frame(x, z, cu, su)
+        h = height(x, z)
+        y = h + 0.55
+        block('timber', (at(-0.6, -0.4), at(-0.6, 0.4)), (at(0.6, -0.4), at(0.6, 0.4)), (y - 0.08, y - 0.08), (y, y))
+        for b in (-0.42, 0.42):                      # the sides and the wheels
+            beam('timber_dark', at(-0.6, b), at(0.6, b), y + 0.1, y + 0.1, 0.05, 0.2)
+            wx, wz = at(0.0, b * 1.12)
+            C.cyl((wx, -wz, h + 0.4), 0.4, 0.07, 'timber_dark', G, verts=8, rot=(math.pi / 2, 0, -ang + math.pi / 2), smooth=False)
+        for b in (-0.25, 0.25):                      # the shafts, resting on the ground
+            beam('timber', at(0.6, b), at(1.7, b * 0.7), y - 0.05, h + 0.06, 0.06, 0.06)
+        o = C.sphere((x, -z, y + 0.1), 0.62, 'crop_gold', G, segs=7, rings=4, scale=(1.0, 0.68, 0.5))
+        C.lumpy(o, 0.05, 5.0, 978)
+        o.rotation_euler = (0, 0, -ang)
+        prop_at('farm', x, z, 1.8)
+    if FARM['scarecrow']:
+        x, z = FARM['scarecrow']
+        h = height(x, z)
+        square_post('timber_dark', x, z, 0.08, h - 0.1, h + 1.55)
+        f = [g for g in GARDENS if g.get('farm')][0]
+        beam('timber_dark', (x - 0.55 * f['su'], z + 0.55 * f['cu']), (x + 0.55 * f['su'], z - 0.55 * f['cu']), h + 1.15, h + 1.15, 0.07, 0.07)
+        block('crop_gold', ((x - 0.18 * f['su'] - 0.06 * f['cu'], z + 0.18 * f['cu'] - 0.06 * f['su']), (x - 0.18 * f['su'] + 0.06 * f['cu'], z + 0.18 * f['cu'] + 0.06 * f['su'])),
+              ((x + 0.18 * f['su'] - 0.06 * f['cu'], z - 0.18 * f['cu'] - 0.06 * f['su']), (x + 0.18 * f['su'] + 0.06 * f['cu'], z - 0.18 * f['cu'] + 0.06 * f['su'])), (h + 0.75, h + 0.75), (h + 1.22, h + 1.22))
+        C.sphere((x, -z, h + 1.42), 0.15, 'crop_gold', G, segs=6, rings=4)
+        C.cyl((x, -z, h + 1.6), 0.26, 0.2, 'timber_dark', G, verts=6, r_top=0.02, smooth=False)
+
+
+def place_tree(kind, x, z, sc, rr):
+    put(kind, x, z, height(x, z) - 0.05, scale=sc, rr=rr, tilt=0.02)
+    add_tree(x, z, 1.25 * sc, False)
+
+
+def ring_spot(cx, cz, a, r0, r1, ok):
+    """The first point out from (cx, cz) along angle a, between r0 and r1, where ok(x, z) holds."""
+    r = r0
+    while r <= r1:
+        x, z = cx + r * math.cos(a), cz + r * math.sin(a)
+        if ok(x, z):
+            return x, z
+        r += 0.2
+    return None
+
+
+def stone_lantern(x, z):
+    h = min(height(x + ox, z + oz) for ox, oz in ((0.3, 0.3), (-0.3, 0.3), (0.3, -0.3), (-0.3, -0.3)))
+    square_post('rock', x, z, 0.6, h - 0.1, h + 0.16)
+    square_post('rock', x, z, 0.2, h + 0.16, h + 0.78)
+    square_post('slab', x, z, 0.44, h + 0.78, h + 1.08)
+    C.cyl((x, -z, h + 1.2), 0.42, 0.25, 'slate', G, verts=4, r_top=0.03, smooth=False, rot=(0, 0, math.pi / 4))
+
+
+def build_places():
+    """The places the walk passes: the terraced hillside, the pine wood's clearing, the pond park, the fishing hut
+    in the river meadow, the quarry yard, the promenade's lamps and benches, the lookout."""
+    rr = random.Random(1301)
+    build_terrace()
+    # the clearing in the pine wood: stepping stones in from the road, a stone lantern and a bench facing it
+    c = PLACES['clearing']
+    sx, sz, gx, gz = c['line']
+    n = int(math.hypot(gx - sx, gz - sz) / 0.75)
+    for k in range(n + 1):
+        x, z = sx + (gx - sx) * k / max(n, 1), sz + (gz - sz) * k / max(n, 1)
+        stone(x - c['dz'] * rr.uniform(-0.15, 0.15), z + c['dx'] * rr.uniform(-0.15, 0.15), 0.3, rr.uniform(0, 1), rr)
+    stone_lantern(c['x'] + c['dx'] * 1.3, c['z'] + c['dz'] * 1.3)
+    bench(c['x'] - c['dx'] * 0.9, c['z'] - c['dz'] * 0.9, c['dx'], c['dz'])
+    for k in range(14):                              # wild flowers in the clearing
+        a, d = rr.uniform(0, 2 * math.pi), rr.uniform(1.5, c['r'])
+        x, z = c['x'] + d * math.cos(a), c['z'] + d * math.sin(a)
+        put(('flowers_w', 'flowers_y')[k % 2], x, z, height(x, z) - 0.02, scale=rr.uniform(0.9, 1.3), rr=rr)
+    OCC.append((c['x'], c['z'], c['r']))
+    # the pond park: a timber jetty, two benches facing the water, four birches
+    a = PLACES['pond']['a']
+    ca, sa = math.cos(a), math.sin(a)
+    y = POND_LEVEL + 0.24
+    r0, r1 = POND['r'] + 0.5, POND['r'] - 1.7
+    at = lambda r, b: (POND['x'] + r * ca - b * sa, POND['z'] + r * sa + b * ca)
+    block('timber', (at(r0, -0.5), at(r0, 0.5)), (at(r1, -0.5), at(r1, 0.5)), (y - 0.08, y - 0.08), (y, y))
+    for r in (r1 + 0.1, (r0 + r1) / 2):
+        for b in (-0.45, 0.45):
+            px, pz = at(r, b)
+            square_post('timber_dark', px, pz, 0.12, POND_LEVEL - 0.45, y + (0.35 if r == r1 + 0.1 else -0.02))
+    okb = lambda x, z: trail_dist(x, z) > 0.85 and path_dist(x, z) > 1.6 and occ_free(x, z, 0.5) and not in_bridge(x, z, 0.5)
+    for da in (1.25, -1.35):
+        q = ring_spot(POND['x'], POND['z'], a + da, POND['r'] + 0.9, POND['r'] + 6.0, okb)
+        if q:
+            bench(q[0], q[1], POND['x'] - q[0], POND['z'] - q[1])
+    okt = lambda x, z: okb(x, z) and trail_dist(x, z) > 1.6 and tree_free(x, z, 1.1, False) and water_dist(x, z) > 1.5
+    birches = 0
+    for da in (0.55, 2.1, 3.3, 4.6):
+        q = ring_spot(POND['x'], POND['z'], a + da, POND['r'] + 2.5, POND['r'] + 8.0, okt)
+        if q:
+            place_tree('broad_b', q[0], q[1], rr.uniform(0.85, 1.0), rr)
+            birches += 1
+    # the fishing hut: timber walls on a stone footing, a slate roof, a landing stage and a rod over the water
+    hp = PLACES['hut']
+    fx, fz = hp['fx'], hp['fz']
+    ang = math.atan2(fz, fx)
+    at = frame(hp['x'], hp['z'], fx, fz)               # a toward the river, b along the bank
+    L, D = 1.7, 2.2
+    corners = [at(a_, b_) for a_ in (-L / 2, L / 2) for b_ in (-D / 2, D / 2)]
+    h0 = min(height(x, z) for x, z in corners)
+    hb = max(height(x, z) for x, z in corners)
+    block('rock', (at(-L / 2 - 0.1, -D / 2 - 0.1), at(-L / 2 - 0.1, D / 2 + 0.1)), (at(L / 2 + 0.1, -D / 2 - 0.1), at(L / 2 + 0.1, D / 2 + 0.1)), (h0 - 0.2, h0 - 0.2), (hb + 0.15, hb + 0.15))
+    wall_top = hb + 1.35
+    block('timber', (at(-L / 2, -D / 2), at(-L / 2, D / 2)), (at(L / 2, -D / 2), at(L / 2, D / 2)), (hb + 0.15, hb + 0.15), (wall_top, wall_top))
+    rx = lambda a_, b_, yy: (at(a_, b_)[0], -at(a_, b_)[1], yy)
+    roof = [rx(-L / 2 - 0.3, -D / 2 - 0.2, wall_top - 0.05), rx(L / 2 + 0.3, -D / 2 - 0.2, wall_top - 0.05), rx(L / 2 + 0.3, D / 2 + 0.2, wall_top - 0.05),
+            rx(-L / 2 - 0.3, D / 2 + 0.2, wall_top - 0.05), rx(0, -D / 2 - 0.2, wall_top + 0.85), rx(0, D / 2 + 0.2, wall_top + 0.85)]
+    add_piece('slate', roof, [(0, 3, 5, 4), (1, 2, 5, 4), (0, 1, 4), (3, 2, 5), (0, 1, 2, 3)])
+    gab = [rx(-L / 2, -D / 2 - 0.01, wall_top), rx(L / 2, -D / 2 - 0.01, wall_top), rx(0, -D / 2 - 0.01, wall_top + 0.8),
+           rx(-L / 2, D / 2 + 0.01, wall_top), rx(L / 2, D / 2 + 0.01, wall_top), rx(0, D / 2 + 0.01, wall_top + 0.8)]
+    add_piece('timber', gab, [(0, 1, 2), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)])
+    block('timber_dark', (at(-L / 2 - 0.04, -0.3), at(-L / 2 + 0.02, -0.3)), (at(-L / 2 - 0.04, 0.3), at(-L / 2 + 0.02, 0.3)), (hb + 0.15, hb + 0.15), (hb + 1.1, hb + 1.1))
+    level = RIVER[hp['river']][2]
+    e0 = L / 2 + 0.3                                 # the landing stage: from the bank out over the edge of the water
+    while e0 < 8.0 and water_dist(*at(e0 + 0.5, 0.8)) > 0.0:
+        e0 += 0.1
+    ly = level + 0.3
+    block('timber', (at(e0, 0.4), at(e0, 1.2)), (at(e0 + 1.3, 0.4), at(e0 + 1.3, 1.2)), (ly - 0.07, ly - 0.07), (ly, ly))
+    for a_ in (e0 + 1.2,):
+        for b_ in (0.45, 1.15):
+            px, pz = at(a_, b_)
+            square_post('timber_dark', px, pz, 0.1, level - 0.4, ly - 0.05)
+    beam('timber_dark', at(e0 + 1.1, 0.8), at(e0 + 2.6, 1.5), ly + 0.2, ly + 1.2, 0.03, 0.03)   # a fishing rod
+    prop_at('hut', hp['x'], hp['z'], 1.8, occ=2.0)
+    big = 0
+    okm = lambda x, z: free_spot(x, z, 0.6) and tree_free(x, z, 1.6, False) and 2.0 < water_dist(x, z) < 6.0 and math.hypot(x - hp['x'], z - hp['z']) > 3.0
+    for k in range(40):                              # large trees and a drift of flowers in the river meadow by the hut
+        if big >= 3:
+            break
+        a_, d_ = rr.uniform(0, 2 * math.pi), rr.uniform(4.0, 11.0)
+        x, z = hp['x'] + d_ * math.cos(a_), hp['z'] + d_ * math.sin(a_)
+        if okm(x, z):
+            place_tree('broad_a', x, z, rr.uniform(1.35, 1.55), rr)
+            big += 1
+    for k in range(60):
+        a_, d_ = rr.uniform(0, 2 * math.pi), rr.uniform(2.5, 8.0)
+        x, z = hp['x'] + d_ * math.cos(a_) * 1.4, hp['z'] + d_ * math.sin(a_)
+        if free_spot(x, z, 0.1) and occ_free(x, z, 0.2):
+            put(('flowers_p', 'flowers_y', 'flowers_w', 'flowers_p')[k % 4], x, z, height(x, z) - 0.02, scale=rr.uniform(1.0, 1.4), rr=rr)
+    # the quarry yard: a stepped platform of cut stone, stacks of cut blocks, a small timber crane
+    y_ = PLACES.get('yard')
+    if y_:
+        x, z, a_ = y_['x'], y_['z'], y_['a']
+        at = frame(x, z, math.cos(a_), math.sin(a_))
+        h = min(height(*at(p, q)) for p in (-1.6, 1.6) for q in (-1.2, 1.2))
+        for k, (L, D) in enumerate(((3.2, 2.4), (2.2, 1.8), (1.2, 1.2))):
+            block('slab', (at(-L / 2, -D / 2), at(-L / 2, D / 2)), (at(L / 2, -D / 2), at(L / 2, D / 2)), (h - 0.3, h - 0.3), (h + 0.3 * (k + 1), h + 0.3 * (k + 1)))
+        for p, q, nst in ((2.4, -0.6, 3), (2.5, 0.6, 2), (0.6, 2.1, 3)):   # the stacks
+            bx, bz = at(p, q)
+            hh = height(bx, bz)
+            for j in range(nst):
+                ya = a_ + rr.uniform(-0.15, 0.15)
+                ca_, sa_ = math.cos(ya), math.sin(ya)
+                bt = frame(bx, bz, ca_, sa_)
+                block('slab', (bt(-0.38, -0.27), bt(-0.38, 0.27)), (bt(0.38, -0.27), bt(0.38, 0.27)), (hh - 0.05 + 0.42 * j, hh - 0.05 + 0.42 * j), (hh + 0.37 + 0.42 * j, hh + 0.37 + 0.42 * j))
+        mx, mz = at(-1.2, -1.6)                      # the crane: a mast, a boom, a rope and a block on it
+        hm = height(mx, mz)
+        square_post('timber_dark', mx, mz, 0.16, hm - 0.1, hm + 2.8)
+        tx, tz = at(1.2, -0.4)
+        beam('timber', (mx, mz), (tx, tz), hm + 2.5, hm + 3.0, 0.1, 0.1)
+        beam('timber_dark', (mx, mz), at(-0.3, -1.1), hm + 1.2, hm + 2.5, 0.06, 0.06)
+        square_post('iron', tx, tz, 0.025, h + 1.55, hm + 2.98)
+        square_post('slab', tx, tz, 0.42, h + 1.15, h + 1.55)
+        prop_at('yard', x, z, 2.9, occ=3.0)
+    # the promenade: a lantern every 9 along the coast footpath, a bench every 18 on the sea side
+    t = [t for t in TRAILS if t['name'] == 'promenade'][0]
+    pts = C.resample(t['pts'], 0.5)
+    lamps = benches = 0
+    for k in range(6, len(pts) - 6, 12):
+        x0, z0 = pts[k - 1]
+        x1, z1 = pts[k + 1]
+        tx_, tz_ = (x1 - x0), (z1 - z0)
+        ln = math.hypot(tx_, tz_) or 1.0
+        nx, nz = -tz_ / ln, tx_ / ln
+        sea = 1.0 if shore_off(pts[k][0] + nx, pts[k][1] + nz) > shore_off(pts[k][0] - nx, pts[k][1] - nz) else -1.0
+        if (k // 12) % 3 != 2:
+            x, z = pts[k][0] - nx * sea * 1.0, pts[k][1] - nz * sea * 1.0
+            if occ_free(x, z, 0.4) and path_dist(x, z) > 1.0 and not in_garden(x, z, 0.3):
+                lantern_post(x, z, math.atan2(nx * sea, nz * sea))
+                OCC.append((x, z, 0.5))
+                lamps += 1
+        else:
+            x, z = pts[k][0] + nx * sea * 1.1, pts[k][1] + nz * sea * 1.1
+            if not (shore_off(x, z) < -2.4 and height(x, z) > SEA + 0.4):
+                x, z = pts[k][0] - nx * sea * 1.1, pts[k][1] - nz * sea * 1.1     # on the land side, looking over the path to the sea
+            if occ_free(x, z, 0.5) and shore_off(x, z) < -2.4 and path_dist(x, z) > 1.2 and not in_garden(x, z, 0.3):
+                bench(x, z, nx * sea, nz * sea)
+                benches += 1
+    # the lookout: a round stone platform with a low parapet at the meadow hill's top
+    lk = PLACES['lookout']
+    x, z, ea = lk['x'], lk['z'], lk['ea']
+    R = 1.8
+    hs = [height(x + R * math.cos(2 * math.pi * k / 12), z + R * math.sin(2 * math.pi * k / 12)) for k in range(12)]
+    top = max(hs) + 0.45
+    C.cyl((x, -z, (min(hs) - 0.3 + top) / 2), R, top - min(hs) + 0.3, 'rock', G, verts=14, smooth=False)
+    C.cyl((x, -z, top + 0.01), R - 0.12, 0.04, 'slab', G, verts=14, smooth=False)
+    for k in range(14):
+        a0, a1 = 2 * math.pi * k / 14, 2 * math.pi * (k + 0.8) / 14
+        if abs(ang_diff(a0 + 0.2, ea)) < 0.45:
+            continue                                 # the way in
+        p = [(x + rr_ * math.cos(aa), z + rr_ * math.sin(aa)) for aa in (a0, a1) for rr_ in (R - 0.25, R)]
+        block('rock', (p[0], p[1]), (p[2], p[3]), (top, top), (top + 0.42, top + 0.42))
+    for j, st in enumerate((0.3, 0.15)):            # two steps up from the trail
+        sx_, sz_ = x + (R + 0.25 + 0.3 * j) * math.cos(ea), z + (R + 0.25 + 0.3 * j) * math.sin(ea)
+        ca_, sa_ = math.cos(ea), math.sin(ea)
+        hh = height(sx_, sz_)
+        bt = frame(sx_, sz_, ca_, sa_)
+        block('rock', (bt(-0.16, -0.5), bt(-0.16, 0.5)), (bt(0.16, -0.5), bt(0.16, 0.5)), (hh - 0.2, hh - 0.2), (top - st - 0.0 if j else top - 0.15, top - st if j else top - 0.15))
+    prop_at('lookout', x, z, R, occ=R + 0.4)
+    PROPS.update(pondBirches=birches, meadowTrees=big, promenadeLamps=lamps, promenadeBenches=benches)
+    near = {}
+    anchors = dict(farm=PLACE_CAMS['farm'][::2][:2], terrace=PLACES.get('terrace'), clearing=(c['x'], c['z']), pond=(POND['x'], POND['z']),
+                   hut=(hp['x'], hp['z']), yard=(y_['x'], y_['z']) if y_ else None, lookout=(lk['x'], lk['z']), wood=(13.0, -32.0))
+    for k, q in anchors.items():
+        if q:
+            near[k] = round(min(math.hypot(q[0] - wx, q[1] - wz) for wx, wz in WALK_XZ), 1)
+    print('PLACES walk distance %s' % json.dumps(near))
+    print('PLACES built birches %d, meadow trees %d, promenade lamps %d benches %d, yard %s' % (birches, big, lamps, benches, bool(y_)))
 
 
 def build_woodwork():
@@ -3549,6 +4121,7 @@ def build_woodwork():
     build_cargo()
     build_trails()
     build_gate_and_pergola()
+    build_places()
     flush_pieces()
     print('ROADS %s' % json.dumps(ROADS))
     if PROPS['clear'] < 0.4:
@@ -3878,6 +4451,8 @@ def render_stills(out_dir, terrain, water):
     if SILLS:
         i = SILLS[0] if isinstance(SILLS[0], int) else SILLS[0][0]
         shots.append(('sill', cam('sill', (RIVER[i][0], RIVER[i][2], RIVER[i][1]), 16, 40, lens=35)))
+    for name, (x, y, z, dist, elev) in PLACE_CAMS.items():
+        shots.append((name, cam(name, (x, y, z), dist, elev, lens=35)))
     only = C.arg('--shots', None)
     if only:
         shots = [sh for sh in shots if sh[0] in only.split(',')]

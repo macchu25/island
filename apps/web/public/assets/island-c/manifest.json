@@ -44,8 +44,8 @@
   },
   "terrain": {
     "file": "terrain.glb",
-    "tris": 161320,
-    "bytes": 2192564,
+    "tris": 166986,
+    "bytes": 2310648,
     "drawCalls": 12,
     "glows": [
       {
@@ -443,6 +443,42 @@
         "x": 8.4971,
         "y": 1.3623,
         "z": 30.7985
+      },
+      {
+        "kind": "lantern",
+        "x": 7.2937,
+        "y": 2.6593,
+        "z": 30.8002
+      },
+      {
+        "kind": "lantern",
+        "x": 1.9305,
+        "y": 2.5415,
+        "z": 34.2057
+      },
+      {
+        "kind": "lantern",
+        "x": -7.2468,
+        "y": 2.5181,
+        "z": 40.2154
+      },
+      {
+        "kind": "lantern",
+        "x": -12.0054,
+        "y": 2.4702,
+        "z": 38.2395
+      },
+      {
+        "kind": "lantern",
+        "x": -22.8715,
+        "y": 2.8214,
+        "z": 33.8189
+      },
+      {
+        "kind": "lantern",
+        "x": -27.4214,
+        "y": 2.8733,
+        "z": 35.8091
       }
     ],
     "plots": {
@@ -9012,7 +9048,11 @@
       "land": 2.3
     },
     "props": {
-      "lanterns": 19,
+      "hut": 1,
+      "yard": 1,
+      "lookout": 1,
+      "farm": 0,
+      "lanterns": 25,
       "bollards": 2,
       "signposts": 8,
       "planters": 1,
@@ -9023,9 +9063,9 @@
       "crates": 3,
       "barrels": 2,
       "boats": 1,
-      "benches": 2,
+      "benches": 7,
       "wells": 1,
-      "gardens": 3,
+      "gardens": 9,
       "mills": 1,
       "lighthouses": 1,
       "woodstacks": 1,
@@ -9033,41 +9073,45 @@
       "seaRocks": 4,
       "steps": 74,
       "clear": 0.5,
-      "boatFloor": -1.2
+      "boatFloor": -1.2,
+      "pondBirches": 4,
+      "meadowTrees": 3,
+      "promenadeLamps": 6,
+      "promenadeBenches": 2
     }
   },
   "scatter": {
     "file": "scatter.glb",
-    "bytes": 319128,
+    "bytes": 323736,
     "kinds": [
       {
         "name": "boulder-a",
-        "count": 55,
+        "count": 52,
         "tris": 80
       },
       {
         "name": "broad-a",
-        "count": 43,
+        "count": 47,
         "tris": 282
       },
       {
         "name": "broad-b",
-        "count": 26,
+        "count": 17,
         "tris": 282
       },
       {
         "name": "broad-c",
-        "count": 6,
+        "count": 11,
         "tris": 282
       },
       {
         "name": "bush-a",
-        "count": 110,
+        "count": 109,
         "tris": 192
       },
       {
         "name": "bush-b",
-        "count": 132,
+        "count": 133,
         "tris": 128
       },
       {
@@ -9077,17 +9121,17 @@
       },
       {
         "name": "flowers-p",
-        "count": 790,
+        "count": 822,
         "tris": 19
       },
       {
         "name": "flowers-w",
-        "count": 760,
+        "count": 772,
         "tris": 19
       },
       {
         "name": "flowers-y",
-        "count": 724,
+        "count": 798,
         "tris": 19
       },
       {
@@ -9107,43 +9151,45 @@
       },
       {
         "name": "pine-a",
-        "count": 69,
+        "count": 87,
         "tris": 290
       },
       {
         "name": "pine-b",
-        "count": 61,
+        "count": 42,
         "tris": 290
       },
       {
         "name": "tuft-a",
-        "count": 907,
+        "count": 902,
         "tris": 8
       },
       {
         "name": "tuft-c",
-        "count": 974,
+        "count": 979,
         "tris": 9
       }
     ],
     "placed": {
       "avenue": 14,
-      "groves": 60,
-      "pines": 130,
+      "hillWood": 20,
+      "groves": 21,
+      "pineWood": 79,
+      "pines": 50,
       "bushes": 220,
       "tufts": 1400,
       "footBoulders": 20,
       "kerbs": 1456,
-      "flowers": 2064,
+      "flowers": 2039,
       "flowerPatches": 120,
-      "flowerBeds": 167,
+      "flowerBeds": 170,
       "lilies": 30,
       "reeds": 237,
-      "bankStones": 35,
+      "bankStones": 34,
       "steppingStones": 4,
       "moss": 56
     },
     "clear": 0.63,
-    "lowest": -0.99
+    "lowest": -1.01
   }
 }
