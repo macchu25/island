@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CAMERA_LIMITS, HOME_FRAME, START_POLAR, centred, clampTarget, clampTargetInto, contentPoints, fitDistance, resizePlan, startView, SUMMIT_MIN, summitPoints, type NdcRect, type View } from '../src/island/camera';
+import { CAMERA_LIMITS, HOME_FRAME, START_POLAR, centred, clampTarget, clampTargetInto, contentPoints, fitDistance, resizePlan, startView, SUMMIT_MIN, summitPoints, panFraction, type NdcRect, type View } from '../src/island/camera';
 import { LAYOUT } from '../src/island/layout';
 
 const { cx, cz, rx, rz } = LAYOUT.island;
@@ -137,5 +137,26 @@ describe('clampTargetInto', () => {
     const out = { x: 0, z: 0 };
     expect(clampTargetInto(500, 0, out)).toBe(out);
     expect(out).toEqual(clampTarget(500, 0));
+  });
+});
+
+describe('panFraction (the pan area shrinks towards the island centre near the zoom-out limit)', () => {
+  it('is the full pan area up to 65 % of the limit, then shrinks evenly to a tenth of the island at the limit', () => {
+    expect(panFraction(44.7, 118)).toBeCloseTo(CAMERA_LIMITS.targetFraction, 9);
+    expect(panFraction(0.65 * 118, 118)).toBeCloseTo(CAMERA_LIMITS.targetFraction, 9);
+    expect(panFraction(0.825 * 118, 118)).toBeCloseTo((CAMERA_LIMITS.targetFraction + 0.1) / 2, 9);
+    expect(panFraction(118, 118)).toBeCloseTo(0.1, 9);
+    expect(panFraction(119, 118)).toBeCloseTo(0.1, 9);
+  });
+
+  it('never moves the start view, on any desktop shape', () => {
+    for (const a of [16 / 9, 64 / 27, 1.6, 4 / 3, 1.25]) {
+      const { view, maxDistance } = resizePlan(a, 45, [], false);
+      const [x, , z] = view!.target;
+      const d = Math.hypot(...view!.position.map((p, i) => p - view!.target[i]!));
+      const t = clampTargetInto(x, z, { x: 0, z: 0 }, LAYOUT.island, panFraction(d, maxDistance));
+      expect(t.x).toBeCloseTo(x, 9);
+      expect(t.z).toBeCloseTo(z, 9);
+    }
   });
 });

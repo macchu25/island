@@ -52,11 +52,26 @@ export function cameraFloor(frame: CameraFrame, x: number, z: number): number {
   return ((frame.landY ?? frame.groundY)?.(x, z) ?? 0) + CAMERA_CLEARANCE;
 }
 
-/** Nearest point inside the clamp ellipse of `island` (radial projection, exact enough for a pan limit). Writes into `out`. */
-export function clampTargetInto(x: number, z: number, out: { x: number; z: number }, island: IslandEllipse = LAYOUT.island): { x: number; z: number } {
+/** From this share of the zoom-out limit on, the pan area shrinks; at the limit, this share of the island's radii is left. */
+const PAN_FULL_UNTIL = 0.65;
+const PAN_AT_LIMIT = 0.1;
+
+/**
+ * The pan area at camera distance `d`, as a share of the island's radii, when the zoom-out limit is `max`. Zooming out
+ * keeps the target, and a home island starts beside its town, not at its centre: without this the whole view would cut
+ * the mountain tops off. Near the limit the target is drawn to the centre, the point the limit is fitted for; the rest
+ * that is left lets the player pull land out from under a HUD panel, and stays inside the spare room of FIT_MARGIN.
+ */
+export function panFraction(d: number, max: number): number {
+  const left = Math.min(1, Math.max(0, (max - d) / (max * (1 - PAN_FULL_UNTIL))));
+  return PAN_AT_LIMIT + (CAMERA_LIMITS.targetFraction - PAN_AT_LIMIT) * left;
+}
+
+/** Nearest point inside `island`'s ellipse scaled by `fraction` (radial projection, exact enough for a pan limit). Writes into `out`. */
+export function clampTargetInto(x: number, z: number, out: { x: number; z: number }, island: IslandEllipse = LAYOUT.island, fraction: number = CAMERA_LIMITS.targetFraction): { x: number; z: number } {
   const { cx, cz, rx, rz } = island;
-  const ax = rx * CAMERA_LIMITS.targetFraction;
-  const az = rz * CAMERA_LIMITS.targetFraction;
+  const ax = rx * fraction;
+  const az = rz * fraction;
   const k = Math.hypot((x - cx) / ax, (z - cz) / az);
   out.x = k <= 1 ? x : cx + (x - cx) / k;
   out.z = k <= 1 ? z : cz + (z - cz) / k;

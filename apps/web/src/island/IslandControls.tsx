@@ -2,7 +2,7 @@ import { MapControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import type { PerspectiveCamera } from 'three';
-import { CAMERA_LIMITS, cameraFloor, clampTargetInto, HOME_FRAME, resizePlan, type CameraFrame, type NdcRect } from './camera';
+import { CAMERA_LIMITS, cameraFloor, clampTargetInto, HOME_FRAME, panFraction, resizePlan, type CameraFrame, type NdcRect } from './camera';
 
 /** A camera focus comes no farther from its point than this. */
 export const FOCUS_DISTANCE = 24;
@@ -86,7 +86,9 @@ export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, foc
     const c = ref.current;
     if (!c) return;
     const t = c.target;
-    const k = clampTargetInto(t.x, t.z, scratch, frame.island);
+    // Only an island that starts on a part of itself (the home island) is drawn to its centre near the zoom-out limit.
+    const pan = frame.start ? panFraction(camera.position.distanceTo(t), c.maxDistance) : CAMERA_LIMITS.targetFraction;
+    const k = clampTargetInto(t.x, t.z, scratch, frame.island, pan);
     const dx = k.x - t.x;
     const dz = k.z - t.z;
     // The target rests on the ground (0 on a flat island): at the closest zoom the camera then stays above the

@@ -2,8 +2,8 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { act, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { Vector3 } from 'three';
-import { CAMERA_CLEARANCE, CAMERA_LIMITS, HOME_FRAME, resizePlan, type CameraFrame } from '../src/island/camera';
+import { Vector3, type PerspectiveCamera } from 'three';
+import { CAMERA_CLEARANCE, CAMERA_LIMITS, HOME_FRAME, resizePlan, summitPoints, type CameraFrame } from '../src/island/camera';
 import { FOCUS_DISTANCE, IslandControls, type CameraFocus } from '../src/island/IslandControls';
 import { miningFrame } from '../src/mining/frame';
 import { MINING_LAYOUT } from '../src/mining/layout';
@@ -84,6 +84,28 @@ describe('island camera controls', () => {
     const far = await mount(() => <IslandControls frame={wide} />);
     expect(far.orbit().maxDistance).toBeCloseTo(limit(wide), 6);
     expect(limit(wide) - limit(HOME_FRAME)).toBeGreaterThan(1);
+  });
+
+  it('zoomed out to the limit, the camera looks near the island centre, so every mountain top is on screen', async () => {
+    const m = await mount(() => <IslandControls />);
+    const c = m.orbit() as unknown as { target: Vector3; maxDistance: number; update(): void; dispatchEvent(e: { type: string }): void };
+    const cam = m.cam() as unknown as PerspectiveCamera;
+    expect(Math.hypot(c.target.x - HOME_FRAME.island.cx, c.target.z - HOME_FRAME.island.cz)).toBeGreaterThan(5);
+    // What a wheel does: the target stays, the camera goes back along the view line as far as it may.
+    await act(async () => {
+      cam.position.sub(c.target).setLength(1000).add(c.target);
+      c.update();
+      c.dispatchEvent({ type: 'change' });
+      c.update();
+    });
+    const { cx, cz, rx, rz } = HOME_FRAME.island;
+    expect(cam.position.distanceTo(c.target)).toBeCloseTo(c.maxDistance, 3);
+    expect(Math.hypot((c.target.x - cx) / rx, (c.target.z - cz) / rz)).toBeLessThanOrEqual(0.101);
+    cam.updateMatrixWorld();
+    for (const t of summitPoints()) {
+      const n = t.project(cam);
+      expect(Math.max(Math.abs(n.x), Math.abs(n.y))).toBeLessThanOrEqual(1);
+    }
   });
 
   it('a new focus moves the target there, keeps the view angle and comes no farther than FOCUS_DISTANCE', async () => {
