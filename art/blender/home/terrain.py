@@ -485,6 +485,7 @@ def height_dry(x, z):
 
 DOCK_BLEND = 3.2
 BENCH = dict(pts=[], cells={}, view=None)   # the hill road's level bench (filled once the roads exist)
+GRAVEL = []             # the gravel bars inside two bends (plan_gravel)
 
 
 def _pond_level():
@@ -626,12 +627,19 @@ def height(x, z):
     h = height_dry(x, z)
     d, level, half = river_at(x, z)
     bank = bank_of(half)
+    if d < bank + 4.0 and h > level + 0.25 and plot_gap(x, z) > BLEND + FLAT_PAD + 0.5 and fall_k(x, z) < 0.05:
+        # high land beside the river comes down to it as a grassy slope (about 40 degrees), not a cut cliff
+        h = min(h, level + 0.25 + max(0.0, d - bank) * 0.85)
     if d < bank:
         if level - RIVER_BED < h:
             h = lerp(level - RIVER_BED, h, smoothstep(0.45 * half, bank, d))
         # Where the land beside the river is lower than the water (a river along a slope), a low levee holds it.
         if d > half - 0.25 and level > SEA + 0.05 and shore_off(x, z) < WALL_OUT - 0.2:
             h = max(h, level + 0.04 - 2.0 * max(0.0, d - half - 0.25))
+    if GRAVEL:                                  # a gravel bar's bed: just under the water inside a bend
+        gk, glevel = gravel_k(x, z)
+        if gk > 0 and h < glevel - 0.05:
+            h = lerp(h, glevel - 0.05, gk)
     for bp in BRIDGE_PLAN:                      # under a bridge the bank is dug below the planks
         a = (x - bp['x']) * bp['tx'] + (z - bp['z']) * bp['tz']
         b = abs(-(x - bp['x']) * bp['tz'] + (z - bp['z']) * bp['tx'])
@@ -701,6 +709,9 @@ def ground(x, z, h, slope):
     a = n2(x * 0.11, z * 0.11, 9.0)
     b = n2(x * 0.23, z * 0.23, 3.0)
     rock = smoothstep(0.95, 1.25, slope + 0.12 * b)          # steep faces: the cliffs, the crags, the peaks' walls
+    wd = water_dist(x, z)
+    if -0.3 < wd < 2.5 and fall_k(x, z) < 0.05:              # a river's banks keep grass lips (stones and reeds on them)
+        rock = min(rock, smoothstep(1.7, 2.4, slope + 0.12 * b))
     snow = 0.0
     for p in PEAKS:
         if p['h'] < BIG_PEAK:
@@ -1086,7 +1097,7 @@ plan_bench()
 
 # ---------------------------------------------------------------- plants and stones
 # At most 9,500 instances in 24 kinds and 750,000 triangles drawn (pack.mjs); a tree has at most 320 triangles.
-PINES, GROVE_TREES, BUSHES, TUFTS, FOOT_BOULDERS = 600, 260, 220, 1400, 20
+PINES, GROVE_TREES, BUSHES, TUFTS, FOOT_BOULDERS = 130, 60, 220, 1400, 20   # about 200 trees: the owner wants few, in groups
 FLOWER_PATCHES, LILIES, RIVER_REEDS = 120, 30, 200
 PINE_TIERS = 4
 KINDS_MAX = 24
@@ -1370,9 +1381,18 @@ def add_tree(x, z, crown, pine):
     TREES.setdefault((int(math.floor(x / 4.0)), int(math.floor(z / 4.0))), []).append((x, z, crown, pine))
 
 
-def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1, crown=0.0, pine=False):
+def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1, crown=0.0, pine=False, group=1):
+    """n copies where want() says, by chance; with group > 1 each accepted spot starts a clump of up to `group`
+    (trees stand in groups, not one by one)."""
     rr = random.Random(seed)
     placed = tries = 0
+
+    def one(x, z, sc):
+        h = height(x, z)
+        put(rr.choice(kinds), x, z, h - sink, scale=sc, rr=rr, tilt=tilt)
+        if crown:
+            add_tree(x, z, crown * sc, pine)
+
     while placed < n and tries < n * 150:
         tries += 1
         x = ISL['cx'] + rr.uniform(-1.12, 1.12) * ISL['rx']
@@ -1387,10 +1407,25 @@ def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1, crown=0.0, pi
         sc = rr.uniform(smin, smax)
         if crown and not tree_free(x, z, crown * sc, pine):
             continue
-        put(rr.choice(kinds), x, z, h - sink, scale=sc, rr=rr, tilt=tilt)
-        if crown:
-            add_tree(x, z, crown * sc, pine)
+        one(x, z, sc)
         placed += 1
+        more = rr.randint(max(1, group - 2), group) - 1 if group > 1 else 0
+        for _ in range(more * 6):
+            if more <= 0 or placed >= n:
+                break
+            a, d = rr.uniform(0, 2 * math.pi), rr.uniform(1.4, 3.4) * (crown or 1.0)
+            gx, gz = x + d * math.cos(a), z + d * math.sin(a)
+            if shore_off(gx, gz) > -2.4:
+                continue
+            gh = height(gx, gz)
+            if gh < SEA + 0.45 or want(gx, gz, gh) < 0.05:
+                continue
+            gs = rr.uniform(smin, smax)
+            if crown and not tree_free(gx, gz, crown * gs, pine):
+                continue
+            one(gx, gz, gs)
+            placed += 1
+            more -= 1
     return placed
 
 
@@ -1619,8 +1654,8 @@ def build_scatter():
     rr = random.Random(560)
     n = dict(
         avenue=place_avenues(rr),
-        groves=scatter(('broad_a', 'broad_a', 'broad_a', 'broad_b', 'broad_b', 'broad_a', 'broad_b', 'broad_c'), GROVE_TREES, 512, want_grove, 0.8, 1.15, sink=0.05, tilt=0.03, crown=1.25),
-        pines=scatter(('pine_a', 'pine_b'), PINES, 501, want_pine, 0.75, 1.3, sink=0.05, tilt=0.04, crown=0.9, pine=True),
+        groves=scatter(('broad_a', 'broad_a', 'broad_a', 'broad_b', 'broad_b', 'broad_a', 'broad_b', 'broad_c'), GROVE_TREES, 512, want_grove, 0.85, 1.2, sink=0.05, tilt=0.03, crown=1.25, group=4),
+        pines=scatter(('pine_a', 'pine_b'), PINES, 501, want_pine, 0.8, 1.35, sink=0.05, tilt=0.04, crown=0.9, pine=True, group=6),
         bushes=scatter(('bush_a', 'bush_b'), BUSHES, 502, want_bush, 0.7, 1.25),
         tufts=scatter(('tuft_a', 'tuft_c'), TUFTS, 503, want_tuft, 0.9, 1.5, tilt=0.15),
         footBoulders=scatter(('boulder_a',), FOOT_BOULDERS, 511, want_foot_boulder, 0.9, 1.5, sink=0.2, tilt=0.2),
@@ -2060,6 +2095,7 @@ def plan_stepping():
 
 
 def plan_site():
+    plan_gravel()
     plan_walk_xz()
     plan_gardens()
     plan_stepping()
@@ -3074,21 +3110,23 @@ def build_sills():
         x0, z0, level, half = RIVER[i]
         up = RIVER[i - 1][2]
         tx, tz = river_tangent(x0, z0)
-        k = int(2 * half / 0.5) + 1
+        k = int(2 * half / 0.4) + 1
         for j in range(k):
             b = -half + 2 * half * j / (k - 1)
-            x, z = x0 - tz * b + tx * rr.uniform(-0.1, 0.1), z0 + tx * b + tz * rr.uniform(-0.1, 0.1)
-            if abs(b) < half - 0.3 and j % 2 == 0:
-                continue                              # gaps where the water pours through
-            rock(x, z, rr.uniform(0.28, 0.38), up + rr.uniform(0.0, 0.08), 9600 + 20 * n + j, flat=0.75, mkey='rock_wet')
-        FOAM_AT.append((x0 + tx * 0.6, z0 + tz * 0.6, 1.5))
+            x, z = x0 - tz * b + tx * rr.uniform(-0.12, 0.12), z0 + tx * b + tz * rr.uniform(-0.12, 0.12)
+            if j in (k // 2, k // 2 + (n % 2)) and k > 4:
+                continue                              # the gap where the water pours through
+            rock(x, z, rr.uniform(0.26, 0.36), up + rr.uniform(0.02, 0.1), 9600 + 20 * n + j, flat=0.7, mkey='rock')
+        for b in (-0.6 * half, 0.0, 0.6 * half):      # white water right across, below the step
+            for along in (0.5, 1.3):
+                FOAM_AT.append((x0 - tz * b + tx * along, z0 + tx * b + tz * along, 1.0))
 
 
-GRAVEL = []             # (x, z): gravel bars inside two bends
 
 
-def build_gravel_bars():
-    """A low gravel bar on the inside of the two sharpest bends (away from the bridges, sills and the mill)."""
+def plan_gravel():
+    """A gravel bar on the inside of the two sharpest bends (away from the bridges, the sills and the mill): its
+    river sample, the inside's normal and the half width there."""
     n = len(RIVER)
     turns = []
     for i in range(12, n - 12):
@@ -3098,29 +3136,47 @@ def build_gravel_bars():
         bx, bz = river_tangent(*RIVER[i + 6][:2])
         turn = math.atan2(ax * bz - az * bx, ax * bx + az * bz)
         x, z = RIVER[i][:2]
-        if in_bridge(x, z, 6.0) or any(abs(i - j) < 12 for j in SILLS) or not occ_free(x, z, 3.0):
+        if in_bridge(x, z, 6.0) or any(abs(i - j) < 12 for j in SILLS) or math.hypot(x - POOL['sx'], z - POOL['sz']) < 8.0:
             continue
         turns.append((abs(turn), i, turn))
     turns.sort(reverse=True)
-    picked = []
     for _, i, turn in turns:
-        if all(abs(i - j) > 40 for j in picked):
-            picked.append(i)
+        if all(abs(i - g['i']) > 40 for g in GRAVEL):
             x0, z0, level, half = RIVER[i]
             tx, tz = river_tangent(x0, z0)
             sgn = 1.0 if turn > 0 else -1.0             # the inside of the bend: toward the turn
-            nx, nz = -tz * sgn, tx * sgn
-            cx, cz = x0 + nx * (half - 0.45), z0 + nz * (half - 0.45)
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0)
-            o = C.reg(C._active(), 'pebble', G, smooth=False)
-            C.lumpy(o, 0.06, 4.0, 960 + i)
-            o.scale = (1.7, 0.6, 0.24)
-            o.rotation_euler = (0, 0, math.atan2(-tz, tx))
-            o.location = (cx, -cz, level + 0.07 - 0.24)
-            GRAVEL.append((cx, cz))
-            OCC.append((cx, cz, 1.6))
-        if len(picked) == 2:
+            GRAVEL.append(dict(i=i, x=x0, z=z0, nx=-tz * sgn, nz=tx * sgn, level=level, half=half))
+        if len(GRAVEL) == 2:
             break
+
+
+def gravel_k(x, z):
+    """(how much of a gravel bar's shallow bed is at (x, z), its water level): 0 off the bars."""
+    for g in GRAVEL:
+        dx, dz = x - g['x'], z - g['z']
+        if abs(dx) > 6 or abs(dz) > 6:
+            continue
+        b = dx * g['nx'] + dz * g['nz']                # toward the inside bank
+        a = -dx * g['nz'] + dz * g['nx']
+        inner = 1.0 - smoothstep(3.2, 4.2, abs(a))
+        k = inner * smoothstep(g['half'] - 1.25 + 0.25 * (a / 4.2) ** 2, g['half'] - 0.7, b)
+        if k > 0:
+            return k, g['level']
+    return 0.0, 0.0
+
+
+def build_gravel_bars():
+    """Each bar: small pebbles on its shallow bed, thick at the bank, thinning out into the water."""
+    rr = random.Random(961)
+    for g in GRAVEL:
+        for _ in range(110):
+            a = rr.uniform(-3.6, 3.6)
+            b = g['half'] - rr.uniform(0.0, 1.2) * (1.0 - 0.5 * (a / 3.6) ** 2)
+            x = g['x'] + g['nx'] * b - g['nz'] * a
+            z = g['z'] + g['nz'] * b + g['nx'] * a
+            sc = rr.uniform(0.09, 0.2)
+            put('pebble_a', x, z, max(height(x, z), g['level'] - 0.06), scale=(sc, sc * rr.uniform(0.7, 1.0), sc * 0.6), rr=rr, tilt=0.3)
+        OCC.append((g['x'] + g['nx'] * g['half'], g['z'] + g['nz'] * g['half'], 2.0))
 
 
 MOUTH = dict(i=0, x=0.0, z=0.0, level=0.0, half=1.0, tx=0.0, tz=1.0)
@@ -3183,7 +3239,7 @@ def build_mill():
     north = sorted(BRIDGE_PLAN, key=lambda bp: bp['z'])[:2]
     i0, i1 = sorted(river_near(bp['x'], bp['z'])[0] for bp in north)
     mid = (i0 + i1) // 2
-    cands = sorted(range(i0 + 8, i1 - 7), key=lambda i: abs(i - mid))
+    cands = sorted((i for i in range(i0 + 8, i1 - 7) if all(abs(i - g['i']) > 14 for g in GRAVEL)), key=lambda i: abs(i - mid))
     for i in cands:
         x0, z0, level, half = RIVER[i]
         tx, tz = river_tangent(x0, z0)
@@ -3815,7 +3871,13 @@ def render_stills(out_dir, terrain, water):
              ('waterfall', cam('fall', (POOL['sx'], POOL['slevel'] + 2.5, POOL['sz'] + 2.0), 30, 26, lens=35)),
              ('mill', cam('mill', (MILL_AT[0], 1.0, MILL_AT[1]), 24, 34, lens=35)),
              ('lighthouse', cam('lh', (LIGHTHOUSE['x'], 2.5, LIGHTHOUSE['z']), 30, 30, lens=35)),
-             ('top', cam('top', (ISL['cx'], 0, ISL['cz']), 200, 90, ortho=150))]
+             ('top', cam('top', (ISL['cx'], 0, ISL['cz']), 200, 90, ortho=150)),
+             ('mouth', cam('mouth', (MOUTH['x'], 0.0, MOUTH['z'] - 3.0), 22, 40, lens=35))]
+    if GRAVEL:
+        shots.append(('bend', cam('bend', (GRAVEL[0]['x'], 1.0, GRAVEL[0]['z']), 20, 42, lens=35)))
+    if SILLS:
+        i = SILLS[0] if isinstance(SILLS[0], int) else SILLS[0][0]
+        shots.append(('sill', cam('sill', (RIVER[i][0], RIVER[i][2], RIVER[i][1]), 16, 40, lens=35)))
     only = C.arg('--shots', None)
     if only:
         shots = [sh for sh in shots if sh[0] in only.split(',')]
