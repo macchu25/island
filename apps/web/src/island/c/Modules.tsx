@@ -11,8 +11,8 @@ import {
   type Object3D,
   type Texture,
 } from 'three';
-import { scatterCount } from '../../mining/Terrain';
 import { terrainMaterial } from '../../mining/terrainMaterial';
+import { homeScatterCount } from './plants';
 import { startView } from '../camera';
 import { e2eProbeEnabled } from '../E2EProbe';
 import { LAYOUT, type BuildingId } from '../layout';
@@ -401,7 +401,7 @@ function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; po
     const box = new Box3().setFromObject(scene);
     if (!box.isEmpty()) onTop(box.max.y);
   }, [scene, onTop]);
-  // Scatter: draw the level's share of each kind, as the mining island does (scatterCount; the export shuffled the
+  // Scatter: draw the level's share of each small kind and the same trees at every level (homeScatterCount; the export shuffled the
   // instance order, so any prefix is spread out).
   // The shadow refresh for a level change belongs to the sun (its own stage, one refresh per change). A layout
   // effect, so the new count is in place at the commit of the scene stage, never a frame later.
@@ -409,7 +409,7 @@ function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; po
     if (k !== 'scatter') return;
     scene.traverse((o) => {
       const im = o as InstancedMesh;
-      if (im.isInstancedMesh) im.count = scatterCount(im.userData.total as number, sceneLevel);
+      if (im.isInstancedMesh) im.count = homeScatterCount(im.name, im.userData.total as number, sceneLevel);
     });
   }, [scene, k, sceneLevel]);
   const drawn = <primitive object={scene} position={position ?? [0, 0, 0]} />;

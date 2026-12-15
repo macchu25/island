@@ -63,6 +63,7 @@ vi.mock('@react-three/drei', async (orig) => ({
   },
 }));
 
+import { terrainMaterial } from '../src/mining/terrainMaterial';
 import { IslandView } from '../src/island/IslandView';
 import { glowPoints, homeFrame, IslandCWorld } from '../src/island/c/IslandCScene';
 import { FLAT_NORMAL, MaterialLibrary, WHITE_MAP } from '../src/island/c/materials';
@@ -204,7 +205,7 @@ describe('island C scene', () => {
     });
     // The ground is drawn with the mining terrain material (three slot textures mixed by the file's weights).
     expect(((named(r.scene, 'ground')[0] as Mesh).material as MeshStandardMaterial).name).toBe('look:terrain');
-    expect(((named(r.scene, 'ground')[0] as Mesh).material as MeshStandardMaterial).customProgramCacheKey()).toBe('mining-terrain-2');
+    expect(((named(r.scene, 'ground')[0] as Mesh).material as MeshStandardMaterial).customProgramCacheKey()).toBe(terrainMaterial({ meadow: true }).customProgramCacheKey());
     // The classic sea and classic models are not rendered: the only `sea` is island C's flat sea.
     expect(((named(r.scene, 'sea')[0] as Mesh).material as MeshBasicMaterial).name).toBe('flat-sea');
     expect(named(r.scene, 'island-fallback')).toHaveLength(0);
