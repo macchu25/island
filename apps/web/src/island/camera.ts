@@ -78,7 +78,15 @@ function ring(pts: Vector3[], x: number, y: number, z: number, r: number, h: num
   }
 }
 
-type FrameLayout = Pick<IslandLayout, 'island' | 'buildings' | 'habitats' | 'start'>;
+type FrameLayout = Pick<IslandLayout, 'island' | 'buildings' | 'habitats' | 'start' | 'peaks'>;
+
+/** Summits higher than this are part of the whole view: the zoom-out limit shows their tops. */
+export const SUMMIT_MIN = 16;
+
+/** The summits of the layout's peaks higher than SUMMIT_MIN, at their tops (x, h, z). */
+export function summitPoints(layout: Pick<IslandLayout, 'peaks'> = LAYOUT): Vector3[] {
+  return layout.peaks.filter((k) => k.h > SUMMIT_MIN).map((k) => new Vector3(k.x, k.h, k.z));
+}
 
 /** Frame points of the plots `ids` accepts (default: all 13), each at its ground height, with room for monsters, signs and roofs. */
 export function contentPoints(ids: (id: string) => boolean = () => true, layout: FrameLayout = LAYOUT): Vector3[] {
@@ -89,14 +97,15 @@ export function contentPoints(ids: (id: string) => boolean = () => true, layout:
 }
 
 /**
- * A home-shaped island's frame from its layout: `points` is every plot (the zoom-out limit shows them all); `start` is
+ * A home-shaped island's frame from its layout: `points` is every plot and the high summits (summitPoints: the
+ * zoom-out limit shows them all, the mountain tops included; on 4:3 and 5:4 the cap may cut their tips); `start` is
  * the plots of `start` (the town and the nearest habitats); `groundY` is the ground the layout promises (layoutGround:
  * the plots' heights, blended between them). Island C replaces groundY with its terrain's smoothed height grid.
  */
 export function layoutFrame(layout: FrameLayout): CameraFrame {
   return {
     island: layout.island,
-    points: contentPoints(() => true, layout),
+    points: [...contentPoints(() => true, layout), ...summitPoints(layout)],
     start: contentPoints((id) => layout.start.includes(id), layout),
     groundY: layoutGround(layout),
   };

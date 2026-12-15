@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CAMERA_LIMITS, HOME_FRAME, START_POLAR, centred, clampTarget, clampTargetInto, contentPoints, fitDistance, resizePlan, startView, type NdcRect, type View } from '../src/island/camera';
+import { CAMERA_LIMITS, HOME_FRAME, START_POLAR, centred, clampTarget, clampTargetInto, contentPoints, fitDistance, resizePlan, startView, SUMMIT_MIN, summitPoints, type NdcRect, type View } from '../src/island/camera';
 import { LAYOUT } from '../src/island/layout';
 
 const { cx, cz, rx, rz } = LAYOUT.island;
@@ -32,8 +32,8 @@ describe('clampTarget', () => {
 describe('the home frame', () => {
   it('rings every plot at its ground height; the start set is the plots of layout.start', () => {
     const all = [...Object.values(LAYOUT.buildings), ...Object.values(LAYOUT.habitats)];
-    // 16 points at the ground and 16 at the top per plot.
-    expect(HOME_FRAME.points).toHaveLength(13 * 32);
+    // 16 points at the ground and 16 at the top per plot, then the high summits' tops.
+    expect(HOME_FRAME.points).toHaveLength(13 * 32 + summitPoints().length);
     expect(HOME_FRAME.start).toHaveLength(LAYOUT.start.length * 32);
     // The start view is the town and the spring beside it.
     expect([...LAYOUT.start].sort()).toEqual(['breeding', 'codex', 'extractor', 'market', 'spring']);
@@ -95,6 +95,24 @@ describe('resizePlan (runs on every viewport size change)', () => {
       expect(plan.maxDistance).toBeGreaterThanOrEqual(new Vector3(...start.position).distanceTo(new Vector3(...start.target)) * 1.25);
       const whole = centred(plan.maxDistance, cx, HOME_FRAME.groundY!(cx, cz), cz);
       for (const n of project(whole, w / h, contentPoints())) {
+        expect(Math.abs(n.x), `${w}x${h}`).toBeLessThanOrEqual(1);
+        expect(Math.abs(n.y), `${w}x${h}`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+  it('the zoom-out limit shows the mountain tops higher than SUMMIT_MIN too; only 4:3 and 5:4 may lose them at the cap', () => {
+    const tops = summitPoints();
+    expect(tops).toHaveLength(LAYOUT.peaks.filter((k) => k.h > SUMMIT_MIN).length);
+    expect(tops.length).toBeGreaterThan(0);
+    for (const t of tops) expect(HOME_FRAME.points.some((p) => p.equals(t))).toBe(true);
+    for (const [w, h] of [[1280, 720], [1920, 1080], [2560, 1080], [1440, 900], [1024, 768], [1280, 1024]] as const) {
+      const plan = resizePlan(w / h, 45, [], true);
+      if (plan.maxDistance >= CAMERA_LIMITS.maxDistance - 1e-9) {
+        expect(w / h, `${w}x${h} reaches the cap`).toBeLessThan(1.4);
+        continue;
+      }
+      const whole = centred(plan.maxDistance, cx, HOME_FRAME.groundY!(cx, cz), cz);
+      for (const n of project(whole, w / h, tops)) {
         expect(Math.abs(n.x), `${w}x${h}`).toBeLessThanOrEqual(1);
         expect(Math.abs(n.y), `${w}x${h}`).toBeLessThanOrEqual(1);
       }
