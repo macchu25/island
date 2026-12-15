@@ -216,7 +216,7 @@
     ["halogen", [47, 9], [43, 2], "quarry"]
   ],
   "avenue": [["dock", "extractor"], ["extractor", "breeding"], ["breeding", "codex"], ["codex", "halogen"]],
-  "bridges": { "spring-quarry": "arch", "codex-halogen": "covered", "market-halogen": "suspension" },
+  "bridges": { "spring-quarry": "suspension", "codex-halogen": "arch", "market-halogen": "covered" },
   "trails": [
     { "name": "lighthouse", "points": [[-36, 16], [-39, 22], [-36, 28], [-33, 31]] },
     { "name": "pond", "points": [[-17, 0.5], [-11, -5], [-11.5, -13], [-17, -15.5], [-23, -12.5], [-23, -5], [-17, 0.5]] },
