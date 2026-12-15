@@ -5,22 +5,28 @@
 
 Writes OUT/terrain.glb and OUT/scatter.glb (uncompressed) and OUT/sidecar.json (`@terrain`, `@scatter`);
 art/blender/home/pack.mjs compresses the files, checks them against the layout and writes manifest.json version 2.
-With --render DIR it also renders stills of the finished ground (top view, two views from the game's side) into DIR.
+With --render DIR it also renders stills (--shots whole,town,cove,waterfall,mill,lighthouse,top; --prefix NAME_).
 
-A port of art/blender/mining/terrain.py (the mining island's ground), reading apps/web/src/island/layout.json:
-  - one height field over the island outline: sea-level land in front, a ridge along the back rim that joins the
-    two back mountains (the plot `gas` sits on its saddle), the layout's peaks as mountains with ledges, rock faces
-    and crags, a cliff where high land meets the sea and a beach where low land does;
-  - every plot flat at its own `y` inside its radius (and FLAT_PAD more), blending into the land over BLEND;
-  - the layout's river cut into the land from its source on the east mountain to the sea, its surface only ever
-    going down; the pond as still water of the same kind; a timber bridge where a path crosses the river;
-  - the layout's path graph painted into the ground (trodden earth), lanterns, fences and signposts beside it;
-  - a timber pier from the dock plot out over the sea, with a moored boat.
+A port of art/blender/mining/terrain.py (the mining island's ground), reading apps/web/src/island/layout.json, dressed
+as a kept place, like the old island (not wild country):
+  - one height field over the island outline: lawn to the shore, a ridge along the back rim that joins the two back
+    mountains (the plot `gas` sits on its saddle), the layout's peaks with warm rock only on steep faces and summits
+    and snow on the two highest; grass and pines up to about two thirds of their height;
+  - a shore of dressed stone blocks in courses all round, a cliff where a peak meets the sea, one small sand cove
+    beside the dock;
+  - every plot flat at its own `y` inside its radius (and FLAT_PAD more), blending into the land over BLEND, and
+    ringed by a cobbled apron; a small cobbled square south of the breeding plot with a well and benches;
+  - the layout's river from a waterfall on the east mountain to the sea, its surface only ever going down, between
+    grass banks with stepping stones, a timber watermill and two footbridges; the pond with a stone rim and lilies;
+  - the layout's path graph as cobblestone ribbons with small kerb stones, stone steps where steep, lanterns and
+    signposts beside them, hedges or low dry-stone walls along some;
+  - fenced garden patches, flower beds and drifts in three colours, broadleaf groves and avenue trees;
+  - a stone lighthouse on the front-left headland, dressed sea rocks offshore, a timber pier with a moored boat.
 Ground kinds are not separate meshes: every vertex carries (rock, sand) weights in the second UV set and a tint in
 the vertex colour, so apps/web/src/mining/terrainMaterial.ts draws the ground unchanged.
 
-The builders below are copies of the mining recipe's (bridge, lantern, fence, signpost, crate, barrel, boat, wood
-litter, scatter export): those read the mining module's own globals (its layout, its height function), so they
+The builders below are copies of the mining recipe's (bridge, lantern, fence, signpost, crate, barrel, boat,
+scatter export): those read the mining module's own globals (its layout, its height function), so they
 cannot be imported. The helpers they call are the home island's (art/blender/island_c/build.py executed without its
 last line, as the mining recipe does).
 
@@ -62,7 +68,7 @@ PEAKS = [dict(p, seed=61.0 + 7.0 * i) for i, p in enumerate(LAYOUT['peaks'])]
 POND = LAYOUT['pond']
 TOWN = ('breeding', 'market', 'extractor', 'codex')
 
-MAX_TRIS, MAX_BYTES = 48000, 560_000
+MAX_TRIS, MAX_BYTES, MAX_DRAWS = 95000, 1_100_000, 10
 STEP = 0.5              # grid step of the ground
 BLEND = 3.0             # a plot's flat ground reaches the land's own height this far outside its flat disc
 FLAT_PAD = 0.8          # the flat disc reaches this far outside the plot's radius (a triangle across the rim stays flat)
@@ -230,12 +236,63 @@ def plot_k(p, x, z, blend=BLEND):
     return 1.0 - smoothstep(r0, r0 + blend, math.hypot(x - p['x'], z - p['z']))
 
 
-def shore_start(x, z, h):
-    """Where the land starts to fall to the sea (outline factor): a wide beach where the land is low and in front,
-    a cliff right at the rim where it is high."""
-    front = smoothstep(-0.1 * ISL['rz'], 0.5 * ISL['rz'], z - ISL['cz'])
-    low = lerp(0.86, 0.8, front)
-    return lerp(low, 0.955, smoothstep(0.8, 4.0, h))
+# The shore is a wall of dressed stone blocks all round (build_shore), as on the old island: the lawn runs up to its
+# top course, and the ground drops behind the blocks from WALL_IN to WALL_OUT (world units from the outline, + out).
+# Where high land meets the sea the same drop is a cliff face. One small sand cove beside the dock is the only beach.
+WALL_IN, WALL_OUT, WALL_BED = -2.3, -0.1, 1.6
+COVE_TH, COVE_HALF, COVE_EDGE = math.radians(153.5), math.radians(6.0), math.radians(2.0)
+
+
+def outline_param(x, z):
+    return math.atan2((z - ISL['cz']) / ISL['rz'], (x - ISL['cx']) / ISL['rx'])
+
+
+def shore_off(x, z):
+    """Signed distance from the outline along the ray from the island's centre (negative inside)."""
+    rho = math.hypot(x - ISL['cx'], z - ISL['cz'])
+    f = island_f(x, z)
+    return -1e9 if f < 1e-6 else rho - rho / f
+
+
+def cove_k(x, z):
+    """1 in the sand cove beside the dock, 0 along the stone shore."""
+    return 1.0 - smoothstep(COVE_HALF, COVE_HALF + COVE_EDGE, abs(ang_diff(outline_param(x, z), COVE_TH)))
+
+
+def mouth_points():
+    """The river's course (from the layout) where it nears the shore, run on 4 past its end: its mouth's corridor."""
+    run = C.resample(C.chaikin([tuple(p) for p in LAYOUT['river']], 3), 0.5)
+    (ax, az), (bx, bz) = run[-2], run[-1]
+    tl = math.hypot(bx - ax, bz - az)
+    run += [(bx + (bx - ax) / tl * 0.5 * i, bz + (bz - az) / tl * 0.5 * i) for i in range(1, 9)]
+    return [p for p in run if shore_off(*p) > -9.0]
+
+
+MOUTH_PTS = mouth_points()
+
+
+def mouth_k(x, z):
+    """1 in the river's mouth (a gap in the stone wall, the ground running down under the water), 0 off it."""
+    d = min(math.hypot(x - px, z - pz) for px, pz in MOUTH_PTS)
+    return 1.0 - smoothstep(2.6, 3.4, d)
+
+
+def shore_h(x, z, h):
+    """The land h brought down to the sea: behind the stone wall (or as a cliff), or as the cove's beach."""
+    s = shore_off(x, z)
+    if s < -7.0:
+        return h
+    if s < WALL_OUT:
+        wall = lerp(h, SEA - 0.08, smoothstep(WALL_IN, WALL_OUT, s))
+    else:
+        wall = lerp(SEA - 0.08, SEABED, smoothstep(WALL_OUT, WALL_BED, s))
+    k = cove_k(x, z)
+    if k > 0:
+        wall = lerp(wall, lerp(h, SEABED, smoothstep(-3.0, 0.6, s)), k)
+    k = mouth_k(x, z)                               # the river's mouth: a longer, gentler run down to the sea
+    if k > 0:
+        wall = lerp(wall, lerp(h, SEABED, smoothstep(-7.0, 0.8, s)), k)
+    return wall
 
 
 def height_land(x, z):
@@ -260,14 +317,17 @@ def height_dry(x, z):
     """The ground before the river is cut into it."""
     h = height_land(x, z)
     f = island_f(x, z)
-    h = lerp(h, SEABED, smoothstep(shore_start(x, z, h), 1.0, f))
+    h = shore_h(x, z, h)
     # level ground round the pond (before the plots: a plot's flat disc always wins)
     d = math.hypot(x - POND['x'], z - POND['z'])
     if d < POND['r'] + 4.0:
         h = lerp(h, POND_GROUND, 1.0 - smoothstep(POND['r'] + 0.8, POND['r'] + 4.0, d))
     ks = {}
+    sea_fade = 1.0 - smoothstep(-3.0, -0.4, shore_off(x, z)) * (1.0 - cove_k(x, z))   # a plot's blend never lifts the wall's foot
     for key, p in PLOTS.items():
         k = plot_k(p, x, z, DOCK_BLEND if key == 'dock' else BLEND)
+        if k < 1.0:
+            k *= sea_fade
         ks[key] = k
         if k > 0:
             h = lerp(h, p['y'], k)
@@ -340,6 +400,26 @@ def bank_of(half):
     return half + 0.8
 
 
+def shape_pool():
+    """The plunge pool where the cascade from the source lands: at the first sample where the course stops falling
+    steeply, the river widens and lies level over three samples (its own cut carves the bowl). The waterfall comes
+    down the east mountain's rock face above the source, toward its summit (ux, uz points up the face)."""
+    k = next(i for i in range(2, len(RIVER) - 4) if RIVER[i][2] - RIVER[i + 1][2] < 0.15)
+    lv = RIVER[k][2]
+    for j, wide in zip(range(k, k + 3), (1.3, 1.55, 1.25)):
+        x, z, _, h0 = RIVER[j]
+        RIVER[j] = (x, z, lv, max(h0, wide))
+    x0, z0 = RIVER[0][:2]
+    pk = [p for p in PEAKS if p['name'] == 'east'][0]
+    ux, uz = pk['x'] - x0, pk['z'] - z0
+    ul = math.hypot(ux, uz)
+    return dict(k=k, x=RIVER[k + 1][0], z=RIVER[k + 1][1], r=1.55, level=lv, sx=x0, sz=z0, slevel=RIVER[0][2], ux=ux / ul, uz=uz / ul)
+
+
+FALL_RUN, FALL_HALF = 2.8, 0.55
+POOL = shape_pool()
+
+
 def height(x, z):
     h = height_dry(x, z)
     d, level, half = river_at(x, z)
@@ -348,13 +428,19 @@ def height(x, z):
         if level - RIVER_BED < h:
             h = lerp(level - RIVER_BED, h, smoothstep(0.45 * half, bank, d))
         # Where the land beside the river is lower than the water (a river along a slope), a low levee holds it.
-        if d > half - 0.25 and level > SEA + 0.05:
+        if d > half - 0.25 and level > SEA + 0.05 and shore_off(x, z) < WALL_OUT - 0.2:
             h = max(h, level + 0.04 - 2.0 * max(0.0, d - half - 0.25))
     for bp in BRIDGE_PLAN:                      # under a bridge the bank is dug below the planks
         a = (x - bp['x']) * bp['tx'] + (z - bp['z']) * bp['tz']
         b = abs(-(x - bp['x']) * bp['tz'] + (z - bp['z']) * bp['tx'])
         if abs(a) <= bp['half'] and b < 1.9:
             h = lerp(min(h, deck_line(bp, a) - PLANK - 0.03), h, smoothstep(1.3, 1.9, b))
+    fx, fz = x - POOL['sx'], z - POOL['sz']        # the fall's runnel: a shallow groove down the face above the source
+    if abs(fx) < FALL_RUN + 2.0 and abs(fz) < FALL_RUN + 2.0:
+        a = fx * POOL['ux'] + fz * POOL['uz']
+        if 0.3 < a < FALL_RUN + 0.9:
+            b = abs(-fx * POOL['uz'] + fz * POOL['ux'])
+            h -= 0.2 * (1.0 - smoothstep(FALL_HALF * 0.6, FALL_HALF + 0.4, b)) * smoothstep(0.3, 0.9, a)
     return h
 
 
@@ -374,23 +460,14 @@ def water_dist(x, z):
 
 
 # ---------------------------------------------------------------- ground kinds
-# Ground kind and tint of each plot's surroundings. A tint multiplies the mixed textures; values are linear, at most 1.
-PLOT_LOOK = dict(
-    breeding=('grass', None), extractor=('grass', None), codex=('grass', None), market=('grass', None),
-    dock=('sand', (0.94, 0.82, 0.62)), workshop=('rock', (0.66, 0.62, 0.6)),
-    metal=('rock', (0.46, 0.4, 0.38)), quarry=('sand', (0.97, 0.92, 0.82)), crystal=('rock', (0.52, 0.44, 0.56)),
-    spring=('sand', (0.6, 0.64, 0.6)), gas=('grass', (0.86, 1.0, 0.84)), noble=('rock', (0.56, 0.6, 0.7)),
-    halogen=('grass', (0.9, 1.0, 0.72)))
-GRASS_T, GRASS_DRY_T, MEADOW_T = (0.72, 0.86, 0.56), (0.93, 0.84, 0.52), (0.8, 0.92, 0.5)
-ROCK_T, SAND_T, BEACH_T = (0.78, 0.73, 0.68), (0.94, 0.8, 0.58), (1.0, 0.9, 0.7)
-PATH_T, WET_T = (0.64, 0.5, 0.35), (0.5, 0.5, 0.44)      # trodden earth; wet gravel of the river bank
-WOOD_SHADE = 0.22       # the ground under a wood is this much darker
-
-
-def plot_reach(key, p, x, z):
-    d = math.hypot(x - p['x'], z - p['z'])
-    seed = 11.0 + 3.0 * sorted(PLOTS).index(key)
-    return 1.0 - smoothstep(p['r'] - 1.0, p['r'] + 2.5 + 1.8 * n2(x * 0.3, z * 0.3, seed), d)
+# Tints multiply the mixed textures; values are linear, at most 1. The old island's look: a rich green lawn, warm
+# pink-beige stone, no bare earth or sand inland.
+GRASS_T, GRASS_DEEP_T = (0.84, 1.0, 0.74), (0.7, 0.92, 0.62)
+ROCK_T, ROCK_WET_T = (0.97, 0.9, 0.84), (0.55, 0.52, 0.5)
+BEACH_T, SNOW_T, SOIL_T, BED_T = (1.0, 0.92, 0.76), (1.0, 1.0, 1.0), (0.42, 0.3, 0.22), (0.5, 0.52, 0.46)
+WOOD_SHADE = 0.2        # the lawn under a wood is this much darker
+SNOW_FROM = 0.85        # snow on the two highest summits above this part of their height
+ROCK_FROM = 0.64        # bare rock on the big peaks above this part of their height (and on any steep face)
 
 
 def town_k(x, z):
@@ -398,57 +475,62 @@ def town_k(x, z):
     return 1.0 - smoothstep(3.0, 9.0, min(math.hypot(x - PLOTS[k]['x'], z - PLOTS[k]['z']) - PLOTS[k]['r'] for k in TOWN))
 
 
-def beach_k(x, z, h):
-    """The sandy beach: the low shore, widest in front."""
-    f = island_f(x, z)
-    front = smoothstep(-0.05 * ISL['rz'], 0.45 * ISL['rz'], z - ISL['cz'])
-    start = lerp(0.9, 0.8, front)
-    return smoothstep(start, start + 0.05, f) * (1.0 - smoothstep(0.5, 1.6, h)) * lerp(0.6, 1.0, front)
+def in_garden(x, z, pad=0.0):
+    for g in GARDENS:
+        a = (x - g['x']) * g['cu'] + (z - g['z']) * g['su']
+        b = -(x - g['x']) * g['su'] + (z - g['z']) * g['cu']
+        if abs(a) <= g['L'] / 2 + pad and abs(b) <= g['D'] / 2 + pad:
+            return True
+    return False
+
+
+def fall_k(x, z):
+    """1 on the rock face the waterfall runs down (wet dark rock), 0 away from it."""
+    fx, fz = x - POOL['sx'], z - POOL['sz']
+    a = fx * POOL['ux'] + fz * POOL['uz']
+    if a < -1.2 or a > FALL_RUN + 1.6:
+        return 0.0
+    b = abs(-fx * POOL['uz'] + fz * POOL['ux'])
+    return (1.0 - smoothstep(FALL_HALF + 0.3, FALL_HALF + 1.3, b)) * smoothstep(-1.2, -0.2, a)
 
 
 def ground(x, z, h, slope):
     """(rock weight, sand weight, tint) of a point."""
     a = n2(x * 0.11, z * 0.11, 9.0)
     b = n2(x * 0.23, z * 0.23, 3.0)
-    beach = max(beach_k(x, z, h), 1.0 - smoothstep(-0.9, -0.3, h + 0.2 * a))
-    back = smoothstep(-0.05 * ISL['rz'], -0.45 * ISL['rz'], z - ISL['cz'])
-    # bare rock on the high ground at the back: all of it where steep, patchy on the flat ledges
-    high = smoothstep(3.5, 4.5, h + 0.8 * a) * back * lerp(0.6, 1.0, smoothstep(0.3, 0.7, slope))
-    rock = max(smoothstep(0.7, 1.05, slope + 0.15 * b), high)
-    for p in PEAKS:                                     # rock faces from about mid-height up on the big peaks
-        if p['h'] >= 4.0:
-            d = math.hypot(x - p['x'], z - p['z'])
-            if d < p['r'] * 1.05:
-                rock = max(rock, smoothstep(0.38, 0.52, h / p['h'] + 0.06 * a) * (1.0 - smoothstep(0.75 * p['r'], 1.05 * p['r'], d)))
-    sand = beach * (1.0 - rock)
-    reach = [(key, p, plot_reach(key, p, x, z)) for key, p in PLOTS.items()]
-    for key, p, w in reach:
-        if w <= 0:
+    rock = smoothstep(0.95, 1.25, slope + 0.12 * b)          # steep faces: the cliffs, the crags, the peaks' walls
+    snow = 0.0
+    for p in PEAKS:
+        if p['h'] < 4.0:
             continue
-        kind = PLOT_LOOK[key][0]
-        rock = max(rock, w) if kind == 'rock' else rock * (1 - w)
-        sand = max(sand, w) if kind == 'sand' else sand * (1 - w)
-    worn = 1.0 - smoothstep(0.85, 1.45 + 0.25 * b, path_dist(x, z))
-    bank = 1.0 - smoothstep(0.4, 1.4, water_dist(x, z) + 0.0)
-    bare = max(worn, bank)
-    rock *= 1.0 - bare
-    sand = max(sand, 0.85 * worn, 0.75 * bank)
+        d = math.hypot(x - p['x'], z - p['z'])
+        if d < p['r'] * 1.05:
+            rock = max(rock, smoothstep(ROCK_FROM - 0.03, ROCK_FROM + 0.04, h / p['h'] + 0.05 * a))
+            if p['h'] >= 11.0:
+                snow = max(snow, smoothstep(SNOW_FROM - 0.02, SNOW_FROM + 0.02, h / p['h'] + 0.03 * b))
+    rock = max(rock, fall_k(x, z))
+    beach = cove_k(x, z) * (1.0 - smoothstep(0.6, 1.4, h)) * smoothstep(-3.6, -2.6, shore_off(x, z) + 0.6 * a)
+    sand = max(beach, snow)
+    under = 1.0 - smoothstep(-0.25, 0.05, water_dist(x, z))   # the bed of the river and the pond: wet stones
+    if h < SEA - 0.05:
+        under = max(under, 1.0 - cove_k(x, z))                # the sea floor off the stone wall
+    rock = max(rock * (1.0 - snow), under * (1.0 - beach))
+    soil = 1.0 if in_garden(x, z, 0.05) else 0.0
+    sand = max(sand * (1.0 - rock), soil)
+    rock *= 1.0 - soil
     tot = rock + sand
     if tot > 1.0:
         rock, sand = rock / tot, sand / tot
     grass = 1.0 - rock - sand
-    shade = (0.92 + 0.08 * b) * (1.0 - WOOD_SHADE * grass * forest(x, z))
-    green = mix3(GRASS_T, GRASS_DRY_T, smoothstep(-0.1, 0.55, n2(x * 0.045, z * 0.045, 21.0)))
-    green = mix3(green, MEADOW_T, 0.6 * town_k(x, z))
-    sand_t = mix3(SAND_T, BEACH_T, beach)
-    tint = tuple((grass * green[i] + rock * ROCK_T[i] + sand * sand_t[i]) * shade for i in range(3))
-    for key, p, w in reach:
-        look = PLOT_LOOK[key][1]
-        if w > 0 and look:
-            tint = mix3(tint, look, w)
-    tint = mix3(tint, PATH_T, 0.9 * worn)
-    tint = mix3(tint, WET_T, 0.8 * bank)
-    if h < SEA + 0.45:                      # wet band at the water line and the sea bed
+    shade = (0.94 + 0.06 * b) * (1.0 - WOOD_SHADE * grass * forest(x, z))
+    green = mix3(GRASS_T, GRASS_DEEP_T, 0.5 * smoothstep(-0.2, 0.6, n2(x * 0.05, z * 0.05, 21.0)))
+    green = mix3(green, GRASS_DEEP_T, 0.7 * (1.0 - smoothstep(0.0, 1.6, water_dist(x, z))))   # lush river banks
+    rock_t = mix3(ROCK_T, ROCK_WET_T, max(fall_k(x, z), under))
+    sand_t = SNOW_T if snow > beach else BEACH_T
+    if soil:
+        sand_t = SOIL_T
+    tint = tuple((grass * green[i] + rock * rock_t[i] + sand * sand_t[i]) * shade for i in range(3))
+    if h < SEA + 0.45 and beach > 0:                           # the wet band of the cove
         tint = tuple(c * lerp(0.62, 1.0, smoothstep(SEA - 0.2, SEA + 0.45, h)) for c in tint)
     return rock, sand, tuple(min(1.0, max(0.0, c)) for c in tint)
 
@@ -498,12 +580,14 @@ def path_dist(x, z):
 
 
 # ---------------------------------------------------------------- plants and stones
-# At most 2,600 instances in all (pack.mjs): the counts below add up to 2,590.
-PINES, BUSHES, TUFTS, FLOWERS, PEBBLES, BOULDERS = 260, 150, 800, 520, 130, 90
-FOOT_BOULDERS = 40
-EDGING, REEDS, RIVER_STONES, SHORE_ROCKS = 280, 200, 50, 80
+# At most 4,800 instances in 22 kinds (pack.mjs).
+PINES, GROVE_TREES, BUSHES, TUFTS, FOOT_BOULDERS = 230, 110, 90, 650, 12
+FLOWER_PATCHES, LILIES, RIVER_REEDS = 46, 16, 70
 PINE_TIERS = 7
-KINDS_MAX = 14
+KINDS_MAX = 22
+STRIP_DEPTH, STRIP_TALL = 6.0, 1.2      # the strip south of a plot (the camera looks from +z): nothing taller there
+HEDGE_SIDE, AVENUE_SIDE, AVENUE_GAP = 1.85, 2.5, 4.6
+KNOLL = [p for p in PEAKS if p['name'] == 'knoll'][0]
 
 
 def slope_at(x, z, e=0.3):
@@ -527,22 +611,55 @@ def site_gap(x, z):
     return min(plot_gap(x, z), pier_gap(x, z))
 
 
-def in_front(x, z, reach):
-    """True between a plot and the camera: a tall thing there would stand in front of the monsters."""
-    return any(abs(x - p['x']) < p['r'] + 1.5 and 0 < z - p['z'] < p['r'] + reach for p in PLOTS.values())
+def in_strip(x, z, pad=0.0):
+    """True in the strip from a plot's front rim to STRIP_DEPTH south of it: anything taller than STRIP_TALL there
+    would stand between the camera and the monsters. pad widens it (a tree's crown)."""
+    return any(abs(x - p['x']) < p['r'] + pad and -pad < z - p['z'] < p['r'] + STRIP_DEPTH + pad for p in PLOTS.values())
+
+
+OCC = []                # (x, z, radius): props of the woodwork node; plants keep off them
+
+
+def occ_free(x, z, pad=0.0):
+    return all(math.hypot(x - ox, z - oz) > r + pad for ox, oz, r in OCC)
+
+
+def big_peak_t(x, z):
+    """(distance as a part of the foot radius, peak) of the nearest big peak."""
+    best = (9.0, None)
+    for p in PEAKS:
+        if p['h'] >= 4.0:
+            t = math.hypot(x - p['x'], z - p['z']) / p['r']
+            if t < best[0]:
+                best = (t, p)
+    return best
+
+
+def plan_lighthouse():
+    """On the knoll, a little toward the sea (the knoll stands at the island's front left)."""
+    dx, dz = KNOLL['x'] - ISL['cx'], KNOLL['z'] - ISL['cz']
+    dl = math.hypot(dx, dz)
+    return dict(x=KNOLL['x'] + dx / dl * 1.3, z=KNOLL['z'] + dz / dl * 1.3)
+
+
+LIGHTHOUSE = plan_lighthouse()
 
 
 def forest(x, z):
-    """0 in open meadow, 1 inside a wood: pine woods on the west side and on the knoll, patches elsewhere, none
-    in the town meadow."""
-    patch = smoothstep(0.0, 0.4, n2(x * 0.07, z * 0.07, 41.0))
+    """0 in open lawn, 1 in a wood: pines on the west side, on the knoll (round the lighthouse), up the mountains'
+    shoulders and along the back ridge below the rock; none in the town meadow."""
+    patch = smoothstep(0.05, 0.4, n2(x * 0.07, z * 0.07, 41.0))
     west = smoothstep(-15.0, -24.0, x) * smoothstep(-0.2, 0.25, n2(x * 0.11, z * 0.11, 44.0) + 0.3)
-    kn = [p for p in PEAKS if p['name'] == 'knoll'][0]
-    knoll = 1.0 - smoothstep(kn['r'] - 1.0, kn['r'] + 3.0, math.hypot(x - kn['x'], z - kn['z']))
-    v = max(0.55 * patch, west, knoll)
-    back = smoothstep(-0.05 * ISL['rz'], -0.4 * ISL['rz'], z - ISL['cz'])
-    high = smoothstep(2.4, 3.4, height(x, z)) * back                # bare rock on the high ground at the back
-    return v * (1.0 - 0.95 * town_k(x, z)) * (1.0 - 0.9 * high)
+    knoll = (1.0 - smoothstep(KNOLL['r'] - 1.0, KNOLL['r'] + 2.5, math.hypot(x - KNOLL['x'], z - KNOLL['z'])))
+    knoll *= smoothstep(2.8, 4.0, math.hypot(x - LIGHTHOUSE['x'], z - LIGHTHOUSE['z']))
+    t, p = big_peak_t(x, z)
+    shoulder = 0.0
+    if p is not None:
+        shoulder = smoothstep(0.3, 0.45, t) * (1.0 - smoothstep(0.95, 1.2, t)) * smoothstep(-0.25, 0.2, n2(x * 0.16, z * 0.16, 48.0) + 0.2)
+    back = smoothstep(-0.1 * ISL['rz'], -0.45 * ISL['rz'], z - ISL['cz'])
+    ridge = back * smoothstep(-0.2, 0.25, n2(x * 0.13, z * 0.13, 46.0))
+    v = max(0.4 * patch, west, knoll, shoulder, 0.8 * ridge)
+    return v * (1.0 - 0.97 * town_k(x, z))
 
 
 def weights(x, z, h):
@@ -550,92 +667,144 @@ def weights(x, z, h):
     return 1.0 - rock - sand, rock, sand
 
 
+def open_lawn(x, z, h, site, path, walk, occ=0.6):
+    """Cheap tests first: away from the plots, the paths, the walking route, the props, the gardens and the water."""
+    if site_gap(x, z) < site or path_dist(x, z) < path or not occ_free(x, z, occ) or in_garden(x, z, 0.6):
+        return False
+    return walk_dist(x, z) >= walk and water_dist(x, z) > 0.6
+
+
 def want_pine(x, z, h):
-    if site_gap(x, z) < 2.2 or in_front(x, z, 9.0) or path_dist(x, z) < 1.9 or slope_at(x, z) > 0.6:
+    if in_strip(x, z, 1.2) or not open_lawn(x, z, h, 2.2, 2.0, 2.0, 1.0) or slope_at(x, z) > 0.85:
+        return 0.0
+    t, p = big_peak_t(x, z)
+    if p is not None and t < 1.0 and h / p['h'] > ROCK_FROM - 0.07:
         return 0.0
     grass, _, _ = weights(x, z, h)
-    return 0.0 if grass < 0.55 else forest(x, z)
+    return 0.0 if grass < 0.75 else forest(x, z)
+
+
+def want_grove(x, z, h):
+    """Broadleaf groves in the meadows, along the river and round the town (pines keep the woods and slopes)."""
+    if h > 4.5 or in_strip(x, z, 1.6) or shore_off(x, z) > -3.5 or not open_lawn(x, z, h, 2.0, 2.2, 2.0, 1.2):
+        return 0.0
+    grass, _, _ = weights(x, z, h)
+    if grass < 0.85:
+        return 0.0
+    grove = smoothstep(0.05, 0.35, n2(x * 0.09, z * 0.09, 57.0))
+    river = 1.0 - smoothstep(2.0, 5.0, water_dist(x, z))
+    tk = town_k(x, z)
+    edge = smoothstep(0.1, 0.35, tk) * (1.0 - smoothstep(0.7, 0.95, tk))
+    return max(grove, 0.35 * river, 0.5 * edge) * (1.0 - 0.85 * forest(x, z))
 
 
 def want_bush(x, z, h):
-    if site_gap(x, z) < 1.0 or in_front(x, z, 3.5) or path_dist(x, z) < 1.4:
+    if in_strip(x, z, 0.3) or not open_lawn(x, z, h, 1.0, 1.6, 1.4, 0.5):
         return 0.0
     grass, _, _ = weights(x, z, h)
-    return 0.0 if grass < 0.35 else 0.15 + 0.85 * forest(x, z)
+    return 0.0 if grass < 0.6 else 0.12 + 0.5 * forest(x, z) + 0.4 * smoothstep(0.1, 0.4, n2(x * 0.09, z * 0.09, 57.0))
 
 
 def want_tuft(x, z, h):
-    if site_gap(x, z) < 0.4 or path_dist(x, z) < 1.1:
-        return 0.0
-    grass, _, _ = weights(x, z, h)
-    return 0.0 if grass < 0.45 else grass * (0.35 + 0.65 * (0.5 + 0.5 * n2(x * 0.21, z * 0.21, 43.0)))
-
-
-def want_flower(x, z, h):
-    if site_gap(x, z) < 0.6 or path_dist(x, z) < 1.15:
+    """A kept lawn: few tufts in the open, more at its edges (the shore's top course, wall feet, the woods)."""
+    if site_gap(x, z) < 0.5 or path_dist(x, z) < 1.2 or in_garden(x, z, 0.3) or walk_dist(x, z) < 1.05:
         return 0.0
     grass, _, _ = weights(x, z, h)
     if grass < 0.6:
         return 0.0
-    patches = smoothstep(0.0, 0.4, n2(x * 0.13, z * 0.13, 47.0))
-    return (1.0 - 0.8 * forest(x, z)) * max(0.35 * patches, town_k(x, z) * (0.35 + 0.65 * patches))
-
-
-def want_pebble(x, z, h):
-    if site_gap(x, z) < 0.3 or path_dist(x, z) < 1.0:
-        return 0.0
-    grass, _, _ = weights(x, z, h)
-    return 0.0 if grass > 0.55 else 0.8
-
-
-def want_boulder(x, z, h):
-    if site_gap(x, z) < 1.3 or in_front(x, z, 4.5) or path_dist(x, z) < 1.8:
-        return 0.0
-    grass, rock, _ = weights(x, z, h)
-    high = smoothstep(2.5, 4.5, h)                      # the bare high ground at the back
-    return max(smoothstep(0.35, 0.8, rock) * (0.25 + 0.35 * high), 0.03)
+    s = shore_off(x, z)
+    edge = smoothstep(-4.2, -2.6, s) * (1.0 - smoothstep(-2.4, -2.0, s))
+    return grass * max(0.1, 0.8 * edge, 0.55 * forest(x, z), 0.5 * (1.0 - smoothstep(0.3, 1.4, water_dist(x, z))))
 
 
 def want_foot_boulder(x, z, h):
-    """Big boulders round the foot of the big peaks, fallen from their faces."""
-    if site_gap(x, z) < 1.5 or in_front(x, z, 4.5) or path_dist(x, z) < 2.0:
+    """A few big boulders at the feet of the big peaks."""
+    if in_strip(x, z, 0.5) or not open_lawn(x, z, h, 1.5, 2.0, 2.0, 1.0):
         return 0.0
-    best = 0.0
-    for p in PEAKS:
-        if p['h'] >= 4.0:
-            t = math.hypot(x - p['x'], z - p['z']) / p['r']
-            best = max(best, smoothstep(0.55, 0.7, t) * (1.0 - smoothstep(0.95, 1.15, t)))
-    return best
+    t, p = big_peak_t(x, z)
+    return 0.0 if p is None else smoothstep(0.7, 0.8, t) * (1.0 - smoothstep(0.95, 1.1, t))
 
 
-def want_edging(x, z, h):
-    """Stones along a path's two edges, in loose runs."""
-    d = path_dist(x, z)
-    if not 1.05 <= d <= 1.6 or site_gap(x, z) < 0.3:
-        return 0.0
-    return 0.25 + 0.75 * smoothstep(-0.25, 0.2, n2(x * 0.35, z * 0.35, 53.0))
+def make_kinds():
+    """Extra shared meshes: broadleaf trees (round light green, oval mid green, autumn), a trimmed hedge, a dry-stone
+    wall, a lily pad, two crop rows, a boulder."""
+    C.tm('leaf2', 'grass', tint=(0.48, 0.74, 0.42), label='t_leaf2')
+    C.tm('autumn', 'sandstone', tint=(1.0, 0.6, 0.3), label='t_autumn')
+    C.tm('trunk_ss', 'sandstone', tint=(0.36, 0.27, 0.22), label='t_trunk_ss')
+    C.tm('hedge', 'grass', tint=(0.36, 0.58, 0.36), label='t_hedge')
+    C.tm('slate', 'slate-roof', label='t_slate')
 
+    def broadleaf(seed, mkey, trunk_key, crown_r, crown_h, trunk_h, lobes):
+        rr = random.Random(seed)
+        C.cyl((0, 0, (trunk_h + 0.5) / 2), 0.15, trunk_h + 0.5, trunk_key, 'scatter', verts=7, r_top=0.1)
+        zc = trunk_h + crown_h * 0.5
+        o = C.sphere((0, 0, zc), crown_r, mkey, 'scatter', segs=10, rings=7, scale=(1.0, 1.0, crown_h / (2 * crown_r)))
+        C.lumpy(o, 0.12 * crown_r, 2.2 / crown_r, seed)
+        for k in range(lobes):
+            a = 2 * math.pi * k / lobes + rr.uniform(-0.3, 0.3)
+            d = crown_r * rr.uniform(0.5, 0.7)
+            s = crown_r * rr.uniform(0.5, 0.65)
+            o = C.sphere((d * math.cos(a), d * math.sin(a), zc + rr.uniform(-0.35, 0.25) * crown_h * 0.5), s, mkey, 'scatter', segs=8, rings=6)
+            C.lumpy(o, 0.14 * s, 2.4 / s, seed * 7 + k)
 
-def want_reed(x, z, h):
-    d = water_dist(x, z)
-    return 1.0 if 0.05 <= d <= 1.2 and site_gap(x, z) > 0.5 and path_dist(x, z) > 1.5 else 0.0
+    C.proto('broad_a', 'trees', lambda: broadleaf(801, 'leaf', 'trunk', 1.25, 2.2, 1.5, 4))
+    C.proto('broad_b', 'trees', lambda: broadleaf(802, 'leaf2', 'trunk', 1.0, 2.9, 1.7, 3))
+    C.proto('broad_c', 'trees', lambda: broadleaf(803, 'autumn', 'trunk_ss', 1.15, 2.1, 1.45, 4))
 
+    def hedge():
+        o = C.box((0, 0, 0.3), (1.55, 0.6, 0.6), 'hedge', 'scatter', bevel=0.16, segs=3)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier='bv')
+        C.lumpy(o, 0.03, 5.0, 811)
+        for v in o.data.vertices:              # the base stays flat on the ground
+            v.co.z = max(v.co.z, -0.3)
+    C.proto('hedge', 'hedges', hedge)
 
-def want_river_stone(x, z, h):
-    d = water_dist(x, z)
-    return 1.0 if -0.35 <= d <= 0.45 and site_gap(x, z) > 0.5 and path_dist(x, z) > 1.8 else 0.0
+    def wall():
+        rr = random.Random(821)
+        x = -0.78
+        while x < 0.7:                          # bottom course
+            L = rr.uniform(0.36, 0.52)
+            C.shore_block((x + L / 2, rr.uniform(-0.02, 0.02)), rr.uniform(-0.05, 0.05), L, 0.46, 0.26, 0.24, 830 + int(x * 100))
+            x += L * 0.96
+        x = -0.75 + 0.18
+        while x < 0.62:                         # top course, offset
+            L = rr.uniform(0.32, 0.46)
+            C.shore_block((x + L / 2, rr.uniform(-0.03, 0.03)), rr.uniform(-0.08, 0.08), L, 0.38, 0.22, 0.44, 860 + int(x * 100))
+            x += L * 0.95
+    C.proto('wall', 'walls', wall)
 
+    def lily():
+        o = C.cyl((0, 0, 0.012), 0.3, 0.024, 'hedge', 'scatter', verts=10, smooth=False)
+        for v in o.data.vertices:              # a notch toward +x
+            a = math.atan2(v.co.y, v.co.x)
+            if abs(a) < 0.35 and math.hypot(v.co.x, v.co.y) > 0.05:
+                v.co.x *= 0.35
+                v.co.y *= 0.35
+    C.proto('lily', 'lilies', lily)
 
-def want_shore_rock(x, z, h):
-    """Blocks of rock along the shore where it is not a beach: the island's rocky rim."""
-    f = island_f(x, z)
-    if not 0.9 <= f <= 1.0 or h > 1.6 or site_gap(x, z) < 1.5 or path_dist(x, z) < 1.8 or in_front(x, z, 4.0):
-        return 0.0
-    return 1.0 - smoothstep(0.2, 0.6, beach_k(x, z, max(h, 0.0)))
+    def crop_a():
+        for k in range(5):
+            o = C.sphere((-0.52 + k * 0.26, 0, 0.1), 0.14, 'leaf', 'scatter', segs=7, rings=5, scale=(1.0, 1.0, 0.75))
+            C.lumpy(o, 0.03, 9.0, 840 + k)
+
+    def crop_b():
+        for k in range(6):
+            C.cyl((-0.5 + k * 0.2, 0, 0.22), 0.07, 0.44, 'sand', 'scatter', verts=5, r_top=0.015)
+    C.proto('crop_a', 'crops', crop_a)
+    C.proto('crop_b', 'crops', crop_b)
+
+    def boulder(seed):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0)
+        o = C.reg(C._active(), 'shore', 'scatter')
+        C.lumpy(o, 0.24, 1.3, seed)
+        C.lumpy(o, 0.08, 3.6, seed + 50)
+        o.scale = (1.25, 1.0, 0.72)
+        o.location = (0, 0, 0.2)
+    C.proto('boulder_a', 'boulders', lambda: boulder(401))
 
 
 def setup_kinds():
-    """The home island's plant kinds (pines, bushes, tufts, flowers, pebbles), two boulders and a block of rock."""
     C.T.set_texture_dir(C.arg('--textures-dir', None))
     C.T.make_standins(force=False)
     C.make_materials()
@@ -643,72 +812,272 @@ def setup_kinds():
     C.pine_geom = lambda seed, tiers, width, height: full(seed, min(tiers, PINE_TIERS), width, height)
     C.make_protos()
     C.pine_geom = full
-
-    def boulder(seed):
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0)
-        o = C.reg(C._active(), 'rock', 'scatter')
-        C.lumpy(o, 0.24, 1.3, seed)
-        C.lumpy(o, 0.08, 3.6, seed + 50)
-        o.scale = (1.25, 1.0, 0.72)
-        o.location = (0, 0, 0.2)
-
-    def block(seed):
-        """An angular block: a bevelled cube, a little lumpy, flat shaded."""
-        bpy.ops.mesh.primitive_cube_add(size=1.0)
-        o = C.reg(C._active(), 'rock', 'scatter', smooth=False)
-        bm = bmesh.new()
-        bm.from_mesh(o.data)
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.12, segments=1, affect='EDGES')
-        bm.to_mesh(o.data)
-        bm.free()
-        C.lumpy(o, 0.08, 2.2, seed)
-        o.scale = (1.3, 0.95, 0.75)
-        o.location = (0, 0, 0.18)
-    C.proto('boulder_a', 'boulders', lambda: boulder(401))
-    C.proto('boulder_b', 'boulders', lambda: boulder(402))
-    C.proto('block_a', 'boulders', lambda: block(403))
+    make_kinds()
     for m in list(bpy.data.materials):              # free the output names
         m.name = 'src_' + m.name
     for k, (m, _) in C.M.items():
         C.MAT_KEY[m.as_pointer()] = k
 
 
-def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1, water_min=None):
+def put(kind, x, z, y, yaw=None, scale=1.0, rr=None, tilt=0.0, pitch=0.0):
+    rr = rr or random
+    C.inst(kind, (x, -z, y), rot=(rr.uniform(-tilt, tilt), pitch + rr.uniform(-tilt, tilt), rr.uniform(0, 6.3) if yaw is None else yaw), scale=scale)
+
+
+def scatter(kinds, n, seed, want, smin, smax, sink=0.03, tilt=0.1):
     rr = random.Random(seed)
     placed = tries = 0
     while placed < n and tries < n * 150:
         tries += 1
-        x = ISL['cx'] + rr.uniform(-1.15, 1.15) * ISL['rx']
-        z = ISL['cz'] + rr.uniform(-1.15, 1.15) * ISL['rz']
-        if island_f(x, z) > 0.995:
+        x = ISL['cx'] + rr.uniform(-1.12, 1.12) * ISL['rx']
+        z = ISL['cz'] + rr.uniform(-1.12, 1.12) * ISL['rz']
+        if shore_off(x, z) > -2.4:
             continue
         h = height(x, z)
         if h < SEA + 0.45:
             continue
-        if water_min is None and water_dist(x, z) < 1.0:
-            continue
         if rr.random() > want(x, z, h):
             continue
-        C.inst(rr.choice(kinds), (x, -z, h - sink), rot=(rr.uniform(-tilt, tilt), rr.uniform(-tilt, tilt), rr.uniform(0, 6.3)),
-               scale=rr.uniform(smin, smax))
+        put(rr.choice(kinds), x, z, h - sink, scale=rr.uniform(smin, smax), rr=rr, tilt=tilt)
         placed += 1
     return placed
 
 
+def path_points(step):
+    """(x, z, tangent x, tangent z, run index) along every path, off the plots' aprons and the bridges."""
+    out = []
+    for r, run in enumerate(PATHS):
+        pts = C.resample(run, step)
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            tl = math.hypot(bx - ax, bz - az)
+            if tl < 1e-6 or on_apron(ax, az, 0.2) or in_bridge(ax, az, 0.6):
+                continue
+            out.append((ax, az, (bx - ax) / tl, (bz - az) / tl, r))
+    return out
+
+
+def place_avenues(rr):
+    """Avenue trees on both sides of the low paths, staggered, every AVENUE_GAP."""
+    n = 0
+    for r, run in enumerate(PATHS):
+        pts = C.resample(run, 0.5)
+        since = AVENUE_GAP * 0.6
+        side = 1 if r % 2 else -1
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            since += 0.5
+            if since < AVENUE_GAP / 2:
+                continue
+            tl = math.hypot(bx - ax, bz - az)
+            tx, tz = (bx - ax) / tl, (bz - az) / tl
+            x, z = ax - tz * side * AVENUE_SIDE, az + tx * side * AVENUE_SIDE
+            h = height(x, z)
+            if h > 3.6 or forest(x, z) > 0.5 or in_strip(x, z, 1.3) or shore_off(x, z) > -3.0 or not open_lawn(x, z, h, 1.8, AVENUE_SIDE - 0.25, 1.9, 0.9):
+                continue
+            n += 1
+            kind = 'broad_c' if n % 4 == 0 else ('broad_a' if n % 3 else 'broad_b')
+            put(kind, x, z, h - 0.05, scale=rr.uniform(0.85, 1.05), rr=rr, tilt=0.03)
+            OCC.append((x, z, 0.4))
+            since, side = 0.0, -side
+    return n
+
+
+def place_edges(rr):
+    """Trimmed hedges along some paths in the town, low dry-stone walls along some paths in the country."""
+    counts = dict(hedges=0, walls=0)
+    for r, run in enumerate(PATHS):
+        mid = run[len(run) // 2]
+        kind = 'hedge' if town_k(*mid) > 0.3 else 'wall'
+        pts = C.resample(run, 1.55)
+        for side in (-1, 1):
+            for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+                tl = math.hypot(bx - ax, bz - az)
+                tx, tz = (bx - ax) / tl, (bz - az) / tl
+                cx, cz = (ax + bx) / 2 - tz * side * HEDGE_SIDE, (az + bz) / 2 + tx * side * HEDGE_SIDE
+                if n2(cx * 0.12, cz * 0.12, 71.0 + 5.0 * side + r) < -0.3:
+                    continue
+                ends = [(cx - tx * 0.78, cz - tz * 0.78), (cx + tx * 0.78, cz + tz * 0.78)]
+                if on_apron(cx, cz, 0.3) or in_bridge(cx, cz, 1.5) or shore_off(cx, cz) > -3.0:
+                    continue
+                if not all(open_lawn(x, z, 0.0, 0.8, HEDGE_SIDE - 0.25, 1.05, 0.25) and slope_at(x, z) < 0.6 for x, z in ends + [(cx, cz)]):
+                    continue
+                ha, hb = height(*ends[0]), height(*ends[1])
+                pitch = -math.atan2(hb - ha, 1.56)
+                put(kind, cx, cz, (ha + hb) / 2 - 0.04, yaw=math.atan2(-tz, tx), scale=(1.0, rr.uniform(0.95, 1.05), rr.uniform(0.9, 1.1)), rr=rr, pitch=pitch)
+                OCC.append((cx, cz, 0.6))
+                counts['hedges' if kind == 'hedge' else 'walls'] += 1
+    return counts
+
+
+def path_half(x, z, seed):
+    """Half width of a cobble path: two noise octaves so its edge bites in and bulges out (about 1.7 wide)."""
+    return PATH_W / 2 * (0.9 + 0.12 * n2(x * 0.8, z * 0.8, seed) + 0.08 * n2(x * 2.7, z * 2.7, seed + 9.0))
+
+
+def place_kerbs(rr):
+    """Small stones along both edges of every path, and a ring of them round the outer edge of every apron."""
+    n = 0
+    for r, run in enumerate(PATHS):
+        pts = C.resample(run, 0.5)
+        for i, (ax, az) in enumerate(pts[:-1]):
+            bx, bz = pts[i + 1]
+            tl = math.hypot(bx - ax, bz - az)
+            if tl < 1e-6:
+                continue
+            tx, tz = (bx - ax) / tl, (bz - az) / tl
+            for side, seed in ((1, 1.3 + r), (-1, 7.1 + r)):
+                if rr.random() < 0.18:
+                    continue
+                off = path_half(ax, az, seed) + rr.uniform(0.02, 0.14)
+                x, z = ax - tz * side * off, az + tx * side * off
+                if on_apron(x, z, -0.05) or in_bridge(x, z, 0.4) or water_dist(x, z) < 0.35 or shore_off(x, z) > -2.3 or plot_gap(x, z) < 0.1:
+                    continue
+                s = rr.uniform(0.09, 0.15)
+                put('pebble_a', x, z, height(x, z) - 0.02, scale=(s, s * rr.uniform(0.7, 1.0), s * 0.75), rr=rr, tilt=0.3)
+                n += 1
+    for key, p in PLOTS.items():
+        steps = int(2 * math.pi * (p['r'] + 1.0) / 0.42)
+        for k in range(steps):
+            th = 2 * math.pi * (k + rr.uniform(-0.15, 0.15)) / steps
+            rad = p['r'] + apron_w(key, th) + 0.06
+            x, z = p['x'] + rad * math.cos(th), p['z'] + rad * math.sin(th)
+            if path_dist(x, z) < 1.0 or shore_off(x, z) > -2.3 or water_dist(x, z) < 0.5 or pier_gap(x, z) < 0.3 or cove_k(x, z) > 0.1:
+                continue
+            s = rr.uniform(0.13, 0.17)
+            put('pebble_a', x, z, height(x, z) - 0.02, scale=(s, s * rr.uniform(0.8, 1.0), s * 0.8), rr=rr, tilt=0.15)
+            n += 1
+    return n
+
+
+def flower_ok(x, z):
+    if path_dist(x, z) < 1.25 or site_gap(x, z) < 0.7 or water_dist(x, z) < 0.6 or in_garden(x, z, 0.3) or not occ_free(x, z, 0.35):
+        return False
+    return shore_off(x, z) < -2.6 and walk_dist(x, z) >= 1.05 and not on_apron(x, z, 0.3)
+
+
+def place_flowers(rr):
+    """Drifts of one colour in the meadows, and flower beds in arcs round the town plots: three colours."""
+    colours = ('flowers_y', 'flowers_w', 'flowers_p')
+    n = patches = tries = 0
+    while patches < FLOWER_PATCHES and tries < 9000:
+        tries += 1
+        x = ISL['cx'] + rr.uniform(-1.0, 1.0) * ISL['rx']
+        z = ISL['cz'] + rr.uniform(-1.0, 1.0) * ISL['rz']
+        h = height(x, z)
+        if shore_off(x, z) > -3.5 or h > 5.0 or forest(x, z) > 0.35 or rr.random() > 0.35 + 0.65 * town_k(x, z):
+            continue
+        if not flower_ok(x, z) or weights(x, z, h)[0] < 0.9:
+            continue
+        kind = colours[patches % 3]
+        patches += 1
+        rad = rr.uniform(0.8, 1.4)
+        for k in range(rr.randint(14, 24)):
+            fx, fz = x + rr.gauss(0, rad * 0.55), z + rr.gauss(0, rad * 0.4)
+            if flower_ok(fx, fz):
+                put(kind, fx, fz, height(fx, fz) - 0.02, scale=rr.uniform(0.9, 1.35), rr=rr, tilt=0.08)
+                n += 1
+    beds = 0
+    for key in TOWN:
+        p = PLOTS[key]
+        for arc in range(8):
+            th0 = arc * math.pi / 4
+            if n2(math.cos(th0) * 2.0, math.sin(th0) * 2.0, 91.0 + len(key)) < -0.15:
+                continue
+            kind = colours[(arc + len(key)) % 3]
+            th = th0
+            while th < th0 + math.pi / 4 - 0.05:
+                rad = p['r'] + max(apron_w(key, th) + 0.45, WALK_RING + 1.1) + rr.uniform(-0.06, 0.06)
+                x, z = p['x'] + rad * math.cos(th), p['z'] + rad * math.sin(th)
+                if flower_ok(x, z):
+                    put(kind, x, z, height(x, z) - 0.02, scale=rr.uniform(1.0, 1.3), rr=rr, tilt=0.06)
+                    beds += 1
+                th += 0.3 / rad
+    return n, patches, beds
+
+
+def place_crops(rr):
+    n = 0
+    for gi, g in enumerate(GARDENS):
+        rows = int((g['D'] - 0.6) / 0.55) + 1
+        for j in range(rows):
+            b = -g['D'] / 2 + 0.3 + j * (g['D'] - 0.6) / max(rows - 1, 1)
+            kind = ('crop_a', 'crop_b')[(gi + j // 2) % 2]
+            a = -g['L'] / 2 + 0.95
+            while a <= g['L'] / 2 - 0.9:
+                x = g['x'] + a * g['cu'] - b * g['su']
+                z = g['z'] + a * g['su'] + b * g['cu']
+                put(kind, x, z, height(x, z) - 0.02, yaw=math.atan2(-g['su'], g['cu']), scale=rr.uniform(0.95, 1.05), rr=rr)
+                n += 1
+                a += 1.25
+    return n
+
+
+def place_water_plants(rr):
+    """Lily pads on the pond, reeds in clumps at its edge and along the river banks."""
+    lil = reeds = 0
+    while lil < LILIES:
+        a, d = rr.uniform(0, 2 * math.pi), POND['r'] * math.sqrt(rr.uniform(0.08, 0.6))
+        put('lily', POND['x'] + d * math.cos(a), POND['z'] + d * math.sin(a), POND_LEVEL + 0.006, scale=rr.uniform(0.8, 1.35), rr=rr)
+        lil += 1
+    for c in range(6):
+        a0 = c * math.pi / 3 + rr.uniform(-0.3, 0.3)
+        for k in range(rr.randint(5, 8)):
+            a, d = a0 + rr.uniform(-0.22, 0.22), POND['r'] - rr.uniform(0.15, 0.45)
+            x, z = POND['x'] + d * math.cos(a), POND['z'] + d * math.sin(a)
+            put('tuft_c', x, z, height(x, z) - 0.02, scale=rr.uniform(2.4, 3.4), rr=rr, tilt=0.12)
+            reeds += 1
+    tries = 0
+    while reeds < RIVER_REEDS + 36 and tries < 6000:
+        tries += 1
+        i = rr.randrange(4, len(RIVER) - 4)
+        x0, z0, level, half = RIVER[i]
+        if level <= SEA + 0.3 or any(math.hypot(x0 - s[0], z0 - s[1]) < 2.0 for s in STEPPING) or in_bridge(x0, z0, 3.0) or not occ_free(x0, z0, 1.5):
+            continue
+        tx, tz = river_tangent(x0, z0)
+        side = rr.choice((-1, 1))
+        for k in range(rr.randint(3, 6)):
+            off = half + rr.uniform(0.15, 0.8)
+            along = rr.uniform(-0.6, 0.6)
+            x, z = x0 + tx * along - tz * side * off, z0 + tz * along + tx * side * off
+            if water_dist(x, z) < 0.05 or path_dist(x, z) < 1.6 or walk_dist(x, z) < 1.1 or site_gap(x, z) < 0.6:
+                continue
+            put('tuft_c', x, z, height(x, z) - 0.02, scale=rr.uniform(2.2, 3.2), rr=rr, tilt=0.12)
+            reeds += 1
+    return lil, reeds
+
+
+def place_stones(rr):
+    """Stepping stones across the river (standing on its bed), moss on the shore's top course and the pond rim."""
+    n = 0
+    for x, z, level, s in STEPPING:
+        bed = height(x, z) - 0.05
+        top = level + 0.07
+        put('cobble_b', x, z, bed, scale=(s, s * rr.uniform(0.8, 0.95), (top - bed) / 0.07), rr=rr)
+        n += 1
+    moss = 0
+    for (x, z, y) in SHORE_TOPS:
+        if rr.random() < 0.4 and not in_strip(x, z, -9.0):
+            s = rr.uniform(0.25, 0.42)
+            put('moss_a', x + rr.uniform(-0.25, 0.25), z + rr.uniform(-0.25, 0.25), y - 0.1, scale=(s * 1.5, s * 1.1, s), rr=rr)
+            moss += 1
+    return n, moss
+
+
 def build_scatter():
+    rr = random.Random(560)
     n = dict(
-        pines=scatter(('pine_a', 'pine_b', 'pine_c'), PINES, 501, want_pine, 0.8, 1.35, sink=0.05, tilt=0.04),
-        bushes=scatter(('bush_a', 'bush_b'), BUSHES, 502, want_bush, 0.7, 1.35),
-        tufts=scatter(('tuft_a', 'tuft_c'), TUFTS, 503, want_tuft, 0.9, 1.6, tilt=0.15),
-        flowers=scatter(('flowers_y', 'flowers_w', 'flowers_p'), FLOWERS, 504, want_flower, 0.9, 1.4),
-        pebbles=scatter(('pebble_a',), PEBBLES, 505, want_pebble, 0.08, 0.2, tilt=0.3),
-        boulders=scatter(('boulder_a', 'boulder_b', 'block_a'), BOULDERS, 506, want_boulder, 0.3, 0.95, sink=0.12, tilt=0.2),
-        footBoulders=scatter(('boulder_a', 'boulder_b', 'block_a'), FOOT_BOULDERS, 511, want_foot_boulder, 0.9, 1.5, sink=0.2, tilt=0.2),
-        edging=scatter(('pebble_a',), EDGING, 507, want_edging, 0.11, 0.27, tilt=0.3),
-        reeds=scatter(('tuft_c',), REEDS, 508, want_reed, 2.2, 3.4, tilt=0.12, water_min=0.0),
-        riverStones=scatter(('boulder_a', 'block_a'), RIVER_STONES, 509, want_river_stone, 0.16, 0.38, sink=0.08, tilt=0.25, water_min=0.0),
-        shoreRocks=scatter(('block_a', 'boulder_b'), SHORE_ROCKS, 510, want_shore_rock, 0.6, 1.25, sink=0.2, tilt=0.25),
+        avenue=place_avenues(rr),
+        pines=scatter(('pine_a', 'pine_b'), PINES, 501, want_pine, 0.75, 1.3, sink=0.05, tilt=0.04),
+        groves=scatter(('broad_a', 'broad_a', 'broad_b', 'broad_c'), GROVE_TREES, 512, want_grove, 0.8, 1.15, sink=0.05, tilt=0.03),
+        bushes=scatter(('bush_a', 'bush_b'), BUSHES, 502, want_bush, 0.7, 1.25),
+        tufts=scatter(('tuft_a', 'tuft_c'), TUFTS, 503, want_tuft, 0.9, 1.5, tilt=0.15),
+        footBoulders=scatter(('boulder_a',), FOOT_BOULDERS, 511, want_foot_boulder, 0.9, 1.5, sink=0.2, tilt=0.2),
     )
+    n.update(place_edges(rr))
+    n['kerbs'] = place_kerbs(rr)
+    n['flowers'], n['flowerPatches'], n['flowerBeds'] = place_flowers(rr)
+    n['crops'] = place_crops(rr)
+    n['lilies'], n['reeds'] = place_water_plants(rr)
+    n['steppingStones'], n['moss'] = place_stones(rr)
     print('SCATTER placed %s' % json.dumps(n))
     return n
 
@@ -744,11 +1113,26 @@ def export_scatter(path):
     return kinds, stats
 
 
+WATER_DEEP, WATER_SHALLOW, WATER_FOAM = (0.1, 0.3, 0.38), (0.2, 0.44, 0.47), (0.8, 0.88, 0.88)
+FOAM_AT = []            # (x, z, radius): white water round stepping stones and the mill wheel
+
+
+def water_col(x, z, edge):
+    """Colour of the river or pond at (x, z): shallow toward its edge (edge 0..1), foam near FOAM_AT and the pool."""
+    c = mix3(WATER_DEEP, WATER_SHALLOW, edge)
+    foam = 0.0
+    for fx, fz, fr in FOAM_AT:
+        foam = max(foam, 1.0 - smoothstep(0.3 * fr, fr, math.hypot(x - fx, z - fz)))
+    return mix3(c, WATER_FOAM, 0.85 * foam)
+
+
 def build_water():
-    """The water: a ribbon along the river's course at its surface level, from the source to where it meets the sea,
-    and the pond's disc. One mesh, one material."""
-    verts, faces = [], []
+    """The water, one mesh and one material, coloured per vertex: the river ribbon at its surface level from the
+    source to where it meets the sea, the pond, the plunge pool at the source and the waterfall above it."""
+    verts, cols, faces = [], [], []
     n = len(RIVER)
+    across = (-1.0, -0.45, 0.45, 1.0)
+    rows = 0
     for i, (x, z, level, half) in enumerate(RIVER):
         # The shoreline: the water mesh stops before its surface comes down to the sea's level. From there the bed
         # lies under the sea plane, which fills it, so no river surface lies on (or just under) the open sea.
@@ -758,37 +1142,69 @@ def build_water():
         bx, bz = RIVER[min(i + 1, n - 1)][:2]
         tl = math.hypot(bx - ax, bz - az)
         nx, nz = -(bz - az) / tl, (bx - ax) / tl
-        verts += [(x + nx * half, -(z + nz * half), level), (x - nx * half, -(z - nz * half), level)]
+        for u in across:
+            px, pz = x + nx * u * half, z + nz * u * half
+            verts.append((px, -pz, level))
+            cols.append(water_col(px, pz, abs(u) ** 2))
         if i:
-            a = 2 * (i - 1)
-            faces.append((a, a + 1, a + 3, a + 2))
-    flip = None
+            a = 4 * (i - 1)
+            for k in range(3):
+                faces.append((a + k, a + k + 1, a + k + 5, a + k + 4))
+        rows += 1
+
+    def disc(cx, cz, level, rad_of, rings, seg, edge_of):
+        c0 = len(verts)
+        verts.append((cx, -cz, level))
+        cols.append(water_col(cx, cz, 0.0))
+        for j, f in enumerate(rings):
+            for k in range(seg):
+                a = 2 * math.pi * k / seg
+                rr = rad_of(a) * f
+                px, pz = cx + rr * math.cos(a), cz + rr * math.sin(a)
+                verts.append((px, -pz, level))
+                cols.append(water_col(px, pz, edge_of(f)))
+        for k in range(seg):
+            faces.append((c0, c0 + 1 + (k + 1) % seg, c0 + 1 + k))
+        for j in range(len(rings) - 1):
+            for k in range(seg):
+                a, b = c0 + 1 + j * seg + k, c0 + 1 + j * seg + (k + 1) % seg
+                faces.append((a, b, b + seg, a + seg))
+
+    disc(POND['x'], POND['z'], POND_LEVEL, lambda a: POND['r'] * (1.0 + 0.06 * math.sin(3 * a + 1.0)), (0.6, 1.0), 28, lambda f: f * f)
+    # the waterfall: a ribbon down the groove in the rock face above the source, its last row on the river's first
+    ux, uz = POOL['ux'], POOL['uz']
+    f0 = len(verts)
+    rows_a = [FALL_RUN + 0.5 - (FALL_RUN - 0.65) * j / 18 for j in range(19)] + [0.35, 0.0]
+    rx, rz = RIVER[1][0] - RIVER[0][0], RIVER[1][1] - RIVER[0][1]
+    rl = math.hypot(rx, rz)
+    rdx, rdz = rz / rl, -rx / rl                 # the river's first row, across, in the same sense as the fall's
+    for j, a in enumerate(rows_a):
+        t = 1.0 - smoothstep(0.0, 1.2, a)        # 0 on the face, 1 where the fall meets the river
+        dx, dz = lerp(-uz, rdx, t), lerp(ux, rdz, t)
+        dl = math.hypot(dx, dz)
+        dx, dz = dx / dl, dz / dl
+        w = lerp(FALL_HALF * lerp(0.8, 1.05, j / (len(rows_a) - 1)), RIVER[0][3], t)
+        for k, u in enumerate((-1.0, -0.45, 0.45, 1.0)):
+            px, pz = POOL['sx'] + ux * a + dx * u * w, POOL['sz'] + uz * a + dz * u * w
+            y = POOL['slevel'] if a == 0.0 else max(height(px, pz) + 0.2, POOL['slevel'] + 0.06)
+            verts.append((px, -pz, y))
+            streak = 0.5 + 0.5 * math.sin(k * 2.1 + j * 0.6 + 1.0)
+            cols.append(mix3((0.62, 0.76, 0.8), (0.95, 0.97, 0.97), lerp(0.45, 1.0, streak) * (1.0 - 0.3 * abs(u))))
+        if j:
+            b = f0 + 4 * (j - 1)
+            for k in range(3):
+                faces.append((b + k, b + k + 1, b + k + 5, b + k + 4))
     me = bpy.data.meshes.new('water')
     me.from_pydata(verts, [], faces)
     me.update()
-    flip = me.polygons[0].normal.z < 0
-    if flip:
-        faces = [tuple(reversed(f)) for f in faces]
-    c0 = len(verts)                                 # the pond: a fan of 28 triangles
-    verts.append((POND['x'], -POND['z'], POND_LEVEL))
-    seg = 28
-    for k in range(seg):
-        a = 2 * math.pi * k / seg
-        rr = POND['r'] * (1.0 + 0.06 * math.sin(3 * a + 1.0))
-        verts.append((POND['x'] + rr * math.cos(a), -(POND['z'] + rr * math.sin(a)), POND_LEVEL))
-    for k in range(seg):
-        faces.append((c0, c0 + 1 + (k + 1) % seg, c0 + 1 + k))     # Blender y = -z flips the turn: this order faces up
-    bpy.data.meshes.remove(me)
-    me = bpy.data.meshes.new('water')
-    me.from_pydata(verts, [], faces)
-    me.update()
+    flip_up(me)
     if any(p.normal.z < 0 for p in me.polygons):
         raise RuntimeError('a water face points down')
     me.uv_layers.new(name='UVMap')
     me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
     col = me.color_attributes['Col']
     for lp in me.loops:
-        col.data[lp.index].color = (0.15, 0.38, 0.45, 1.0)
+        col.data[lp.index].color = (*cols[lp.vertex_index], 1.0)
     me.shade_smooth()
     mat = bpy.data.materials.new('water')
     mat.use_backface_culling = True
@@ -929,11 +1345,13 @@ def deck_at(x, z):
 # ---------------------------------------------------------------- the walking route
 WALK = dict(points=[], offPath=0.0, onDeck=0.0, decks=0, length=0.0, closeGap=0.0)
 WALK_STEP = 1.0
-WALK_RING = 0.6         # the route goes round a plot this far outside its rim
+WALK_RING = 0.6         # the route goes round a plot this far outside its rim (on its cobbled apron)
 WALK_LANE = 0.45        # a path walked both ways: each way keeps this far to its own side
 # The plots in the order the route visits them: the east loop over both bridges, the west loop by the dock, then
 # out to the market and back (the market is a dead end), round to the start.
 WALK_PLOTS = ['breeding', 'codex', 'halogen', 'quarry', 'spring', 'crystal', 'metal', 'dock', 'extractor', 'breeding', 'market']
+WALK_XZ = []
+WALK_CELLS = {}
 
 
 def run_between(a, b):
@@ -957,9 +1375,9 @@ def offset_run(pts, lane):
     return out
 
 
-def build_walk():
-    """A closed route for a small animal along the paths: [x, y, z] about every 1 unit, the ground's height or the
-    deck's on a bridge. It goes round each plot's rim instead of across it. Run after the bridges are built."""
+def plan_walk_xz():
+    """The route's ground track (x, z) about every 1 unit: along the paths, round each plot's rim instead of across
+    it. Heights come later (build_walk), once the bridges' decks exist."""
     seq = WALK_PLOTS + [WALK_PLOTS[0]]
     legs = []
     for a, b in zip(seq, seq[1:]):
@@ -986,14 +1404,41 @@ def build_walk():
     pts = C.resample(C.chaikin(route, 2), WALK_STEP)
     if math.hypot(pts[-1][0] - pts[0][0], pts[-1][1] - pts[0][1]) < 0.3:
         pts = pts[:-1]
+    WALK_XZ[:] = pts
+    WALK_CELLS.clear()
+    for a, b in zip(pts, pts[1:] + pts[:1]):
+        for i in range(int(math.floor((min(a[0], b[0]) - 3.0) / 2)), int(math.floor((max(a[0], b[0]) + 3.0) / 2)) + 1):
+            for j in range(int(math.floor((min(a[1], b[1]) - 3.0) / 2)), int(math.floor((max(a[1], b[1]) + 3.0) / 2)) + 1):
+                WALK_CELLS.setdefault((i, j), []).append((a[0], a[1], b[0], b[1]))
+
+
+def walk_dist(x, z):
+    """Distance to the walking route (3.0 or more when far)."""
+    best = 3.0
+    for ax, az, bx, bz in WALK_CELLS.get((int(math.floor(x / 2)), int(math.floor(z / 2))), ()):
+        vx, vz = bx - ax, bz - az
+        l2 = vx * vx + vz * vz
+        t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((x - ax) * vx + (z - az) * vz) / l2))
+        best = min(best, math.hypot(x - ax - t * vx, z - az - t * vz))
+    return best
+
+
+def on_cobbles(x, z):
+    """True on a cobble path, an apron or the plaza (the route's height there is the cobbles' top)."""
+    return on_apron(x, z, 0.0) or path_dist(x, z) < PATH_W / 2 - 0.1
+
+
+def build_walk():
+    """The route with heights: the cobbles' top, the ground's, or the deck's on a bridge. Run after the bridges."""
     out, run, decks = [], 0.0, set()
+    pts = WALK_XZ
     for i, (x, z) in enumerate(pts):
         if i:
             run += math.hypot(x - pts[i - 1][0], z - pts[i - 1][1])
-        y = height(x, z)
+        y = height(x, z) + (COBBLE_UP if on_cobbles(x, z) else 0.0)
         dk = deck_at(x, z)
         if dk is not None:
-            y = max(y, dk[0])
+            y = max(height(x, z), dk[0])
             for n, deck in enumerate(BRIDGE_DECKS):
                 if math.hypot(x - deck[0], z - deck[1]) <= deck[4]:
                     decks.add(n)
@@ -1016,23 +1461,162 @@ def build_walk():
         raise RuntimeError('the walking route is %.1f long, wanted at least 150' % WALK['length'])
 
 
-# ---------------------------------------------------------------- woodwork and props (the 'pier' node)
-PROPS = dict(lanterns=0, signposts=0, fences=0, crates=0, barrels=0, boats=0, stumps=0, logs=0, clear=1e9, boatFloor=0.0)
+# ---------------------------------------------------------------- cobbles: aprons, the plaza, gardens (planned early)
+PATH_W = 1.7            # cobble paths, as the corner recipe's
+COBBLE_UP = 0.06        # a path's top above the ground (its edges a little lower)
+APRON_UP = 0.03         # an apron's top above the ground (a path's ribbon ends a little above it)
+APRON_W = 1.0
+# The plaza: the breeding plot's apron widens to the south, where its three paths leave (a small cobbled square).
+PLAZA = dict(key='breeding', th=math.pi / 2, depth=3.3, width=0.85)
+GARDENS = []            # fenced garden patches between the town plots: x, z, L, D, cu, su (axis along L)
+GARDEN_L, GARDEN_D = 4.4, 3.2
+STEPPING = []           # stepping stones across the river: x, z, level, scale
+
+
+def apron_w(key, th):
+    w = APRON_W + 0.2 * n2(math.cos(th) * 1.6, math.sin(th) * 1.6, 31.0 + 2.3 * sorted(PLOTS).index(key))
+    if key == PLAZA['key']:
+        w += PLAZA['depth'] * math.exp(-(ang_diff(th, PLAZA['th']) / PLAZA['width']) ** 2)
+    return w
+
+
+def on_apron(x, z, pad=0.0):
+    """True on a plot's cobbled apron (or the plot itself), pad further out."""
+    for key, p in PLOTS.items():
+        rho = math.hypot(x - p['x'], z - p['z'])
+        if rho < p['r'] + APRON_W + PLAZA['depth'] + 0.5 + pad and rho < p['r'] + apron_w(key, math.atan2(z - p['z'], x - p['x'])) + pad:
+            return True
+    return False
+
+
+def in_bridge(x, z, pad=0.0):
+    """True on a bridge's deck or its approaches (pad along and across)."""
+    for bp in BRIDGE_PLAN:
+        a = (x - bp['x']) * bp['tx'] + (z - bp['z']) * bp['tz']
+        b = -(x - bp['x']) * bp['tz'] + (z - bp['z']) * bp['tx']
+        if abs(a) <= bp['half'] + pad and abs(b) <= BRIDGE_WIDE / 2 + 0.3 + pad:
+            return True
+    return False
+
+
+def plan_gardens():
+    """Two or three garden patches on open level lawn between the town plots, each along its nearest path."""
+    cands = []
+    for i in range(-40, 41):
+        for j in range(-6, 30):
+            x, z = i * 0.5, j * 0.5 + 2.0
+            if town_k(x, z) < 0.4 or water_dist(x, z) < 3.0 or shore_off(x, z) > -6.0:
+                continue
+            # the garden's long side along the nearest path
+            best, ang = 1e9, 0.0
+            for ax, az, bx, bz in SEGS:
+                vx, vz = bx - ax, bz - az
+                l2 = vx * vx + vz * vz
+                t = 0.0 if l2 == 0 else max(0.0, min(1.0, ((x - ax) * vx + (z - az) * vz) / l2))
+                d = math.hypot(x - ax - t * vx, z - az - t * vz)
+                if d < best:
+                    best, ang = d, math.atan2(vz, vx)
+            if best < GARDEN_D / 2 + 1.5 or best > GARDEN_D / 2 + 5.0:
+                continue
+            cu, su = math.cos(ang), math.sin(ang)
+            ok = True
+            for a in (-GARDEN_L / 2 - 0.5, 0.0, GARDEN_L / 2 + 0.5):
+                for b in (-GARDEN_D / 2 - 0.5, 0.0, GARDEN_D / 2 + 0.5):
+                    px, pz = x + a * cu - b * su, z + a * su + b * cu
+                    if (plot_gap(px, pz) < 1.2 or on_apron(px, pz, 0.5) or path_dist(px, pz) < 1.3 or walk_dist(px, pz) < 1.2
+                            or slope_at(px, pz) > 0.25):
+                        ok = False
+                        break
+                if not ok:
+                    break
+            if ok:
+                cands.append((town_k(x, z) - 0.02 * best, x, z, cu, su))
+    cands.sort(reverse=True)
+    print('GARDEN candidates %d' % len(cands))
+    for _, x, z, cu, su in cands:
+        if all(math.hypot(x - g['x'], z - g['z']) > 7.0 for g in GARDENS):
+            GARDENS.append(dict(x=x, z=z, L=GARDEN_L, D=GARDEN_D, cu=cu, su=su))
+        if len(GARDENS) == 3:
+            break
+
+
+def plan_stepping():
+    """Five stepping stones across the upper river, away from the bridges and the pool."""
+    best = None
+    for i, (x, z, level, half) in enumerate(RIVER):
+        if i < 8 or level < 1.0 or half > 1.25 or in_bridge(x, z, 6.0) or path_dist(x, z) < 3.0 or walk_dist(x, z) < 3.0:
+            continue
+        best = i
+        break
+    if best is None:
+        return
+    x, z, level, half = RIVER[best]
+    tx, tz = river_tangent(x, z)
+    n = 4
+    for k in range(n):
+        b = -half + 0.35 + k * (2 * half - 0.7) / (n - 1)
+        STEPPING.append((x - tz * b + tx * 0.12 * (k % 2), z + tx * b + tz * 0.12 * (k % 2), level, 2.6 + 0.3 * (k % 2)))
+
+
+def plan_site():
+    plan_walk_xz()
+    plan_gardens()
+    plan_stepping()
+    FOAM_AT.extend((x, z, 0.9) for x, z, _, _ in STEPPING)
+    FOAM_AT.extend((RIVER[i][0], RIVER[i][1], 1.3) for i in range(POOL['k'] + 1))     # the cascade
+    FOAM_AT.append((POOL['x'], POOL['z'], 2.4))                                      # the pool where it lands
+    print('SITE walk %d points; gardens %s; stepping %d' % (len(WALK_XZ), json.dumps([[round(g['x'], 1), round(g['z'], 1)] for g in GARDENS]), len(STEPPING)))
+
+
+# ---------------------------------------------------------------- woodwork, stone and props (the 'pier' node)
+PROPS = dict(lanterns=0, bollards=0, signposts=0, crates=0, barrels=0, boats=0, benches=0, wells=0, gardens=0, mills=0,
+             lighthouses=0, woodstacks=0, shoreBlocks=0, seaRocks=0, steps=0, clear=1e9, boatFloor=0.0)
 GLOWS = []
 BOAT_FLOOR = 0.09
 G = 'pier'
-LANTERN_GAP, LANTERN_SIDE, FENCE_STEP, FENCE_SIDE = 6.5, 1.55, 1.7, 1.45
+LANTERN_GAP, LANTERN_SIDE = 5.0, 1.55
 PIER_LEN = 6.2
+SHORE_OBJS = []         # stone below the water line gets the wet band (after the transforms)
+SHORE_TOPS = []         # (x, z, top) of the shore's top course: moss grows there
+# Shore wall tiers: (tier, offset from the outline (+ out), length range, depth range, height, spacing factor).
+SHORE_TIERS = [(0, -1.7, (1.25, 1.95), (1.0, 1.3), 1.45, 0.8), (1, -0.75, (1.1, 1.7), (1.0, 1.25), 1.45, 0.82),
+               (2, 0.15, (0.95, 1.55), (0.9, 1.15), 1.15, 0.85), (3, 0.95, (0.7, 1.1), (0.6, 0.85), 0.8, 3.4)]
+CLIFF_FROM = 2.1        # where the land behind the shore is higher, the wall is a cliff face with stone at its foot
+# Dressed sea rocks off the shore: (outline angle in degrees, distance out, top above the sea).
+SEA_ROCKS = [(122.0, 4.6, 2.3), (84.0, 5.0, 1.5), (30.0, 4.3, 2.0), (-168.0, 4.4, 2.7)]
+MILL_L, MILL_D, WHEEL_R = 3.2, 2.6, 1.1
+STEEP = 0.2             # a path climbing more than this per unit gets stone steps
 
 
-def prop_at(kind, x, z, reach=0.0):
+def prop_at(kind, x, z, reach=0.0, occ=None):
     PROPS[kind] += 1
     PROPS['clear'] = min(PROPS['clear'], plot_gap(x, z) - reach)
+    if occ:
+        OCC.append((x, z, occ))
 
 
 def dry_open(x, z, off_site, off_path):
     return (height(x, z) > 0.15 and water_dist(x, z) > 1.1 and site_gap(x, z) > off_site
             and path_dist(x, z) >= off_path and slope_at(x, z) < 0.5)
+
+
+def flip_up(me):
+    """Turn every face of an open surface seen from above so that it faces up."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+
+
+def surface(name, verts, faces, mkey):
+    o = C.mesh(name, verts, faces, mkey, G, smooth=True)      # a smooth top: its vertices are shared, not split
+    flip_up(o.data)
+    return o
 
 
 def build_pier():
@@ -1077,22 +1661,22 @@ def lantern_post(x, z, yaw):
     prop_at('lanterns', x, z, 0.6)
 
 
-def path_sides(step, off):
-    out = []
-    for r, run in enumerate(PATHS):
-        pts = C.resample(run, step)
-        for i, ((ax, az), (bx, bz)) in enumerate(zip(pts, pts[1:])):
-            tl = math.hypot(bx - ax, bz - az)
-            if tl < 1e-6:
-                continue
-            tx, tz = (bx - ax) / tl, (bz - az) / tl
-            for side in (-1, 1):
-                out.append((ax - tz * side * off, az + tx * side * off, tx, tz, side, r, i))
-    return out
+def bollard(x, z):
+    """A low stone lamp post (under STRIP_TALL) where a tall one would stand in front of a plot."""
+    h0 = height(x, z)
+    C.cyl((x, -z, h0 + 0.3), 0.15, 0.62, 'shore', G, verts=8)
+    C.box((x, -z, h0 + 0.63), (0.3, 0.3, 0.06), 'shore', G)
+    C.box((x, -z, h0 + 0.77), (0.17, 0.17, 0.22), 'lamp', G)
+    for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        C.box((x + dx * 0.1, -z + dz * 0.1, h0 + 0.77), (0.025, 0.025, 0.24), 'iron', G)
+    C.cyl((x, -z, h0 + 0.93), 0.17, 0.08, 'iron', G, verts=4, r_top=0.02, rot=(0, 0, math.pi / 4))
+    GLOWS.append(dict(kind='lantern', x=round(x, 4), y=round(h0 + 0.77, 4), z=round(z, 4)))
+    prop_at('bollards', x, z, 0.2, occ=0.4)
 
 
 def build_lanterns():
-    """Along every path a lantern about every LANTERN_GAP, on alternate sides where there is room."""
+    """Along every path a lamp about every LANTERN_GAP, on alternate sides: a tall post, or a low stone bollard in
+    the strip in front of a plot."""
     placed = []
     for r, run in enumerate(PATHS):
         pts = C.resample(run, 0.5)
@@ -1105,35 +1689,17 @@ def build_lanterns():
             tx, tz = (bx - ax) / tl, (bz - az) / tl
             for sd in (side, -side):
                 x, z = ax - tz * sd * LANTERN_SIDE, az + tx * sd * LANTERN_SIDE
-                if not dry_open(x, z, 1.7, 1.25) or in_front(x, z, 4.0) or any(math.hypot(x - p[0], z - p[1]) < 4.5 for p in placed):
+                if (not dry_open(x, z, 1.0, 1.3) or on_apron(x, z, 0.3) or in_garden(x, z, 0.5) or walk_dist(x, z) < 1.05
+                        or not occ_free(x, z, 0.3) or any(math.hypot(x - p[0], z - p[1]) < 3.8 for p in placed)):
                     continue
-                lantern_post(x, z, math.atan2(tx * sd, tz * sd))
+                if in_strip(x, z, 0.4):
+                    bollard(x, z)
+                else:
+                    lantern_post(x, z, math.atan2(tx * sd, tz * sd))
+                    OCC.append((x, z, 0.5))
                 placed.append((x, z))
                 since, side = 0.0, -sd
                 break
-
-
-def build_fences():
-    """Post-and-rail fences beside the paths, in stretches: two rails follow the ground. Only near the town and
-    on the slopes up to the high plots, where a fence reads as a guard."""
-    pts = path_sides(FENCE_STEP, FENCE_SIDE)
-    ok = lambda x, z: dry_open(x, z, 1.3, 1.2) and not in_front(x, z, 2.5)
-    for (x, z, tx, tz, side, r, i), nxt in zip(pts, pts[2:]):
-        bx, bz = nxt[0], nxt[1]
-        if nxt[4] != side or nxt[5] != r or n2(x * 0.11, z * 0.11, 77.0 + 13.0 * side) < 0.05 or not (ok(x, z) and ok(bx, bz)):
-            continue
-        ha, hb = height(x, z), height(bx, bz)
-        d = math.hypot(bx - x, bz - z)
-        if d > FENCE_STEP * 1.6 or not ok((x + bx) / 2, (z + bz) / 2):
-            continue
-        yaw, pitch = math.atan2(-(bz - z), bx - x), -math.atan2(hb - ha, d)
-        for end_x, end_z, hh in ((x, z, ha), (bx, bz, hb)):
-            C.box((end_x, -end_z, hh + 0.36), (0.12, 0.12, 0.9), 'timber_dark', G)
-        for up in (0.34, 0.62):
-            C.box(((x + bx) / 2, -(z + bz) / 2, (ha + hb) / 2 + up), (math.hypot(d, hb - ha) + 0.1, 0.06, 0.09), 'timber', G, rot=(0, pitch, yaw))
-        prop_at('fences', x, z, 0.1)
-        prop_at('fences', bx, bz, 0.1)
-        PROPS['fences'] -= 1
 
 
 def build_signposts():
@@ -1143,24 +1709,26 @@ def build_signposts():
         if len(runs) < 3:
             continue
         spots = []
-        for k in range(24):
-            a = k * math.pi / 12
-            sx, sz = p['x'] + (p['r'] + 1.9) * math.cos(a), p['z'] + (p['r'] + 1.9) * math.sin(a)
-            if dry_open(sx, sz, 1.5, 1.3) and not in_front(sx, sz, 4.0):
-                spots.append((sx, sz))
+        for k in range(36):
+            a = k * math.pi / 18
+            for extra in (1.9, 2.4, 2.9):
+                sx, sz = p['x'] + (p['r'] + extra) * math.cos(a), p['z'] + (p['r'] + extra) * math.sin(a)
+                if (dry_open(sx, sz, 1.0, 1.3) and not in_strip(sx, sz, 0.3) and walk_dist(sx, sz) >= 1.1 and not on_apron(sx, sz, 0.2)
+                        and occ_free(sx, sz, 0.4) and not in_garden(sx, sz, 0.5)):
+                    spots.append((sx, sz))
         if not spots:
             continue
-        x, z = max(spots, key=lambda q: path_dist(q[0], q[1]) - 0.3 * abs(path_dist(q[0], q[1]) - 1.8))
+        x, z = max(spots, key=lambda q: -abs(path_dist(q[0], q[1]) - 1.6) - 0.2 * math.hypot(q[0] - p['x'], q[1] - p['z']))
         h0 = height(x, z)
         C.box((x, -z, h0 + 0.95), (0.13, 0.13, 1.9), 'timber_dark', G, bevel=0.02)
-        C.cyl((x, -z, h0 + 0.05), 0.18, 0.2, 'rock', G, verts=7)
+        C.cyl((x, -z, h0 + 0.05), 0.18, 0.2, 'shore', G, verts=7)
         for k, run in enumerate(runs[:3]):
             far = C.resample(run, 3.0)[1]
             dx, dz = far[0] - p['x'], far[1] - p['z']
             dl = math.hypot(dx, dz)
             dx, dz = dx / dl, dz / dl
             C.box((x + dx * 0.34, -(z + dz * 0.34), h0 + 1.7 - 0.27 * k), (0.86, 0.05, 0.2), 'timber', G, rot=(0, 0, math.atan2(-dz, dx)))
-        prop_at('signposts', x, z, 0.8)
+        prop_at('signposts', x, z, 0.8, occ=0.4)
 
 
 def crate_at(x, z, base, size, yaw):
@@ -1225,59 +1793,549 @@ def boat_at(x, z, base, yaw):
 
 
 def build_cargo():
-    """Cargo on the pier's land end and on the beach beside it, and a rowing boat moored at the pier's end."""
+    """Cargo stacked on the pier's land end, and a rowing boat moored at the pier's end."""
     x0, pz, deck = PIER['x0'], PIER['z'], PIER['top']
     crate_at(x0 - 1.0, pz - 0.55, deck, 0.6, 0.15)
     crate_at(x0 - 1.7, pz - 0.5, deck, 0.5, -0.2)
     crate_at(x0 - 1.05, pz - 0.55, deck + 0.6, 0.45, 0.5)
     barrel_at(x0 - 1.2, pz + 0.6, deck)
     barrel_at(x0 - 1.9, pz + 0.55, deck, hh=0.7, r=0.26)
-    for dx, dz, size in ((-0.8, -2.4, 0.62), (-1.5, -2.9, 0.5), (-0.9, 2.6, 0.55)):
-        cx, cz = x0 + dx, pz + dz
-        if height(cx, cz) > SEA + 0.3:
-            crate_at(cx, cz, height(cx, cz) - 0.04, size, 0.3 * dx)
     boat_at(PIER['x1'] + 1.6, pz + 1.95, SEA - 0.04, 0.1)
 
 
-def build_wood_litter():
-    """Stumps and felled logs where a wood thins out."""
-    rr = random.Random(611)
-    spots, tries = [], 0
-    while len(spots) < 34 and tries < 9000:
-        tries += 1
-        x = ISL['cx'] + rr.uniform(-1.0, 1.0) * ISL['rx']
-        z = ISL['cz'] + rr.uniform(-1.0, 1.0) * ISL['rz']
-        if island_f(x, z) > 0.9 or not 0.2 < forest(x, z) < 0.8 or weights(x, z, height(x, z))[0] < 0.6:
-            continue
-        if not dry_open(x, z, 1.6, 1.6) or in_front(x, z, 3.5) or any(math.hypot(x - p[0], z - p[1]) < 2.2 for p in spots):
-            continue
-        spots.append((x, z))
-        h0 = height(x, z)
-        if len(spots) % 3:
-            r, hh = rr.uniform(0.2, 0.3), rr.uniform(0.28, 0.45)
-            C.cyl((x, -z, h0 + hh / 2 - 0.05), r, hh, 'trunk', G, verts=8, r_top=r * 0.86)
-            prop_at('stumps', x, z, r)
+# ---------------------------------------------------------------- the stone shore
+def outline_xz(th, out=0.0):
+    """The outline's point at parameter th, moved `out` world units outward along the ray from the centre."""
+    k = outline_r(th)
+    x = ISL['cx'] + ISL['rx'] * k * math.cos(th)
+    z = ISL['cz'] + ISL['rz'] * k * math.sin(th)
+    if out:
+        dx, dz = x - ISL['cx'], z - ISL['cz']
+        dl = math.hypot(dx, dz)
+        x, z = x + dx / dl * out, z + dz / dl * out
+    return x, z
+
+
+def shore_run(step=0.0012):
+    """Outline samples (arc length, x, z, tangent x, tangent z) all the way round."""
+    pts, th = [], -math.pi
+    while th < math.pi:
+        x, z = outline_xz(th)
+        x2, z2 = outline_xz(th + 0.0005)
+        tl = math.hypot(x2 - x, z2 - z)
+        pts.append((x, z, (x2 - x) / tl, (z2 - z) / tl))
+        th += step
+    out, acc = [], 0.0
+    for i, p in enumerate(pts):
+        if i:
+            acc += math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1])
+        out.append((acc,) + p)
+    return out
+
+
+def at_arc(run, s):
+    lo, hi = 0, len(run) - 1
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if run[mid][0] < s:
+            lo = mid
         else:
-            r, ln, yaw = rr.uniform(0.16, 0.22), rr.uniform(1.5, 2.3), rr.uniform(0, 3.1)
-            ends = [(x + side * ln / 2 * math.cos(yaw), z - side * ln / 2 * math.sin(yaw)) for side in (-1, 1)]
-            if not all(dry_open(ex, ez, 0.6, 1.2) for ex, ez in ends):
-                spots.pop()
+            hi = mid
+    a, b = run[lo], run[hi]
+    t = (s - a[0]) / max(b[0] - a[0], 1e-9)
+    return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3], a[4]
+
+
+def shore_skip(x, z, pad=0.0):
+    d, _, half = river_at(x, z)
+    return cove_k(x, z) > 0.01 or plot_gap(x, z) < 1.0 + pad or pier_gap(x, z) < 0.6 + pad or d < half + 1.7 + pad
+
+
+def shore_block(x, z, yaw, L, D, H, top, seed, mkey='shore'):
+    o = C.shore_block((x, -z), yaw, L, D, H, top, seed)
+    bm = bmesh.new()                                # its underside (base and lower chamfers) is never seen: drop it
+    bm.from_mesh(o.data)
+    bm.normal_update()
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -0.3], context='FACES')
+    bm.to_mesh(o.data)
+    bm.free()
+    if mkey != 'shore':
+        C.reg(o, mkey, G, smooth=False)
+        C.PARTS.pop()                               # reg appended it a second time
+    C.GROUP[o.name] = G
+    SHORE_OBJS.append(o)
+    return o
+
+
+def build_shore():
+    """Dressed stone blocks in tiers round the whole island, as on the old island: the top course stands a little
+    proud of the lawn, the lower courses step down into the sea. Where the land behind is high, only the foot of the
+    cliff gets blocks. A gap for the cove beside the dock and the river's mouth, a big boulder at each end."""
+    run = shore_run()
+    total = run[-1][0]
+    rr = random.Random(500)
+    seed = 1000
+    for ti, off, Lr, Dr, H, gap in SHORE_TIERS:
+        s = rr.uniform(0, 0.6)
+        while s < total:
+            L = rr.uniform(*Lr)
+            x, z, tx, tz = at_arc(run, s)
+            nx, nz = tz, -tx                        # outward
+            dd = off + rr.uniform(-0.15, 0.15)
+            cx, cz = x + nx * dd, z + nz * dd
+            seed += 1
+            s += L * gap * rr.uniform(0.9, 1.1)
+            if shore_skip(cx, cz):
                 continue
-            C.cyl((x, -z, h0 + r * 0.8), r, ln, 'trunk', G, verts=8, rot=(0, math.pi / 2, yaw))
-            prop_at('logs', x, z, ln / 2)
+            h_in = height(x - nx * 2.9, z - nz * 2.9)
+            cliff = h_in > CLIFF_FROM
+            t0, t2 = h_in + rr.uniform(0.18, 0.42), SEA + rr.uniform(0.3, 0.5)
+            if ti == 0:
+                if cliff:
+                    continue
+                top, hh = t0, H
+            elif ti == 1:
+                if cliff:
+                    continue
+                top = (h_in + 0.3 + t2) / 2 + rr.uniform(-0.1, 0.1)
+                hh = max(H, top - t2 + 0.6)
+            elif ti == 2:
+                top, hh = t2, H
+            else:
+                top, hh = SEA + rr.uniform(0.08, 0.28), H
+            shore_block(cx, cz, math.atan2(-tz, tx), L, rr.uniform(*Dr), hh * rr.uniform(0.92, 1.08), top, seed)
+            if ti == 0:
+                SHORE_TOPS.append((cx, cz, top))
+            PROPS['shoreBlocks'] += 1
+    s = 3.0
+    while s < total - 1:                            # big boulders breaking the rhythm
+        x, z, tx, tz = at_arc(run, s)
+        s += rr.uniform(6.0, 9.0)
+        dd = rr.uniform(-0.3, 0.4)
+        cx, cz = x + tz * dd, z - tx * dd
+        seed += 1
+        if shore_skip(cx, cz):
+            continue
+        sz = rr.uniform(0.95, 1.35)
+        SHORE_OBJS.append(C.boulder(cx, -cz, sz, seed, mkey='shore', G='shore', z=SEA + 0.35, sub=1, flat=rr.uniform(0.85, 1.0)))
+    ends = [outline_xz(COVE_TH + sgn * (COVE_HALF + COVE_EDGE * 0.6), -0.6) for sgn in (-1, 1)]
+    xm, zm, lm, hm = RIVER[-1]
+    for i in range(len(RIVER) - 1, 0, -1):          # the river's mouth: where its water meets the sea
+        if RIVER[i][2] > SEA + 0.05:
+            xm, zm, lm, hm = RIVER[i]
+            break
+    tx, tz = river_tangent(xm, zm)
+    ends += [(xm - tz * sgn * (hm + 1.9), zm + tx * sgn * (hm + 1.9)) for sgn in (-1, 1)]
+    for k, (x, z) in enumerate(ends):
+        seed += 1
+        SHORE_OBJS.append(C.boulder(x, -z, 1.35, seed, mkey='shore', G='shore', z=max(SEA + 0.2, height(x, z) - 0.6), sub=1, flat=0.9))
+
+
+def build_sea_rocks():
+    """Three or four dressed sea rocks standing on the sea bed off the shore."""
+    rr = random.Random(950)
+    for k, (deg, out, tall) in enumerate(SEA_ROCKS):
+        x, z = outline_xz(math.radians(deg), out)
+        yaw = rr.uniform(0, 3.1)
+        bottom = SEABED - 0.3
+        top = SEA + tall * 0.6
+        shore_block(x, z, yaw, 2.4, 2.0, top - bottom, top, 9000 + 10 * k)
+        top2 = SEA + tall
+        shore_block(x + rr.uniform(-0.3, 0.3), z + rr.uniform(-0.3, 0.3), yaw + rr.uniform(0.2, 0.5), 1.5, 1.3, top2 - top + 0.6, top2, 9001 + 10 * k)
+        for j in range(3):
+            a = yaw + j * 2.1 + rr.uniform(-0.3, 0.3)
+            px, pz = x + 1.5 * math.cos(a), z + 1.5 * math.sin(a)
+            t = SEA + rr.uniform(0.15, 0.55)
+            shore_block(px, pz, a + 1.2, rr.uniform(1.0, 1.4), rr.uniform(0.8, 1.1), t - bottom, t, 9002 + 10 * k + j)
+        PROPS['seaRocks'] += 1
+
+
+# ---------------------------------------------------------------- cobbles and stone steps
+def build_paths():
+    """Cobble ribbons along the path graph, about PATH_W wide, a few centimetres proud of the grass and following the
+    ground; each ends inside an apron or at a bridge's deck."""
+    for r, run in enumerate(PATHS):
+        pieces, piece = [], []
+        for q in C.resample(run, 0.4):
+            if on_apron(q[0], q[1], -0.45) or in_bridge(q[0], q[1], 0.0) or water_dist(q[0], q[1]) < 0.3:
+                if len(piece) > 1:
+                    pieces.append(piece)
+                piece = []
+            else:
+                piece.append(q)
+        if len(piece) > 1:
+            pieces.append(piece)
+        for pc in pieces:
+            verts, faces = [], []
+            n = len(pc)
+            for i, (qx, qz) in enumerate(pc):
+                ax, az = pc[max(i - 1, 0)]
+                bx, bz = pc[min(i + 1, n - 1)]
+                tl = math.hypot(bx - ax, bz - az)
+                nx, nz = -(bz - az) / tl, (bx - ax) / tl
+                wl, wr = path_half(qx, qz, 1.3 + r), path_half(qx, qz, 7.1 + r)
+                for u in (1.0, 0.5, 0.0, -0.5, -1.0):
+                    w = wl if u > 0 else wr
+                    px, pz = qx + nx * u * w, qz + nz * u * w
+                    verts.append((px, -pz, height(px, pz) + COBBLE_UP - 0.022 * u * u))
+            for i in range(n - 1):
+                for k in range(4):
+                    a = i * 5 + k
+                    faces.append((a, a + 1, a + 6, a + 5))
+            surface('path', verts, faces, 'cobble')
+
+
+def build_aprons():
+    """A cobbled ring round every plot (in place of a bare halo); the breeding plot's widens to the south into a small
+    square where its three paths leave."""
+    for key, p in PLOTS.items():
+        plaza = key == PLAZA['key']
+        seg = 112 if plaza else 64
+        rings = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0] if plaza else [0.0, 0.5, 1.0]
+        verts, faces = [], []
+        for k in range(seg):
+            th = 2 * math.pi * k / seg
+            w = apron_w(key, th)
+            for f in rings:
+                rad = p['r'] + 0.02 + f * (w - 0.02)
+                x, z = p['x'] + rad * math.cos(th), p['z'] + rad * math.sin(th)
+                verts.append((x, -z, height(x, z) + APRON_UP - 0.006 * f))
+        nr = len(rings)
+        for k in range(seg):
+            for j in range(nr - 1):
+                a, b = k * nr + j, ((k + 1) % seg) * nr + j
+                faces.append((a, a + 1, b + 1, b))
+        surface('apron_' + key, verts, faces, 'cobble')
+
+
+def build_steps():
+    """Stone steps where a path climbs steeply: level slabs across the cobbles, each standing proud of the slope."""
+    for r, run in enumerate(PATHS):
+        pts = C.resample(run, 0.42)
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            mx, mz = (ax + bx) / 2, (az + bz) / 2
+            if on_apron(mx, mz, 0.2) or in_bridge(mx, mz, 0.5):
+                continue
+            ha, hb = height(ax, az), height(bx, bz)
+            tl = math.hypot(bx - ax, bz - az)
+            if abs(hb - ha) / tl < STEEP:
+                continue
+            top = max(ha, hb) + COBBLE_UP + 0.02
+            low = min(ha, hb) - 0.03
+            yaw = math.atan2(-(bz - az), bx - ax)
+            C.box((mx, -mz, (top + low) / 2), (tl + 0.03, PATH_W + 0.1, top - low), 'slabs', G, rot=(0, 0, yaw))
+            PROPS['steps'] += 1
+
+
+# ---------------------------------------------------------------- the pond, the river, the waterfall
+def build_pond_rim():
+    """A ring of dressed stone round the pond."""
+    rr = random.Random(910)
+    rad0 = POND['r'] + 0.22
+    n = int(2 * math.pi * rad0 / 0.85)
+    for k in range(n):
+        th = 2 * math.pi * k / n + rr.uniform(-0.03, 0.03)
+        rad = POND['r'] * (1.0 + 0.06 * math.sin(3 * th + 1.0)) + 0.22
+        x, z = POND['x'] + rad * math.cos(th), POND['z'] + rad * math.sin(th)
+        L = 2 * math.pi * rad / n * 1.14
+        yaw = math.atan2(-math.cos(th), -math.sin(th))
+        shore_block(x, z, yaw, L, rr.uniform(0.5, 0.62), 0.66, POND_GROUND + rr.uniform(0.1, 0.2), 9200 + k)
+        OCC.append((x, z, 0.45))
+
+
+def build_bank_edging():
+    """Stone edging along both banks beside each bridge."""
+    rr = random.Random(930)
+    seed = 9400
+    for bp in BRIDGE_PLAN:
+        tx, tz = river_tangent(bp['x'], bp['z'])
+        for along in (-3.1, -2.05, 2.05, 3.1):
+            cx, cz = bp['x'] + tx * along, bp['z'] + tz * along
+            _, level, half = river_at(cx, cz)
+            for side in (-1, 1):
+                x, z = cx - tz * side * (half + 0.12), cz + tx * side * (half + 0.12)
+                seed += 1
+                if in_bridge(x, z, 0.25):
+                    continue
+                shore_block(x, z, math.atan2(-tz, tx), 1.05, 0.62, 0.8, level + 0.3 + rr.uniform(-0.03, 0.05), seed)
+                OCC.append((x, z, 0.6))
+
+
+def build_pool_rocks():
+    """Stone round the plunge pool (off the river's way in and out) and at the waterfall's lip."""
+    rr = random.Random(940)
+    tx, tz = river_tangent(POOL['x'], POOL['z'])
+    for k, deg in enumerate((55, 90, 125, -55, -90, -125)):
+        a = math.atan2(tz, tx) + math.radians(deg)
+        x, z = POOL['x'] + (POOL['r'] + 0.3) * math.cos(a), POOL['z'] + (POOL['r'] + 0.3) * math.sin(a)
+        d, lv, half = river_at(x, z)
+        if d < half + 0.15 or path_dist(x, z) < 1.6 or walk_dist(x, z) < 1.2:
+            continue
+        shore_block(x, z, rr.uniform(0, 3.1), rr.uniform(0.8, 1.15), rr.uniform(0.6, 0.8), 0.95, max(POOL['level'] + 0.35, height(x, z) + 0.12), 9500 + k)
+        OCC.append((x, z, 0.7))
+    ux, uz = POOL['ux'], POOL['uz']
+    lip = FALL_RUN + 0.55
+    for k, sgn in enumerate((-1, 1)):
+        x = POOL['sx'] + ux * lip - uz * sgn * (FALL_HALF + 0.5)
+        z = POOL['sz'] + uz * lip + ux * sgn * (FALL_HALF + 0.5)
+        shore_block(x, z, math.atan2(-uz, ux), 0.95, 0.8, 1.1, height(x, z) + 0.4, 9510 + k)
+    for k, sgn in enumerate((-1, 1)):              # and beside the cascade below the source
+        x = POOL['sx'] - uz * sgn * (RIVER[0][3] + 0.55)
+        z = POOL['sz'] + ux * sgn * (RIVER[0][3] + 0.55)
+        shore_block(x, z, math.atan2(-uz, ux), 0.9, 0.75, 1.0, height(x, z) + 0.3, 9520 + k)
+
+
+# ---------------------------------------------------------------- landmarks and the square
+def basis(tx, tz):
+    """Blender yaw for a box whose length runs along (tx, tz), and the left normal (x, z)."""
+    return math.atan2(-tz, tx), (-tz, tx)
+
+
+def wheel_rot(vx, vz):
+    """Euler for a torus or cylinder whose axis runs along the ground direction (vx, vz)."""
+    return (math.pi / 2, 0.0, math.atan2(vx, vz))
+
+
+def build_mill():
+    """A timber watermill on the river bank between the two bridges: stone plinth, timber walls, a slate gable roof,
+    a wheel standing in the river, and a neat stack of firewood beside it."""
+    zs = sorted(bp['z'] for bp in BRIDGE_PLAN)
+    cands = sorted(range(len(RIVER)), key=lambda i: abs(RIVER[i][1] - (zs[0] + zs[1]) / 2))
+    for i in cands[:24]:
+        x0, z0, level, half = RIVER[i]
+        tx, tz = river_tangent(x0, z0)
+        for sgn in (-1, 1):
+            vx, vz = -tz * sgn, tx * sgn                # from the river toward the land
+            dist = half + 0.55 + MILL_D / 2
+            hx, hz = x0 + vx * dist, z0 + vz * dist
+            corners = [(hx + tx * a + vx * b, hz + tz * a + vz * b) for a in (-MILL_L / 2 - 1.6, 0, MILL_L / 2 + 1.6) for b in (-MILL_D / 2, 0, MILL_D / 2 + 0.4)]
+            if all(site_gap(x, z) > 1.5 and path_dist(x, z) > 1.8 and walk_dist(x, z) > 1.6 and not in_strip(x, z, 0.5) for x, z in corners):
+                return mill_at(x0, z0, level, half, tx, tz, vx, vz, hx, hz)
+    raise RuntimeError('no room for the watermill between the bridges')
+
+
+def mill_at(x0, z0, level, half, tx, tz, vx, vz, hx, hz):
+    yaw = math.atan2(-tz, tx)
+    hs = [height(hx + tx * a + vx * b, hz + tz * a + vz * b) for a in (-MILL_L / 2, 0, MILL_L / 2) for b in (-MILL_D / 2, 0, MILL_D / 2)]
+    gmin, gmax = min(hs), max(hs)
+    floor = gmax + 0.3
+    C.box((hx, -hz, (gmin - 0.25 + floor) / 2), (MILL_L + 0.3, MILL_D + 0.3, floor - gmin + 0.25), 'shore', G, rot=(0, 0, yaw), bevel=0.04)
+    C.box((hx, -hz, floor + 1.1), (MILL_L, MILL_D, 2.2), 'timber', G, rot=(0, 0, yaw))
+    for a in (-1, 1):
+        for b in (-1, 1):
+            px, pz = hx + tx * a * (MILL_L / 2 - 0.05) + vx * b * (MILL_D / 2 - 0.05), hz + tz * a * (MILL_L / 2 - 0.05) + vz * b * (MILL_D / 2 - 0.05)
+            C.box((px, -pz, floor + 1.15), (0.22, 0.22, 2.3), 'timber_dark', G, rot=(0, 0, yaw))
+    C.box((hx, -hz, floor + 1.25), (MILL_L + 0.06, MILL_D + 0.06, 0.12), 'timber_dark', G, rot=(0, 0, yaw))
+    pitch = 0.62
+    rise = (MILL_D / 2) * math.tan(pitch)
+    ridge = floor + 2.2 + rise
+    # the attic: a closed triangular prism along the ridge
+    v = []
+    for a in (-MILL_L / 2, MILL_L / 2):
+        for b, zz in ((-MILL_D / 2, floor + 2.2), (MILL_D / 2, floor + 2.2), (0.0, ridge)):
+            px, pz = hx + tx * a + vx * b, hz + tz * a + vz * b
+            v.append((px, -pz, zz))
+    o = C.mesh('attic', v, [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)], 'timber', G, smooth=False)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(o.data)
+    bm.free()
+    span = MILL_D / 2 + 0.35
+    ydir = (tz, tx)                                 # Blender local y after the yaw
+    s = 1.0 if ydir[0] * vx + ydir[1] * (-vz) > 0 else -1.0
+    for sb in (-1, 1):
+        b = sb * span / 2
+        px, pz = hx + vx * b, hz + vz * b
+        zz = ridge - (span / 2) * math.tan(pitch) + 0.07
+        C.box((px, -pz, zz), (MILL_L + 0.5, span / math.cos(pitch) + 0.05, 0.12), 'slate', G, rot=(-s * sb * pitch, 0, yaw))
+    C.box((hx, -hz, ridge + 0.05), (MILL_L + 0.55, 0.16, 0.12), 'timber_dark', G, rot=(0, 0, yaw))
+    dx, dz = hx + vx * (MILL_D / 2 + 0.04), hz + vz * (MILL_D / 2 + 0.04)
+    C.box((dx, -dz, floor + 0.75), (0.9, 0.08, 1.5), 'timber_dark', G, rot=(0, 0, yaw))
+    for a in (-1, 1):
+        wx, wz = hx + tx * a * (MILL_L / 2 + 0.03), hz + tz * a * (MILL_L / 2 + 0.03)
+        C.box((wx, -wz, floor + 1.4), (0.08, 0.6, 0.6), 'iron', G, rot=(0, 0, yaw))
+    # the wheel, in the river at the bank, its axle into the wall
+    wx, wz = x0 + vx * (half - 0.25), z0 + vz * (half - 0.25)
+    FOAM_AT.append((wx, wz, 1.6))
+    wy = level + WHEEL_R - 0.4
+    rot = wheel_rot(vx, vz)
+    for sb in (-0.24, 0.24):
+        C.torus((wx + vx * sb, -(wz + vz * sb), wy), WHEEL_R, 0.05, 'timber_dark', G, rot=rot, maj=24, mn=4)
+        for k in range(8):
+            al = k * math.pi / 4
+            px, pz = wx + vx * sb + tx * math.cos(al) * WHEEL_R / 2, wz + vz * sb + tz * math.cos(al) * WHEEL_R / 2
+            C.box((px, -pz, wy + math.sin(al) * WHEEL_R / 2), (WHEEL_R, 0.07, 0.07), 'timber_dark', G, rot=(0, -al, yaw))
+    for k in range(12):
+        al = k * math.pi / 6 + 0.13
+        px, pz = wx + tx * math.cos(al) * WHEEL_R * 0.93, wz + tz * math.cos(al) * WHEEL_R * 0.93
+        C.box((px, -pz, wy + math.sin(al) * WHEEL_R * 0.93), (0.34, 0.56, 0.05), 'timber', G, rot=(0, -al, yaw))
+    C.cyl((wx, -wz, wy), 0.16, 0.62, 'timber_dark', G, verts=10, rot=rot)
+    wall = half + 0.55
+    ln = wall - (half - 0.25) + 0.1
+    ax_, az_ = x0 + vx * ((half - 0.25) + ln / 2), z0 + vz * ((half - 0.25) + ln / 2)
+    C.cyl((ax_, -az_, wy), 0.07, ln, 'iron', G, verts=8, rot=rot)
+    OCC.append((hx, hz, max(MILL_L, MILL_D) / 2 + 0.8))
+    prop_at('mills', hx, hz, max(MILL_L, MILL_D) / 2)
+    # firewood stacked against the hut's end wall, on the land side
+    sx, sz = hx + tx * (MILL_L / 2 + 0.75) + vx * 0.2, hz + tz * (MILL_L / 2 + 0.75) + vz * 0.2
+    woodstack(sx, sz, math.atan2(-vz, vx), (vx, vz))
+
+
+def woodstack(x, z, yaw, along):
+    """A neat stack of logs (rows of 4, 3, 2) between two stakes; logs run along `along`."""
+    g = min(height(x + along[0] * a, z + along[1] * a) for a in (-0.6, 0.0, 0.6))
+    cx_, cz_ = -along[1], along[0]                  # across the logs
+    for row, n in enumerate((4, 3, 2)):
+        for k in range(n):
+            b = (k - (n - 1) / 2) * 0.26
+            px, pz = x + cx_ * b, z + cz_ * b
+            C.cyl((px, -pz, g + 0.13 + row * 0.225), 0.13, 1.25, 'trunk', G, verts=8, rot=(0, math.pi / 2, yaw))
+    for sgn in (-1, 1):
+        px, pz = x + cx_ * sgn * 0.62, z + cz_ * sgn * 0.62
+        C.box((px, -pz, g + 0.38), (0.08, 0.08, 0.86), 'timber_dark', G)
+    prop_at('woodstacks', x, z, 0.8, occ=0.9)
+
+
+def build_lighthouse():
+    """A stone lighthouse about 6 tall on the knoll at the front left: plinth, tapered pale stone tower with two brick
+    bands, a gallery, a brass lamp room round a warm glow, a slate cap."""
+    x, z = LIGHTHOUSE['x'], LIGHTHOUSE['z']
+    hs = [height(x + 1.5 * math.cos(a * math.pi / 4), z + 1.5 * math.sin(a * math.pi / 4)) for a in range(8)] + [height(x, z)]
+    gmin, gmax = min(hs), max(hs)
+    base = gmax + 0.35
+    C.cyl((x, -z, (gmin - 0.3 + base) / 2), 1.5, base - gmin + 0.3, 'shore', G, verts=12)
+    tall, r0, r1 = 4.2, 1.05, 0.76
+    C.cyl((x, -z, base + tall / 2), r0, tall, 'rim', G, verts=14, r_top=r1)
+    for hb in (1.25, 2.75):
+        rb = r0 + (r1 - r0) * (hb / tall) + 0.03
+        C.cyl((x, -z, base + hb), rb, 0.42, 'brick', G, verts=14, r_top=rb - 0.03)
+    top = base + tall
+    C.cyl((x, -z, top + 0.08), 1.08, 0.16, 'slabs', G, verts=14)
+    for k in range(12):
+        a = k * math.pi / 6
+        C.box((x + 1.0 * math.cos(a), -z + 1.0 * math.sin(a), top + 0.38), (0.05, 0.05, 0.46), 'iron', G)
+    C.torus((x, -z, top + 0.62), 1.0, 0.035, 'brass', G, maj=20, mn=4)
+    C.cyl((x, -z, top + 0.6), 0.46, 0.84, 'lamp', G, verts=10)
+    for k in range(6):
+        a = k * math.pi / 3
+        C.box((x + 0.55 * math.cos(a), -z + 0.55 * math.sin(a), top + 0.6), (0.07, 0.07, 0.9), 'brass', G)
+    C.cyl((x, -z, top + 1.08), 0.62, 0.1, 'brass', G, verts=12)
+    C.cyl((x, -z, top + 1.55), 0.78, 0.85, 'slate', G, verts=12, r_top=0.04)
+    C.sphere((x, -z, top + 2.02), 0.1, 'brass', G, segs=8, rings=5)
+    GLOWS.append(dict(kind='lantern', x=round(x, 4), y=round(top + 0.6, 4), z=round(z, 4)))
+    C.box((x, -(z + r0 - 0.02), base + 0.7), (0.62, 0.16, 1.3), 'timber_dark', G)        # door, toward the camera
+    for hw in (2.05, 3.45):
+        rw = r0 + (r1 - r0) * (hw / tall)
+        C.box((x, -(z + rw - 0.01), base + hw), (0.3, 0.08, 0.44), 'iron', G)
+    prop_at('lighthouses', x, z, 1.5, occ=2.0)
+
+
+def bench(x, z, fx, fz):
+    """A timber bench on two stone legs, its seat facing the ground direction (fx, fz)."""
+    h0 = height(x, z)
+    px_, pz_ = -fz, fx                              # along the seat
+    yaw = math.atan2(-pz_, px_)
+    C.box((x, -z, h0 + 0.45), (1.3, 0.42, 0.07), 'timber', G, rot=(0, 0, yaw))
+    C.box((x - fx * 0.2, -(z - fz * 0.2), h0 + 0.72), (1.3, 0.06, 0.36), 'timber', G, rot=(0, 0, yaw))
+    for k in (-0.5, 0.5):
+        C.box((x + px_ * k, -(z + pz_ * k), h0 + 0.21), (0.15, 0.4, 0.44), 'shore', G, rot=(0, 0, yaw))
+    prop_at('benches', x, z, 0.7, occ=0.8)
+
+
+def well(x, z):
+    """A round stone well with a low winch (all under STRIP_TALL)."""
+    h0 = height(x, z)
+    C.cyl((x, -z, h0 + 0.33), 0.62, 0.7, 'shore', G, verts=14)
+    C.cyl((x, -z, h0 + 0.72), 0.7, 0.08, 'slabs', G, verts=14)
+    C.cyl((x, -z, h0 + 0.62), 0.5, 0.02, 'iron', G, verts=12)
+    for sgn in (-1, 1):
+        C.box((x + sgn * 0.58, -z, h0 + 0.92), (0.1, 0.1, 0.45), 'timber_dark', G)
+    C.cyl((x, -z, h0 + 1.06), 0.05, 1.3, 'timber', G, verts=6, rot=(0, math.pi / 2, 0))
+    C.cyl((x + 0.15, -z, h0 + 0.86), 0.12, 0.18, 'timber', G, verts=8)
+    prop_at('wells', x, z, 0.7, occ=1.0)
+
+
+def build_plaza_props():
+    """On the square south of the breeding plot: a stone well and two benches, off the walking route."""
+    p = PLOTS[PLAZA['key']]
+    spots = []
+    for deg in range(30, 151, 4):
+        th = math.radians(deg)
+        w = apron_w(PLAZA['key'], th)
+        rad = p['r'] + 1.2
+        while rad < p['r'] + w + 0.6:
+            x, z = p['x'] + rad * math.cos(th), p['z'] + rad * math.sin(th)
+            spots.append((min(walk_dist(x, z), path_dist(x, z) - 0.85), x, z, rad < p['r'] + w - 0.5))
+            rad += 0.2
+    spots.sort(reverse=True)
+    on = [sp for sp in spots if sp[3]]
+    if not on or on[0][0] < 1.0:
+        raise RuntimeError('no room on the square for the well (%.2f from the route)' % (on[0][0] if on else -1))
+    _, wx, wz, _ = on[0]
+    well(wx, wz)
+    n = 0
+    benches = []
+    for d, x, z, th in spots[1:]:
+        if d < 1.05 or math.hypot(x - wx, z - wz) < 1.9 or not occ_free(x, z, 0.4) or any(math.hypot(x - bx_, z - bz_) < 2.0 for bx_, bz_ in benches):
+            continue
+        fl = math.hypot(wx - x, wz - z)
+        bench(x, z, (wx - x) / fl, (wz - z) / fl)
+        benches.append((x, z))
+        n += 1
+        if n == 2:
+            break
+
+
+def build_gardens():
+    """A timber post-and-rail fence round each garden patch, a gate gap on the side toward the nearest path."""
+    for g in GARDENS:
+        cu, su = g['cu'], g['su']
+        L, D = g['L'], g['D']
+        gate_b = D / 2 if path_dist(g['x'] - su * D / 2, g['z'] + cu * D / 2) < path_dist(g['x'] + su * D / 2, g['z'] - cu * D / 2) else -D / 2
+        sides = [((-L / 2, -D / 2), (L / 2, -D / 2)), ((L / 2, -D / 2), (L / 2, D / 2)), ((L / 2, D / 2), (-L / 2, D / 2)), ((-L / 2, D / 2), (-L / 2, -D / 2))]
+        at = lambda a, b: (g['x'] + a * cu - b * su, g['z'] + a * su + b * cu)
+        for (a0, b0), (a1, b1) in sides:
+            ln = math.hypot(a1 - a0, b1 - b0)
+            n = max(2, int(math.ceil(ln / 0.8)))
+            pts = [(a0 + (a1 - a0) * k / n, b0 + (b1 - b0) * k / n) for k in range(n + 1)]
+            for (pa, pb), (qa, qb) in zip(pts, pts[1:]):
+                x0, z0 = at(pa, pb)
+                x1, z1 = at(qa, qb)
+                h0, h1 = height(x0, z0), height(x1, z1)
+                C.box((x0, -z0, h0 + 0.33), (0.09, 0.09, 0.76), 'timber_dark', G)
+                ma, mb = (pa + qa) / 2, (pb + qb) / 2
+                if abs(mb - gate_b) < 0.01 and abs(ma) < 0.6:
+                    continue                            # the gate
+                d = math.hypot(x1 - x0, z1 - z0)
+                yaw, pitch = math.atan2(-(z1 - z0), x1 - x0), -math.atan2(h1 - h0, d)
+                for up in (0.3, 0.58):
+                    C.box(((x0 + x1) / 2, -(z0 + z1) / 2, (h0 + h1) / 2 + up), (d + 0.06, 0.05, 0.07), 'timber', G, rot=(0, pitch, yaw))
+        prop_at('gardens', g['x'], g['z'], max(L, D) / 2)
 
 
 def build_woodwork():
-    """The pier, a footbridge at every river crossing, the props beside the paths; then the walking route."""
+    """The pier, a footbridge at every river crossing, the stone shore and sea rocks, the cobbles and steps, the pond
+    rim and bank edging, the landmarks, the square, the gardens, the lamps and signs; then the walking route."""
     mark = len(C.PARTS)
     build_pier()
     for n, bp in enumerate(BRIDGE_PLAN):
         build_bridge(n, bp)
+    build_shore()
+    build_sea_rocks()
+    build_aprons()
+    build_paths()
+    build_steps()
+    build_pond_rim()
+    build_bank_edging()
+    build_pool_rocks()
+    build_mill()
+    build_lighthouse()
+    build_plaza_props()
+    build_gardens()
     build_lanterns()
-    build_fences()
     build_signposts()
     build_cargo()
-    build_wood_litter()
     if PROPS['clear'] < 0.4:
         raise RuntimeError('a prop stands %.2f from a plot edge, wanted 0.4' % PROPS['clear'])
     print('PROPS %s' % json.dumps(PROPS))
@@ -1287,11 +2345,22 @@ def build_woodwork():
     print('WALK %s' % json.dumps({k: v for k, v in WALK.items() if k != 'points'}))
     parts = C.PARTS[mark:]
     C.apply_transforms()
+    C.wet_band(SHORE_OBJS, z=SEA + 0.24)
     for o in parts:
         C.box_uv(o)
         C.outward_check(o.name, o.data)
         if not C.remap_mesh(o.data, {}, None):
             raise RuntimeError('%s lost all its faces in the remap' % o.name)
+    if os.environ.get('HOME_SIZES'):
+        acc = {}
+        for o in parts:
+            k = o.name.split('.')[0]
+            n = acc.setdefault(k, [0, 0, 0])
+            n[0] += 1
+            n[1] += len(o.data.loops)
+            n[2] += sum(len(p.vertices) - 2 for p in o.data.polygons)
+        for k, n in sorted(acc.items(), key=lambda kv: -kv[1][1])[:25]:
+            print('SIZE %-22s objs %5d loops %7d tris %6d' % (k, *n))
     del C.PARTS[mark:]
     return C.join(parts, 'pier')
 
@@ -1325,9 +2394,10 @@ def build_terrain():
             if not (inside[j][i] or inside[j][i + 1] or inside[j + 1][i] or inside[j + 1][i + 1]):
                 continue
             faces.append((vid(i, j), vid(i, j + 1), vid(i + 1, j + 1), vid(i + 1, j)))
-    rim = [verts[v][2] for (i, j), v in idx.items() if not inside[j][i]]
-    if max(rim) > SEA:
-        raise RuntimeError('a vertex outside the outline stands %.2f above the sea: the ground would end in a wall' % (max(rim) - SEA))
+    rim = [(verts[v][2], verts[v][0], -verts[v][1]) for (i, j), v in idx.items() if not inside[j][i]]
+    top = max(rim)
+    if top[0] > SEA:
+        raise RuntimeError('a vertex outside the outline stands %.2f above the sea at (%.1f, %.1f): the ground would end in a wall' % (top[0] - SEA, top[1], top[2]))
     me = bpy.data.meshes.new('terrain')
     me.from_pydata(verts, [], faces)
     me.update()
@@ -1461,7 +2531,9 @@ def render_stills(out_dir, terrain, water):
     wm = bpy.data.materials.new('render:water')
     wm.use_nodes = True
     wb = wm.node_tree.nodes['Principled BSDF']
-    wb.inputs['Base Color'].default_value = (0.06, 0.2, 0.26, 1)
+    wv = wm.node_tree.nodes.new('ShaderNodeVertexColor')
+    wv.layer_name = 'Col'
+    wm.node_tree.links.new(wv.outputs['Color'], wb.inputs['Base Color'])
     wb.inputs['Roughness'].default_value = 0.08
     water.data.materials[0] = wm
     for mat in list(C.OUT_MATS.values()):           # slot materials: their average colour times the tint
@@ -1499,7 +2571,7 @@ def render_stills(out_dir, terrain, water):
             ob.location.z = SEA
     C.setup_render(sc, quick=True)
     sc.render.resolution_percentage = 100
-    sc.render.resolution_x, sc.render.resolution_y = 1600, 1000
+    sc.render.resolution_x, sc.render.resolution_y = 1600, 900
     sc.eevee.taa_render_samples = 24
 
     def cam(name, target, dist, el_deg, lens=35, ortho=None):
@@ -1520,13 +2592,19 @@ def render_stills(out_dir, terrain, water):
         else:
             o.rotation_euler = (Vector((tx, ty, tz)) - o.location).to_track_quat('-Z', 'Y').to_euler()
         return o
-    shots = [('top', cam('top', (0, 0, -5), 120, 90, ortho=100)),
-             ('oblique_back', cam('back', (4, 3.0, -20), 46, 38, lens=35)),
-             ('oblique_whole', cam('whole', (0, 1.5, -3), 92, 45, lens=35)),
-             ('oblique_town', cam('town', (6, 0.5, 5), 40, 45, lens=35))]
+    shots = [('whole', cam('whole', (0, 1.5, -2), 96, 48, lens=35)),
+             ('town', cam('town', (0, 0.5, 8), 30, 42, lens=35)),
+             ('cove', cam('cove', (-31, 0.0, 9), 24, 38, lens=35)),
+             ('waterfall', cam('fall', (14.5, 6.5, -21), 20, 28, lens=35)),
+             ('mill', cam('mill', (14, 1.0, 2), 20, 34, lens=35)),
+             ('lighthouse', cam('lh', (-21, 2.5, 17), 26, 30, lens=35)),
+             ('top', cam('top', (0, 0, -5), 120, 90, ortho=100))]
+    only = C.arg('--shots', None)
+    if only:
+        shots = [sh for sh in shots if sh[0] in only.split(',')]
     for name, c in shots:
         sc.camera = c
-        sc.render.filepath = os.path.join(out_dir, name + '.png')
+        sc.render.filepath = os.path.join(out_dir, C.arg('--prefix', '') + name + '.png')
         bpy.ops.render.render(write_still=True)
         print('RENDERED', sc.render.filepath)
 
@@ -1538,16 +2616,17 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     check_recipe()
+    plan_site()
     setup_kinds()
     o = build_terrain()
-    water = build_water()
     pier = build_woodwork()
+    water = build_water()
     path = os.path.join(out_dir, 'terrain.glb')
     C.set_sides(set())
     C.export_selected(path, [o, water, pier])
     stats = C.check_file(path, set())
-    if stats['tris'] > MAX_TRIS:
-        raise RuntimeError('terrain.glb has %d triangles, budget %d' % (stats['tris'], MAX_TRIS))
+    if stats['tris'] > MAX_TRIS or stats['drawCalls'] > MAX_DRAWS:
+        raise RuntimeError('terrain.glb has %d triangles and %d draw calls, budget %d and %d (%s)' % (stats['tris'], stats['drawCalls'], MAX_TRIS, MAX_DRAWS, stats['materials']))
     gstep = 2.0
     gx0 = ISL['cx'] - math.ceil(ISL['rx'] * EXTENT / gstep) * gstep
     gz0 = ISL['cz'] - math.ceil(ISL['rz'] * EXTENT / gstep) * gstep
@@ -1563,6 +2642,7 @@ def main():
         pier=dict(start=[round(PIER['x0'], 2), PIER['top'], PIER['z']], end=[round(PIER['x1'], 2), PIER['top'], PIER['z']],
                   land=PIER['land'], endGround=PIER['endGround']),
         river=[[round(x, 3), round(level, 4), round(z, 3), round(half, 3)] for x, z, level, half in RIVER],
+        fall=dict(x=round(POOL['sx'], 3), z=round(POOL['sz'], 3), ux=round(POOL['ux'], 4), uz=round(POOL['uz'], 4), run=FALL_RUN + 0.5, half=FALL_HALF + 0.2, level=round(POOL['slevel'], 4)),
         sea=SEA, walk=WALK)
     placed = build_scatter()
     kinds, sstats = export_scatter(os.path.join(out_dir, 'scatter.glb'))

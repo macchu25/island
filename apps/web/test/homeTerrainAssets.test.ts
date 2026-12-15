@@ -125,12 +125,12 @@ describe('shipped home island ground (island-c)', () => {
     const s = statSync(join(DIR, 'scatter.glb')).size;
     expect(manifest.terrain.bytes).toBe(t);
     expect(manifest.scatter.bytes).toBe(s);
-    expect(t).toBeLessThanOrEqual(560_000);
-    expect(s).toBeLessThanOrEqual(320_000);
-    expect(manifest.terrain.tris).toBeLessThanOrEqual(48_000);
-    expect(manifest.terrain.drawCalls).toBeLessThanOrEqual(6);
-    expect(manifest.scatter.kinds.length).toBeLessThanOrEqual(14);
-    expect(manifest.scatter.kinds.reduce((n, k) => n + k.count, 0)).toBeLessThanOrEqual(2600);
+    expect(t).toBeLessThanOrEqual(1_100_000);
+    expect(s).toBeLessThanOrEqual(520_000);
+    expect(manifest.terrain.tris).toBeLessThanOrEqual(95_000);
+    expect(manifest.terrain.drawCalls).toBeLessThanOrEqual(10);
+    expect(manifest.scatter.kinds.length).toBeLessThanOrEqual(22);
+    expect(manifest.scatter.kinds.reduce((n, k) => n + k.count, 0)).toBeLessThanOrEqual(4800);
     const tg = gltf('terrain.glb');
     expect(tg.extensionsUsed).toContain('EXT_meshopt_compression');
     expect(tg.images ?? []).toHaveLength(0);

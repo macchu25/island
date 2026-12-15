@@ -18,8 +18,8 @@ import { meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 const DIR = resolve(process.argv[2] ?? 'apps/web/public/assets/island-c');
-const TERRAIN_BUDGET = { tris: 48000, bytes: 560_000, drawCalls: 6 };
-const SCATTER_BUDGET = { bytes: 320_000, kinds: 14, instances: 2600 };
+const TERRAIN_BUDGET = { tris: 95_000, bytes: 1_100_000, drawCalls: 10 };
+const SCATTER_BUDGET = { bytes: 520_000, kinds: 22, instances: 4800 };
 const TERRAIN_MATERIAL = /^(look:terrain|water|slot:[a-z-]+|glow:lantern)$/;
 const SCATTER_MATERIAL = /^(slot:[a-z-]+|flat:[a-z-]+)$/;
 const PLOT_IDS = ['breeding', 'extractor', 'codex', 'market', 'dock', 'workshop', 'metal', 'quarry', 'crystal', 'spring', 'gas', 'noble', 'halogen'];
@@ -169,7 +169,23 @@ async function packTerrain(info) {
   const water = vertices(doc, (m) => m === 'water');
   const samples = info.river; // [x, level, z, half], source first
   const levels = samples.map(() => []);
+  // The waterfall above the source (one mesh with the river): every water vertex above the source's level in the
+  // fall's corridor is the fall, and is left out of the river's levels. Its last row lies on the source's level.
+  const fall = info.fall;
+  if (!fall || !finite(fall.x, fall.z, fall.ux, fall.uz, fall.run, fall.half, fall.level)) fail(`${file}: the sidecar has no waterfall`);
+  let fallVerts = 0;
+  const inFall = (v) => {
+    const fx = v[0] - fall.x;
+    const fz = v[2] - fall.z;
+    const a = fx * fall.ux + fz * fall.uz;
+    const b = Math.abs(-fx * fall.uz + fz * fall.ux);
+    return a > -1.0 && a <= fall.run + 0.01 && b <= fall.half + 0.6 && v[1] > fall.level + 1e-3;
+  };
   for (const v of water) {
+    if (inFall(v)) {
+      fallVerts += 1;
+      continue;
+    }
     let best = Infinity;
     let bi = -1;
     samples.forEach(([sx, , sz], i) => {
@@ -181,6 +197,7 @@ async function packTerrain(info) {
     });
     if (bi >= 0 && best <= samples[bi][3] + 0.3) levels[bi].push(v[1]);
   }
+  if (fallVerts < 20) fail(`${file}: only ${fallVerts} waterfall vertices above the source`);
   const used = levels.map((ys, i) => [i, ys]).filter(([, ys]) => ys.length);
   if (used.length < samples.length * 0.8) fail(`${file}: only ${used.length} of ${samples.length} river samples have water`);
   let prev = Infinity;
