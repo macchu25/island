@@ -270,18 +270,36 @@ test('when the mining manifest cannot be fetched, all eight mines are stand-ins 
 });
 
 test('ten trips between the islands keep the GPU memory level', async ({ page }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(480_000);
   await register(page, 'mswap');
   // Island C as the home island: the two scenes then share slot textures.
   await openIsland(page, STARTERS, false, '&mining=1', 'c');
-  const memory = () => islandProbe(page, (pr: Probe) => pr.memory());
+  const raw = () => islandProbe(page, (pr: Probe) => ({ ...pr.memory(), frame: pr.frames() }));
+  // Textures count as they are at the call. Geometries count once their number has stayed the same for 10 drawn
+  // frames: the lanterns' glow is first drawn a few frames after the rest of the home island, and on a busy machine a
+  // few frames outlast any fixed wait (a base line one too low, then read as a leak).
+  const memory = async () => {
+    const first = await raw();
+    let since = first;
+    await expect
+      .poll(
+        async () => {
+          const now = await raw();
+          if (now.geometries !== since.geometries) since = now;
+          return now.frame - since.frame;
+        },
+        { timeout: 60_000, intervals: [250] },
+      )
+      .toBeGreaterThanOrEqual(10);
+    return { geometries: since.geometries, textures: first.textures };
+  };
   // The click skips the trip. On a slow run the trip is over before the click lands: then there is nothing to skip.
   const skip = () => page.getByTestId('sail-overlay').click({ timeout: 2_000 }).catch(() => {});
   // A leak is growth that stays. The mining island asks for the full texture set and the home island for its own,
   // so after a swap the other set's textures are still being dropped (one per frame): a reading is polled down to
   // its base line, which a leak never reaches.
   const atMost = async (base: { geometries: number; textures: number }) => {
-    await expect.poll(async () => (await memory()).textures, { timeout: 30_000 }).toBeLessThanOrEqual(base.textures);
+    await expect.poll(async () => (await raw()).textures, { timeout: 30_000 }).toBeLessThanOrEqual(base.textures);
     expect((await memory()).geometries).toBeLessThanOrEqual(base.geometries);
   };
   const out = async () => {
