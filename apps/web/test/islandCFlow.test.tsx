@@ -227,6 +227,22 @@ describe('Looks with and without terrain.water', () => {
     expect(looks.shiftOf('river')[0]).toBeCloseTo(0.06, 9);
   });
 
+  it('one shared material (river and falls both "water"): the river and the pond (u = 2) are one matte material', () => {
+    const looks = new Looks({ river: 'water', falls: 'water' });
+    const exported = new MeshStandardMaterial({ name: 'water', roughness: 0.1 });
+    const river = new Mesh(tri(), exported);
+    river.name = 'river';
+    const pond = new Mesh(tri(), exported);
+    pond.name = 'pond';
+    prepare(group(river, pond), noLibrary, looks, true);
+    const m = river.material as MeshStandardMaterial;
+    expect(pond.material).toBe(m);
+    expect(m.userData.flow).toBe('river');
+    expect(m.roughness).toBe(FLOW_LOOK.minRoughness);
+    expect(m.envMapIntensity).toBe(FLOW_LOOK.envMapIntensity);
+    expect(river.castShadow || pond.castShadow).toBe(false);
+  });
+
   it('without the names: every material as before (the same exported material, no shader patch)', () => {
     const looks = new Looks();
     const orig = new MeshStandardMaterial({ name: 'water_river' });
