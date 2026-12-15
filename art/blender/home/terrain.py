@@ -849,6 +849,19 @@ def plan_river():
 FALL_AT = []            # Round 5: (sample index, level below it) of each fall of the layout, in order down the river
 
 
+def cascade_info():
+    """The river's falls for the pack: each curtain's lip, its direction, its run and half width, and the pool level
+    under it; the pack leaves the water above that level in the corridor out of the river's levels."""
+    out = []
+    for k, to in FALL_AT if LEVELS else []:
+        px, pz, top, phalf = RIVER[k - 2]
+        qx, qz = RIVER[k][:2]
+        L = math.hypot(qx - px, qz - pz)
+        out.append(dict(x=round(px, 3), z=round(pz, 3), ux=round((qx - px) / L, 4), uz=round((qz - pz) / L, 4),
+                        run=round(L * CURTAIN[-1][0] + 0.1, 3), half=round(phalf * 1.1 + 0.2, 3), level=round(RIVER[k - 1][2], 4)))
+    return out
+
+
 def fall_level(i, run):
     if not FALL_AT:
         FALL_AT.extend(sorted((min(range(len(run)), key=lambda n: (run[n][0] - f['x']) ** 2 + (run[n][1] - f['z']) ** 2), f['to'])
@@ -1984,6 +1997,40 @@ def place_bush_groups(rr):
     return n
 
 
+def place_ledge_plants(rr):
+    """The ledge between the two walls of a split: low shrubs every 2.5 to 4 with a few flowers between them."""
+    nb = nf = 0
+    for i, e in enumerate(LV_E):
+        for q in EDGE_PLAN[i] if LEVELS else []:
+            if q['kind'] != 'split':
+                continue
+            s = q['s0'] + LV_BLEND + rr.uniform(0.5, 1.5)
+            while s < q['s1'] - LV_BLEND:
+                k, t = e.seg_at(s)
+                x, z = e.point(k, t)
+                a, b = e.pts[k], e.pts[k + 1]
+                vl = math.hypot(b[0] - a[0], b[1] - a[1]) or 1e-9
+                nx, nz = (b[1] - a[1]) / vl, -(b[0] - a[0]) / vl
+                wall, split, bank, ledge, off = edge_shape(i, s, x, z)
+                if split > 0.9:
+                    c = off + rr.uniform(-0.2, 0.2) * ledge
+                    px, pz = x + nx * c, z + nz * c
+                    if (path_dist(px, pz) > 1.4 and plot_gap(px, pz) > 1.5 and not in_strip(px, pz, 0.6)
+                            and water_dist(px, pz) > 1.5 and road_gap(px, pz) > 1.0 and slope_at(px, pz) < 0.5):
+                        if rr.random() < 0.6:
+                            put(rr.choice(('bush_a', 'bush_b')), px, pz, height(px, pz) - 0.03, scale=rr.uniform(0.55, 0.8), rr=rr, tilt=0.08)
+                            OCC.append((px, pz, 0.4))
+                            nb += 1
+                        for _ in range(rr.randint(2, 4)):
+                            fx, fz = px + rr.uniform(-1.0, 1.0) * -nz, pz + rr.uniform(-1.0, 1.0) * nx
+                            fx, fz = fx + nx * rr.uniform(-0.4, 0.4), fz + nz * rr.uniform(-0.4, 0.4)
+                            put(rr.choice(('flowers_y', 'flowers_w', 'flowers_p')), fx, fz, height(fx, fz) - 0.02,
+                                scale=rr.uniform(0.9, 1.2), rr=rr)
+                            nf += 1
+                s += rr.uniform(2.5, 4.0)
+    return nb, nf
+
+
 def place_clumps(rr):
     """At most 25 groups of tall grass, one kind leading in each (fresh green, or straw with seed heads), dense in
     the middle and thin at the edge: round the stony patches, at the woods' edges, by the water and the fields;
@@ -2243,6 +2290,7 @@ def build_scatter():
         tufts=scatter(('tuft_a', 'tuft_c'), TUFTS, 503, want_tuft, 0.9, 1.5, tilt=0.15),
         footBoulders=scatter(('boulder_a',), FOOT_BOULDERS, 511, want_foot_boulder, 0.9, 1.5, sink=0.2, tilt=0.2),
     )
+    n['ledgeShrubs'], n['ledgeFlowers'] = place_ledge_plants(random.Random(519))
     n['clumps'], n['stonyPebbles'] = place_clumps(random.Random(517))
     n['kerbs'] = place_kerbs(rr)
     n['flowers'], n['flowerPatches'], n['flowerBeds'] = place_flowers(rr)
@@ -2356,12 +2404,13 @@ def build_water():
 
     # below the outlet's sill: white water spreading on the sea, just above its plane
     a0 = len(verts)
+    foam_y = max(SEA + 0.01, min(SEA + 0.03, rows[-1][2] - 0.003))   # never above the river's last row
     for j, a in enumerate((0.55, 1.15, 1.8, 2.5)):
         w = MOUTH['half'] + 0.15 + 0.35 * j
         for u in across:
             px = MOUTH['x'] + MOUTH['tx'] * a - MOUTH['tz'] * u * w
             pz = MOUTH['z'] + MOUTH['tz'] * a + MOUTH['tx'] * u * w
-            verts.append((px, -pz, SEA + 0.03))
+            verts.append((px, -pz, foam_y))
             cols.append(mix3(WATER_FOAM, WATER_SHALLOW, 0.25 + 0.25 * j + 0.3 * abs(u)))
         if j:
             b = a0 + 4 * (j - 1)
@@ -2649,7 +2698,7 @@ def build_walk():
             dk = deck_at(x, z)
         y = height(x, z) + (COBBLE_UP if on_cobbles(x, z) else 0.0)
         st = on_stair(x, z)
-        if st is not None:                          # on a stair: its slope line, through the steps' noses
+        if st is not None and abs(st - height(x, z)) < 0.35:   # on a stair (not on the plot pad past its end): its slope line
             y = st + 0.12                           # between the ramp under it and its treads (WALK_TOL 0.15)
         if dk is not None:
             y = max(height(x, z), dk[0])
@@ -2966,7 +3015,15 @@ def plan_places():
     rx, rz = RIVER[i][0], RIVER[i][1]
     d = math.hypot(rx - hx, rz - hz)
     fx, fz = (rx - hx) / d, (rz - hz) / d
-    PLACES['hut'] = dict(x=hx - fx * 0.5, z=hz - fz * 0.5, fx=fx, fz=fz, river=i)
+    back = 0.5
+    if LEVELS:                                       # on a gorge's rim: step back from the edge to flat ground
+        while back < 8.0:
+            cx_, cz_ = hx - fx * back, hz - fz * back
+            hs = [height(cx_ + a_ * fx + b_ * -fz, cz_ + a_ * fz + b_ * fx) for a_ in (-1.2, 1.2) for b_ in (-1.4, 1.4)]
+            if max(hs) - min(hs) < 0.25:
+                break
+            back += 0.25
+    PLACES['hut'] = dict(x=hx - fx * back, z=hz - fz * back, fx=fx, fz=fz, river=i)
     PLACE_CAMS['hut'] = (hx, 1.0, hz, 18, 40)
     # the quarry yard: free level ground near the quarry plot
     q = PLOTS['quarry']
@@ -3057,7 +3114,12 @@ def view_clear(x, z):
     return True
 
 
+NO_TREE = [(21.0, 22.0, 6.0)]    # (x, z, r): kept clear of trees (the river corner of the opening view)
+
+
 def tree_ok(x, z, h, pine):
+    if any(math.hypot(x - a, z - b) < r for a, b, r in NO_TREE):
+        return False
     if in_strip(x, z, 1.6) or not open_lawn(x, z, h, 2.2, 2.0, 2.0, 1.0) or slope_at(x, z) > 0.85 or not view_clear(x, z):
         return False
     t, p = big_peak_t(x, z)
@@ -5277,7 +5339,8 @@ def build_woodwork():
     build_pool_rocks()
     build_sills()
     build_outlet()
-    build_mill()
+    if not LEVELS:              # with land levels the river runs in gorges: the wheels stand at the falls instead
+        build_mill()
     build_gravel_bars()
     build_lighthouse()
     build_plaza_props()
@@ -5731,6 +5794,7 @@ def main():
                   land=PIER['land'], endGround=PIER['endGround']),
         river=[[round(x, 3), round(level, 4), round(z, 3), round(half, 3)] for x, z, level, half in RIVER],
         fall=dict(x=round(POOL['sx'], 3), z=round(POOL['sz'], 3), ux=round(POOL['ux'], 4), uz=round(POOL['uz'], 4), run=FALL_RUN + FALL_NOTCH + 0.1, half=FALL_HALF + 0.2, level=round(POOL['slevel'], 4)),
+        cascades=cascade_info(),
         sea=SEA, walk=WALK, water=dict(river='water', falls='water'))
     level_check(grid)
     if BARE:

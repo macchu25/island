@@ -126,9 +126,9 @@ describe('shipped home island ground (island-c)', () => {
     const s = statSync(join(DIR, 'scatter.glb')).size;
     expect(manifest.terrain.bytes).toBe(t);
     expect(manifest.scatter.bytes).toBe(s);
-    expect(t).toBeLessThanOrEqual(2_400_000);
+    expect(t).toBeLessThanOrEqual(3_200_000); // round 5 land levels budget
     expect(s).toBeLessThanOrEqual(700_000);
-    expect(manifest.terrain.tris).toBeLessThanOrEqual(190_000);
+    expect(manifest.terrain.tris).toBeLessThanOrEqual(240_000);
     expect(manifest.terrain.drawCalls).toBeLessThanOrEqual(12);
     expect(manifest.scatter.kinds.length).toBeLessThanOrEqual(24);
     expect(manifest.scatter.kinds.reduce((n, k) => n + k.count, 0)).toBeLessThanOrEqual(9500);

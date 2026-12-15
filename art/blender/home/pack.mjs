@@ -176,13 +176,17 @@ async function packTerrain(info) {
   const fall = info.fall;
   if (!fall || !finite(fall.x, fall.z, fall.ux, fall.uz, fall.run, fall.half, fall.level)) fail(`${file}: the sidecar has no waterfall`);
   let fallVerts = 0;
-  const inFall = (v) => {
-    const fx = v[0] - fall.x;
-    const fz = v[2] - fall.z;
-    const a = fx * fall.ux + fz * fall.uz;
-    const b = Math.abs(-fx * fall.uz + fz * fall.ux);
-    return a > -1.0 && a <= fall.run + 0.01 && b <= fall.half + 0.6 && v[1] > fall.level + 1e-3;
+  // With land levels the river also falls between its levels: each cascade's curtain is left out the same way.
+  const cascades = Array.isArray(info.cascades) ? info.cascades : [];
+  if (!cascades.every((c) => finite(c.x, c.z, c.ux, c.uz, c.run, c.half, c.level))) fail(`${file}: a cascade in the sidecar is not numbers`);
+  const inCorridor = (f, v) => {
+    const fx = v[0] - f.x;
+    const fz = v[2] - f.z;
+    const a = fx * f.ux + fz * f.uz;
+    const b = Math.abs(-fx * f.uz + fz * f.ux);
+    return a > -1.0 && a <= f.run + 0.01 && b <= f.half + 0.6 && v[1] > f.level + 1e-3;
   };
+  const inFall = (v) => inCorridor(fall, v) || cascades.some((c) => inCorridor(c, v));
   for (const v of water) {
     if (inFall(v)) {
       fallVerts += 1;
@@ -212,8 +216,9 @@ async function packTerrain(info) {
   }
   const river = { top: Math.round(Math.max(...used[0][1]) * 100) / 100, mouth: Math.round(Math.min(...used[used.length - 1][1]) * 100) / 100 };
 
-  // Surfaces seen from above: the ground, the timber of the pier and the bridges, the cobbles of the stone bridge's deck.
-  const DECK = new Set(['slot:timber', 'slot:cobblestone']);
+  // Surfaces seen from above: the ground, the timber of the pier and the bridges, the cobbles of the stone bridge's
+  // deck, and the stone of the stairs' treads.
+  const DECK = new Set(['slot:timber', 'slot:cobblestone', 'slot:rock']);
   const grid = triangleGrid(doc, (m) => m === 'look:terrain' || DECK.has(m));
   const walk = info.walk.points;
   if (!Array.isArray(walk) || walk.length < 100 || !walk.every((p) => Array.isArray(p) && p.length === 3 && finite(...p))) fail(`${file}: the walk is not a list of [x, y, z]`);
@@ -289,6 +294,12 @@ async function packTerrain(info) {
     pier: { start: pier.start, end: pier.end, land: pier.land },
     props: info.props,
   };
+  // The moving water: the material names the scene animates (river and falls share one), each one the ground uses.
+  if (info.water !== undefined) {
+    const used = new Set(doc.getRoot().listMaterials().map((m) => m.getName()));
+    if (!Object.values(info.water).every((n) => typeof n === 'string' && used.has(n))) fail(`${file}: water ${JSON.stringify(info.water)} names a material the ground does not use`);
+    entry.water = info.water;
+  }
   for (const [k, max] of Object.entries(TERRAIN_BUDGET)) if (entry[k] > max) fail(`${file} ${k} ${entry[k]} > ${max}`);
   console.log(
     `${file}: ${back.tris} triangles, ${back.drawCalls} draw calls, ${before} -> ${bytes} bytes; flat at ${info.flat.length} plots; ` +
