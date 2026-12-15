@@ -34,6 +34,7 @@ import { publishLevelInUse } from './qualityPref';
 import { useLevelStages } from './stages';
 import { IslandStatsProbe } from './StatsOverlay';
 import { useIslandReady, useQuality } from './useQuality';
+import { Wheels } from './Wheels';
 
 /** Sunset gradient by view elevation (the viewer's sky shader), with a warm halo around the sun. */
 function skyMaterial(strength: number): ShaderMaterial {
@@ -257,7 +258,7 @@ export function homeFrame(manifest: IslandCManifest): CameraFrame {
 
 /**
  * Everything of island C that depends on the quality level: lights, shadow, files, glow, terrain group and
- * buildings. `level` comes from the caller so it can be driven directly; it sets the texture set. `sceneLevel`
+ * buildings, and the water wheels (Wheels.tsx, after the terrain). `level` comes from the caller so it can be driven directly; it sets the texture set. `sceneLevel`
  * (scatter share, glow pools) and `shadowLevel` (shadow map size) default to `level`; IslandCScene feeds them from
  * the stages of a level change (stages.ts). The shadow map is twice the level's size (at most 4096 and what the GPU
  * takes, as on the mining island): the home box (HOME_SHADOW_BOX, fitted to the island) is about 112 x 64, so a 4096
@@ -321,6 +322,7 @@ export function IslandCWorld({
       >
         <Terrain model={<Modules />} />
         <Buildings running={running} model={model} />
+        <Wheels wheels={manifest.terrain.wheels} sceneLevel={sceneLevel} />
       </ModuleLoader>
       {standins && <StandinCopies manifest={manifest} scenes={scenes} />}
       <Glow points={points} pools={LEVELS[sceneLevel].glowPools} />

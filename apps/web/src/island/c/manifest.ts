@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { HeightGrid, MiningScatter, MiningTerrain } from '../../mining/manifest';
+import { parseWheels, type Wheel } from './wheels';
 
 export const ISLAND_C_DIR = '/assets/island-c';
 
@@ -21,6 +22,8 @@ export interface IslandCFile {
  */
 export interface HomeTerrain extends MiningTerrain {
   plots: Record<string, [number, number, number]>;
+  /** The water wheels the terrain hangs (wheels.ts); empty when the entry has none. */
+  wheels: Wheel[];
 }
 
 export interface IslandCManifest {
@@ -71,7 +74,10 @@ function parseWalk(v: unknown): [number, number, number][] {
   return Array.isArray(points) && points.every(isVec3) ? (points as [number, number, number][]) : [];
 }
 
-/** The terrain entry; null without a .glb. A broken height grid is null (the camera then rests at 0); broken plot entries are dropped. */
+/**
+ * The terrain entry; null without a .glb. A broken height grid is null (the camera then rests at 0); broken plot and
+ * wheel entries are dropped.
+ */
 export function parseTerrain(v: unknown): HomeTerrain | null {
   const f = parseFile(v);
   if (!f) return null;
@@ -79,7 +85,7 @@ export function parseTerrain(v: unknown): HomeTerrain | null {
   const heights = parseHeights(e.heights);
   const plots: HomeTerrain['plots'] = {};
   if (isObj(e.plots)) for (const [id, p] of Object.entries(e.plots)) if (isVec3(p)) plots[id] = [p[0], p[1], p[2]];
-  return { ...f, heights, walk: parseWalk(e.walk), plots };
+  return { ...f, heights, walk: parseWalk(e.walk), plots, wheels: parseWheels(e.wheels) };
 }
 
 /** The scatter entry; null without a .glb or a kinds list. Broken kinds are dropped. */

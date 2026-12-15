@@ -345,13 +345,15 @@ export function ModuleLoader({
   return <LoaderContext.Provider value={value}>{children}</LoaderContext.Provider>;
 }
 
-const useLoaderContext = () => {
+/** The loader's library, looks and file states, for the parts of the island drawn beside the queue (Wheels.tsx). */
+export const useLoaderContext = () => {
   const c = useContext(LoaderContext);
   if (!c) throw new Error('island C modules need a ModuleLoader');
   return c;
 };
 
-class FileBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+/** Catches a file's load error: draws nothing and calls `onError` once. */
+export class FileBoundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
