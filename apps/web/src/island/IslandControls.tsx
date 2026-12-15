@@ -86,8 +86,7 @@ export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, foc
     const c = ref.current;
     if (!c) return;
     const t = c.target;
-    // Only an island that starts on a part of itself (the home island) is drawn to its centre near the zoom-out limit.
-    const pan = frame.start ? panFraction(camera.position.distanceTo(t), c.maxDistance) : CAMERA_LIMITS.targetFraction;
+    const pan = frame.centreAtLimit ? panFraction(camera.position.distanceTo(t), c.maxDistance) : CAMERA_LIMITS.targetFraction;
     const k = clampTargetInto(t.x, t.z, scratch, frame.island, pan);
     const dx = k.x - t.x;
     const dz = k.z - t.z;

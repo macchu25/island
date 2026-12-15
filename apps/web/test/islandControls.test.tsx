@@ -158,6 +158,24 @@ describe('island camera controls', () => {
     expect(c.target.z).toBeCloseTo(-10, 5);
   });
 
+  it('on the mining island a focus at the zoom-out limit still pans all the way to its mine, at the same distance', async () => {
+    const frame = miningFrame(MINING_LAYOUT);
+    const m = await mount((focus) => <IslandControls frame={frame} focus={focus} />);
+    const c = m.orbit() as unknown as { target: Vector3; maxDistance: number; update(): void; dispatchEvent(e: { type: string }): void };
+    const cam = m.cam() as unknown as PerspectiveCamera;
+    await act(async () => {
+      cam.position.sub(c.target).setLength(1000).add(c.target);
+      c.update();
+      c.dispatchEvent({ type: 'change' });
+    });
+    const { x, z } = MINING_LAYOUT.sites.copper!;
+    await m.focus({ x, z, key: 1, keepDistance: true });
+    c.dispatchEvent({ type: 'change' });
+    expect(c.target.x).toBeCloseTo(x, 6);
+    expect(c.target.z).toBeCloseTo(z, 6);
+    expect(cam.position.distanceTo(c.target)).toBeCloseTo(c.maxDistance, 3);
+  });
+
   it('a focus that keeps the distance only pans: the player keeps their zoom', async () => {
     // The whole island as the start view (no start set): the camera then starts farther than FOCUS_DISTANCE.
     const { island, points } = miningFrame(MINING_LAYOUT);

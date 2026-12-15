@@ -35,6 +35,12 @@ export interface CameraFrame {
    */
   start?: Vector3[];
   /**
+   * Near the zoom-out limit the target is drawn to the island's centre (panFraction). Only for an island where no focus
+   * has to pan the camera at that distance: opening a mine does (it keeps the player's zoom), so the mining island has
+   * the full pan area at every distance.
+   */
+  centreAtLimit?: boolean;
+  /**
    * An island with heights: the ground the camera's target rests on at (x, z) (island C: a smoothed copy of the
    * terrain's height grid, so the view glides over a wall). The start view and the zoom-out fit aim at it too.
    * Absent: the ground is at 0.
@@ -122,6 +128,7 @@ export function layoutFrame(layout: FrameLayout): CameraFrame {
     island: layout.island,
     points: [...contentPoints(() => true, layout), ...summitPoints(layout)],
     start: contentPoints((id) => layout.start.includes(id), layout),
+    centreAtLimit: true,
     groundY: layoutGround(layout),
   };
 }
