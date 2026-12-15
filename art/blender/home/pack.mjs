@@ -218,7 +218,7 @@ async function packTerrain(info) {
 
   // Surfaces seen from above: the ground, the timber of the pier and the bridges, the cobbles of the stone bridge's
   // deck, and the stone of the stairs' treads.
-  const DECK = new Set(['slot:timber', 'slot:cobblestone', 'slot:rock']);
+  const DECK = new Set(['slot:timber', 'slot:cobblestone', 'slot:rock', 'slot:sandstone']);
   const grid = triangleGrid(doc, (m) => m === 'look:terrain' || DECK.has(m));
   const walk = info.walk.points;
   if (!Array.isArray(walk) || walk.length < 100 || !walk.every((p) => Array.isArray(p) && p.length === 3 && finite(...p))) fail(`${file}: the walk is not a list of [x, y, z]`);

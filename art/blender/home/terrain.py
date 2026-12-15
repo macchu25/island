@@ -522,7 +522,7 @@ class Polyline:
 LV_RISE, LV_RISE_RUN = 0.25, 10.0       # the land rises this much over this run toward the next edge up
 LV_WAVE = 0.3                           # soft waves on the level land
 LV_BANK = 6.5                           # a grassy bank's width (an edge's own width when it is wider): under 40 degrees
-LV_BLEND = 2.0                          # one kind of edge turns into the next over this run along it (a wall lowers into it)
+LV_BLEND = 1.5                          # one kind of edge turns into the next over this run along it
 WALL_G = 0.6                            # under a wall or a split the ground steps up over this width, inside the wall
 # The kinds of edge stretch: a wall (one face), a split (two faces of half height with a planted ledge between), a bank.
 if LEVELS:
@@ -995,6 +995,10 @@ def fall_stair(a):
 BANK_SLOPE = 2.4 if LAYOUT.get('levels') else 0.85     # Round 5: the river runs in gorges below its falls
 
 
+STAIR_PLAN = []         # (run, points, heights, half) of each stair, planned before the ground is built
+STAIR_CELLS = {}        # (cx, cz) of 2 x 2 cells: (x, z, ramp height, half) of the stairs' points in them
+
+
 def height(x, z):
     h = height_dry(x, z)
     if ROAD_PROF['cells']:
@@ -1027,6 +1031,8 @@ def height(x, z):
         if abs(a) <= bp['half'] and b < bp['reach'] + 0.5:
             h = lerp(min(h, bp['top'](a) - PLANK - 0.03), h, smoothstep(bp['reach'] - 0.2, bp['reach'] + 0.5, b))
     fx, fz = x - POOL['sx'], z - POOL['sz']        # the fall's channel: its stepped bed, walls up to the face
+    if STAIR_CELLS:
+        h = stair_sink(x, z, h)
     if abs(fx) < FALL_RUN + 4.0 and abs(fz) < FALL_RUN + 4.0:
         a = fx * POOL['ux'] + fz * POOL['uz']
         b = abs(-fx * POOL['uz'] + fz * POOL['ux'])
@@ -1531,10 +1537,41 @@ def plan_road_profile():
         halves = [RUN_HALF[r]] * n
         if set(PATH_ENDS[r]) == set(MAIN_STAIR['ends']):
             main_stair_profile(r, s, yy, halves)
+        else:
+            ramp_small_climbs(s, yy)
         ROAD_PROF.setdefault('runs', []).append((pts, yy, halves))
         for (x, z), y, hf in zip(pts, yy, halves):
             ROAD_PROF['pts'].append((x, z, y, hf))
     ROAD_PROF['cells'] = index_points([(q[0], q[1]) for q in ROAD_PROF['pts']], 2.0, 3.0)
+
+
+RAMP_SLOPE = 0.18       # a climb under 0.5 gets no steps: it is spread into a ramp no steeper than this
+
+
+def ramp_small_climbs(s, yy):
+    """Each steep stretch of a road (0.2 per unit or more) that climbs less than 0.5 in all is spread into an even ramp
+    of at most RAMP_SLOPE, so it shows no notch (a stair needs at least 0.5 of climb)."""
+    n = len(yy)
+    i = 0
+    while i < n - 1:
+        if abs(yy[i + 1] - yy[i]) < 0.2 * (s[i + 1] - s[i]):
+            i += 1
+            continue
+        j = i
+        while j < n - 1 and abs(yy[j + 1] - yy[j]) >= 0.2 * (s[j + 1] - s[j]):
+            j += 1
+        climb = abs(yy[j] - yy[i])
+        if 0.0 < climb < 0.5:
+            a, b = i, j
+            while (s[b] - s[a]) * RAMP_SLOPE < climb and (a > 0 or b < n - 1):
+                a, b = max(0, a - 1), min(n - 1, b + 1)
+            ya, yb = yy[a], yy[b]
+            for m in range(a, b + 1):
+                yy[m] = lerp(ya, yb, (s[m] - s[a]) / ((s[b] - s[a]) or 1.0))
+            i = b
+        else:
+            i = j
+    return yy
 
 
 MAIN_STAIR = dict(ends=('breeding', 'market'), half=1.3, slope=0.6, landing=2.4, run=-1, s0=0.0, s1=0.0)
@@ -2698,8 +2735,8 @@ def build_walk():
             dk = deck_at(x, z)
         y = height(x, z) + (COBBLE_UP if on_cobbles(x, z) else 0.0)
         st = on_stair(x, z)
-        if st is not None and abs(st - height(x, z)) < 0.35:   # on a stair (not on the plot pad past its end): its slope line
-            y = st + 0.12                           # between the ramp under it and its treads (WALK_TOL 0.15)
+        if st is not None:                          # on a stair: on the tread under the point
+            y = st
         if dk is not None:
             y = max(height(x, z), dk[0])
             for n, deck in enumerate(BRIDGE_DECKS):
@@ -3897,7 +3934,9 @@ def build_paths():
                 for u in (1.0, 0.5, 0.0, -0.5, -1.0):
                     w = wl if u > 0 else wr
                     px, pz = qx + nx * u * w, qz + nz * u * w
-                    verts.append((px, -pz, height(px, pz) + COBBLE_UP - 0.022 * u * u - sink))
+                    # the highest ground round the point: on a crease the ground's grid never shows through
+                    hg = max(height(px, pz), *(height(px + ox, pz + oz) for ox, oz in ((0.25, 0.0), (-0.25, 0.0), (0.0, 0.25), (0.0, -0.25))))
+                    verts.append((px, -pz, hg + COBBLE_UP - 0.022 * u * u - sink))
             for i in range(n - 1):
                 for k in range(4):
                     a = i * 5 + k
@@ -4157,12 +4196,13 @@ def edge_faces(i, rr):
         wall, split, bank, ledge, off = edge_shape(i, s, x, z)
         for name, wgt, c, frac in (('w', wall, 0.0, 1.0), ('sa', split, -(ledge / 2 + w / 2), 0.5), ('sb', split, ledge / 2 + w / 2, 0.5)):
             q = None
-            if wgt >= 0.5 and w < 2.0:
+            if wgt >= 0.9 and w < 2.0:
                 cx, cz = x + nx * (off + c), z + nz * (off + c)
                 lo = height(cx - nx * (WALL_FRONT + 0.6), cz - nz * (WALL_FRONT + 0.6))
                 hi = height(cx + nx * (WALL_BACK + 0.35), cz + nz * (WALL_BACK + 0.35))
                 clear = face_clear(cx, cz) and face_clear(cx - nx * (WALL_FRONT + 0.4), cz - nz * (WALL_FRONT + 0.4))
-                okh = 0.3 < hi - lo < 1.5 * frac * step + 0.3
+                far = height(cx - nx * (WALL_FRONT + 1.2), cz - nz * (WALL_FRONT + 1.2))
+                okh = 0.3 < hi - lo < 1.5 * frac * step + 0.3 and far > lo - 0.3    # the face reaches the low ground
                 if island_f(cx, cz) < 0.95:
                     FACES['why'][('c' if not clear else '') + ('h' if not okh else '') or 'ok'] = FACES['why'].get(('c' if not clear else '') + ('h' if not okh else '') or 'ok', 0) + 1
                 if clear and okh:
@@ -4241,10 +4281,26 @@ def gorge_faces(rr):
             FACES['gorge'] += ledge_strip(run, rr, mkey='rock')
 
 
+STAIR_CAP = 0.07        # a tread's slab: light stone over the darker riser, so each step shows its front edge
 STAIR_RISE = 0.2        # a step's riser
 
 
-def build_stairs():
+STAIR_SINK = 0.2        # the ground under a stair lies this far under its ramp, so no grass shows between the treads
+
+
+def stair_sink(x, z, h):
+    best, q = 1e9, None
+    for p in STAIR_CELLS.get((int(math.floor(x / 2.0)), int(math.floor(z / 2.0))), ()):
+        dd = (x - p[0]) ** 2 + (z - p[1]) ** 2
+        if dd < best:
+            best, q = dd, p
+    if q is None or best > (q[3] + 0.1) ** 2 or q[2] - STAIR_SINK >= h:
+        return h
+    k = 1.0 - max(plot_k(p, x, z) for p in PLOTS.values())        # a plot's flat ground always wins
+    return lerp(h, q[2] - STAIR_SINK, k)
+
+
+def plan_stairs():
     """Round 5's stairs: wherever a road's own height climbs faster than STEEP, its run carries one continuous stair of
     level treads (each riser STAIR_RISE) from side to side, sharing its cross sections so no gap opens on a bend, with a
     cheek wall on each side from the lower ground to a parapet over the higher."""
@@ -4283,8 +4339,21 @@ def build_stairs():
             if (sum(math.hypot(pts[m + 1][0] - pts[m][0], pts[m + 1][1] - pts[m][1]) for m in range(j, k)) >= 0.8
                     and abs(ys[min(k + 1, n - 1)] - ys[max(0, j - 1)]) >= 0.5):    # a climb under 0.5 stays a ramp
                 a, b = max(0, j - 1), k + 2
-                stair(r, pts[a:b], ys[a:b], max(hs[a:b]))
+                STAIR_PLAN.append((r, pts[a:b], ys[a:b], max(hs[a:b])))
             j = k + 1
+    for r, pts, ys, half in STAIR_PLAN:
+        for m in range(len(pts) - 1):
+            for f in (0.0, 0.5):
+                x, z = lerp2(pts[m], pts[m + 1], f)
+                y = lerp(ys[m], ys[m + 1], f)
+                for cx in range(int(math.floor((x - half - 0.2) / 2.0)), int(math.floor((x + half + 0.2) / 2.0)) + 1):
+                    for cz in range(int(math.floor((z - half - 0.2) / 2.0)), int(math.floor((z + half + 0.2) / 2.0)) + 1):
+                        STAIR_CELLS.setdefault((cx, cz), []).append((x, z, y, half))
+
+
+def build_stairs():
+    for r, pts, ys, half in STAIR_PLAN:
+        stair(r, pts, ys, half)
 
 
 def road_y(x, z):
@@ -4302,14 +4371,15 @@ def stair(r, pts, ys, half):
     nrm = normals(pts)
     up = ys[-1] > ys[0]
     tread = [STAIR_RISE * math.ceil((y - min(ys[0], ys[-1])) / STAIR_RISE - 0.02) + min(ys[0], ys[-1]) + 0.05 for y in ys]
-    STAIRS.extend((x, z, y, half) for (x, z), y in zip(pts[1:-1], ys[1:-1]))
+    STAIRS.extend((pts[j], pts[j + 1], max(tread[j], tread[j + 1]), half) for j in range(len(pts) - 1))   # each tread piece
     secs = [((x + nx * half, z + nz * half), (x - nx * half, z - nz * half)) for (x, z), (nx, nz) in zip(pts, nrm)]
     vs, quads = [], []
     for j in range(len(pts) - 1):
         (l0, r0), (l1, r1) = secs[j], secs[j + 1]
         top = max(tread[j], tread[j + 1])
         bot = min(height(*l0), height(*r0), height(*l1), height(*r1), ys[j], ys[j + 1]) - 0.3
-        block('shore', (l0, r0), (l1, r1), (bot, bot), (top, top))
+        block('wall', (l0, r0), (l1, r1), (bot, bot), (top - STAIR_CAP, top - STAIR_CAP))      # the riser: darker stone
+        block('slab', (l0, r0), (l1, r1), (top - STAIR_CAP, top - STAIR_CAP), (top, top))      # the tread: the avenue's slab
         FACES['treads'] += 1
     for sg in (1.0, -1.0):                                       # the cheek walls
         for j in range(0, len(pts) - 2, 2):
@@ -4366,17 +4436,20 @@ def build_fall_rocks(rr):
         FACES['fallRocks'] = FACES.get('fallRocks', 0) + 6 + m
 
 
-STAIRS = []             # (x, z, road height, half width) along every stair built
+STAIRS = []             # (point a, point b, top, half width) of every tread piece of every stair
 
 
 def on_stair(x, z):
-    """The road's own height where (x, z) lies on a stair, or None."""
-    best, y = 1e9, None
-    for sx, sz, sy, sh in STAIRS:
-        d = (x - sx) ** 2 + (z - sz) ** 2
-        if d < best and d < sh * sh:
-            best, y = d, sy
-    return y
+    """The top of the tread under (x, z), or None off the stairs."""
+    for (ax, az), (bx, bz), top, sh in STAIRS:
+        if abs(x - ax) > 3 or abs(z - az) > 3:
+            continue
+        vx, vz = bx - ax, bz - az
+        l2 = vx * vx + vz * vz or 1e-9
+        t = ((x - ax) * vx + (z - az) * vz) / l2
+        if 0.0 <= t <= 1.0 and abs(-(x - ax) * vz + (z - az) * vx) / math.sqrt(l2) < sh:
+            return top
+    return None
 
 
 def build_faces():
@@ -5388,7 +5461,7 @@ def build_places():
     x, z, ea = lk['x'], lk['z'], lk['ea']
     R = 1.8
     hs = [height(x + R * math.cos(2 * math.pi * k / 12), z + R * math.sin(2 * math.pi * k / 12)) for k in range(12)]
-    top = max(hs) + 0.45
+    top = max(hs) + 0.3                             # the floor: just over the rock's top
     C.cyl((x, -z, (min(hs) - 0.3 + top) / 2), R, top - min(hs) + 0.3, 'rock', G, verts=14, smooth=False)
     C.cyl((x, -z, top + 0.01), R - 0.12, 0.04, 'slab', G, verts=14, smooth=False)
     for k in range(14):
@@ -5396,7 +5469,9 @@ def build_places():
         if abs(ang_diff(a0 + 0.2, ea)) < 0.45:
             continue                                 # the way in
         p = [(x + rr_ * math.cos(aa), z + rr_ * math.sin(aa)) for aa in (a0, a1) for rr_ in (R - 0.25, R)]
-        block('rock', (p[0], p[1]), (p[2], p[3]), (top, top), (top + 0.42, top + 0.42))
+        block('rock', (p[0], p[1]), (p[2], p[3]), (top, top), (top + 0.29, top + 0.29))
+        q = [(x + rr_ * math.cos(aa), z + rr_ * math.sin(aa)) for aa in (a0 - 0.02, a1 + 0.02) for rr_ in (R - 0.3, R + 0.04)]
+        block('slab', (q[0], q[1]), (q[2], q[3]), (top + 0.29, top + 0.29), (top + 0.35, top + 0.35))     # a flat coping
     for j, st in enumerate((0.3, 0.15)):            # two steps up from the trail
         sx_, sz_ = x + (R + 0.25 + 0.3 * j) * math.cos(ea), z + (R + 0.25 + 0.3 * j) * math.sin(ea)
         ca_, sa_ = math.cos(ea), math.sin(ea)
@@ -5816,6 +5891,8 @@ def render_stills(out_dir, terrain, water):
         shots.append(('stair', game_cam('stair', p5[j][0], y5[j], p5[j][1], 17, 1.0, 0.55)))
     if LEVELS:
         shots.append(('wall', game_cam('wall', 7.0, 2.4, 19.5, 13, 1.0, -0.5)))     # a town wall and its end at a stair
+        shots.append(('notch', game_cam('notch', -10.0, height(-10.0, 1.5), 1.5, 14, 0.8, 0.0)))
+        shots.append(('cope', game_cam('cope', 9.0, 1.5, 13.0, 15, 0.9, 0.0)))
         for n_, w_ in enumerate(WHEELS):
             shots.append(('wheel%d' % n_, game_cam('wheel%d' % n_, w_['x'], w_['y'], w_['z'], 9 + 2 * w_['r'], 0.95, w_['yaw'] + 0.9)))
         fl = [f for f in LAYOUT['falls'] if abs(f['x'] - 26.0) < 1.0 and abs(f['z'] - 10.2) < 1.0]
@@ -5877,6 +5954,8 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     check_recipe()
     plan_site()
+    if LEVELS:
+        plan_stairs()
     setup_kinds()
     o = build_terrain()
     pier = build_woodwork()
