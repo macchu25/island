@@ -88,4 +88,24 @@ describe('the ground material of the mining island', () => {
     expect(uniformsOf(m).tSand.value?.name).toBe('/assets/island-c/materials/plaster.webp');
     lib.dispose();
   });
+
+  it('has a meadow form for the home island: patches of dry grass, clover and pebbles on open grass only', () => {
+    const compile = (m: MeshStandardMaterial) => {
+      const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>' };
+      m.onBeforeCompile(shader as never, null as never);
+      return shader.fragmentShader;
+    };
+    const plain = terrainMaterial();
+    const meadow = terrainMaterial({ meadow: true });
+    expect(compile(plain)).not.toContain('meadow');
+    const f = compile(meadow);
+    // The patches change the mixed ground before the tint multiplies it, and only where grass is the ground.
+    expect(f.indexOf('float meadow = smoothstep(')).toBeGreaterThan(f.indexOf('vec3 groundColor ='));
+    expect(f.indexOf('float meadow = smoothstep(')).toBeLessThan(f.indexOf('diffuseColor.rgb *= groundColor;'));
+    expect(f).toContain('wGrass');
+    // The fine detail fades out before it is smaller than a pixel: no flicker when zoomed out.
+    expect(f).toContain('fwidth( vGround');
+    // Two programs: the mining island's shader is not the home island's.
+    expect(meadow.customProgramCacheKey()).not.toBe(plain.customProgramCacheKey());
+  });
 });

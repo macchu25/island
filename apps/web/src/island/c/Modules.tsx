@@ -373,8 +373,8 @@ function LoadedFile({ k, url, position, onTop }: { k: ModuleKey; url: string; po
   const { scene, ground } = useMemo(() => {
     const root = prepare(gltf.scene.clone(true), library, looks, true);
     if (k !== 'terrain') return { scene: root, ground: null };
-    // The ground mixes three slot textures by the file's weights (the mining terrain material, unchanged).
-    const material = terrainMaterial();
+    // The ground mixes three slot textures by the file's weights (the mining terrain material, with the lawn patches).
+    const material = terrainMaterial({ meadow: true });
     (material.userData.sync as (l: MaterialLibrary) => void)(library);
     root.traverse((o) => {
       const mesh = o as Mesh;
