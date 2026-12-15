@@ -680,6 +680,33 @@ GRASS_T, GRASS_DEEP_T = (0.84, 1.0, 0.74), (0.7, 0.92, 0.62)
 ROCK_T, ROCK_WET_T = (0.97, 0.9, 0.84), (0.55, 0.52, 0.5)
 BEACH_T, SNOW_T, SOIL_T, BED_T = (1.0, 0.92, 0.76), (1.0, 1.0, 1.0), (0.42, 0.3, 0.22), (0.5, 0.52, 0.46)
 WOOD_SHADE = 0.2        # the lawn under a wood is this much darker
+MEADOW_T, MOIST_T, WORN_T = (0.98, 1.0, 0.58), (0.6, 0.88, 0.74), (0.94, 0.9, 0.64)
+NEEDLE_T, DEEP_T, PALE_T, FIELD_T = (0.66, 0.52, 0.36), (0.58, 0.8, 0.5), (0.9, 0.95, 0.7), (0.78, 0.7, 0.46)
+
+
+def area_tint(x, z, h, green, a, b):
+    """The lawn's colour by area, each with a soft uneven edge: yellow-green meadows and hill tops, blue-green by
+    the water, worn grass by the lanes and aprons, a brown needle floor under pines, deep green under broadleaf
+    trees, paler grass on the mountains' shoulders, fields' earth; a mid-size patchwork so no wide area is one colour."""
+    c = mix3(green, MEADOW_T, 0.55 * smoothstep(-0.15, 0.45, n2(x * 0.085, z * 0.085, 33.0)) + 0.3 * smoothstep(1.5, 4.5, h))
+    t, pk = big_peak_t(x, z)
+    if pk is not None:
+        c = mix3(c, PALE_T, 0.6 * smoothstep(0.35, 0.55, t) * (1.0 - smoothstep(0.85, 1.05, t)))
+    if TREE_GROUPS:
+        kp, kb = group_k(x, z)
+        c = mix3(c, DEEP_T, 0.7 * max(kp, kb))
+        c = mix3(c, NEEDLE_T, 0.55 * kp * smoothstep(-0.3, 0.3, n2(x * 0.3, z * 0.3, 63.0) + 0.2))
+    wd = water_dist(x, z)
+    c = mix3(c, MOIST_T, 0.75 * (1.0 - smoothstep(0.3, 4.0, wd + 1.2 * b)))
+    pd = path_dist(x, z)
+    if pd < 3.5:
+        c = mix3(c, WORN_T, 0.5 * (1.0 - smoothstep(0.85, 2.8, pd + 0.4 * a)))
+    gp = plot_gap(x, z)
+    if gp < 5.0:
+        c = mix3(c, WORN_T, 0.4 * (1.0 - smoothstep(1.2, 3.5, gp + 0.4 * a)))
+    if GARDENS and in_garden(x, z, 0.6):
+        c = mix3(c, FIELD_T, 0.65)
+    return mix3(c, (c[0] * 0.92, c[1] * 0.96, c[2] * 0.9), smoothstep(0.1, 0.6, n2(x * 0.17, z * 0.17, 71.0)))
 SNOW_FROM = 0.85        # snow on the two highest summits above this part of their height
 ROCK_FROM = 0.64        # bare rock on the big peaks above this part of their height (and on any steep face)
 
@@ -727,6 +754,8 @@ def ground(x, z, h, slope):
                 rag = 0.06 * n2(x * 0.32, z * 0.32, 77.0) + 0.03 * b       # an uneven lower edge
                 snow = max(snow, smoothstep(SNOW_FROM - 0.02, SNOW_FROM + 0.02, h / p['h'] + rag) * (1.0 - smoothstep(1.5, 2.2, slope)))
     rock = max(rock, fall_k(x, z))
+    if STONY:
+        rock = max(rock, 0.8 * stony_k(x, z))
     beach = cove_k(x, z) * (1.0 - smoothstep(0.6, 1.4, h)) * smoothstep(-3.6, -2.6, shore_off(x, z) + 0.6 * a)
     sand = max(beach, snow)
     under = 1.0 - smoothstep(-0.25, 0.05, water_dist(x, z))   # the bed of the river and the pond: wet stones
@@ -740,9 +769,9 @@ def ground(x, z, h, slope):
     if tot > 1.0:
         rock, sand = rock / tot, sand / tot
     grass = 1.0 - rock - sand
-    shade = (0.94 + 0.06 * b) * (1.0 - WOOD_SHADE * grass * forest(x, z))
+    shade = (0.94 + 0.06 * b) * (1.0 - WOOD_SHADE * grass * (max(group_k(x, z)) if TREE_GROUPS else 0.0))
     green = mix3(GRASS_T, GRASS_DEEP_T, 0.5 * smoothstep(-0.2, 0.6, n2(x * 0.05, z * 0.05, 21.0)))
-    green = mix3(green, GRASS_DEEP_T, 0.7 * (1.0 - smoothstep(0.0, 1.6, water_dist(x, z))))   # lush river banks
+    green = area_tint(x, z, h, green, a, b)
     rock_t = mix3(ROCK_T, ROCK_WET_T, max(fall_k(x, z), under))
     sand_t = SNOW_T if snow > beach else BEACH_T
     if soil:
@@ -1101,10 +1130,10 @@ plan_bench()
 
 # ---------------------------------------------------------------- plants and stones
 # At most 9,500 instances in 24 kinds and 750,000 triangles drawn (pack.mjs); a tree has at most 320 triangles.
-PINES, GROVE_TREES, BUSHES, TUFTS, FOOT_BOULDERS = 50, 21, 220, 1400, 20
-WOOD_PINES, HILL_TREES = 80, 20     # the west pine wood, the wood hill's broadleaf wood (with the orchard's 12, the pond's 4
-                                    # and the river meadow's 3: about 205 trees)   # about 200 trees: the owner wants few, in groups
-FLOWER_PATCHES, LILIES, RIVER_REEDS = 120, 30, 200
+BUSHES, TUFTS, FOOT_BOULDERS, BANK_STONES = 60, 270, 12, 13   # the owner's order of 2026-12-15: few plants, in groups
+AVENUE_TREES_MAX, MEADOW_TREES = 12, 8
+CLUMP_GROUPS, STONY_PATCHES = 25, 30
+FLOWER_PATCHES, LILIES, RIVER_REEDS = 12, 30, 110
 PINE_TIERS = 4
 KINDS_MAX = 24
 STRIP_DEPTH, STRIP_TALL = 6.0, 1.2      # the strip south of a plot (the camera looks from +z): nothing taller there
@@ -1207,61 +1236,6 @@ def wood_k(x, z):
     return (1.0 - smoothstep(9.0, 12.5, d)) * smoothstep(-0.35, 0.1, n2(x * 0.2, z * 0.2, 71.0))
 
 
-def want_wood_pine(x, z, h):
-    if not wood_k(x, z) or in_strip(x, z, 1.2) or not open_lawn(x, z, h, 2.2, 2.0, 2.0, 1.0) or slope_at(x, z) > 0.85:
-        return 0.0
-    return wood_k(x, z)
-
-
-def hill_k(x, z):
-    """1 on the wood hill (its broadleaf wood), fading out past its foot."""
-    p = [p for p in PEAKS if p['name'] == 'wood'][0]
-    return 1.0 - smoothstep(p['r'] + 0.5, p['r'] + 3.0, math.hypot(x - p['x'], z - p['z']))
-
-
-def want_hill_grove(x, z, h):
-    k = hill_k(x, z)
-    if k <= 0 or in_strip(x, z, 1.6) or not open_lawn(x, z, h, 2.0, 2.2, 2.0, 1.2) or slope_at(x, z) > 0.9:
-        return 0.0
-    return k
-
-
-def want_pine(x, z, h):
-    if in_strip(x, z, 1.2) or not open_lawn(x, z, h, 2.2, 2.0, 2.0, 1.0) or slope_at(x, z) > 0.85:
-        return 0.0
-    c = PLACES.get('clearing')
-    if c and math.hypot(x - c['x'], z - c['z']) < 13.0:
-        return 0.0
-    t, p = big_peak_t(x, z)
-    if p is not None and t < 1.0 and h / p['h'] > ROCK_FROM - 0.07:
-        return 0.0
-    grass, _, _ = weights(x, z, h)
-    return 0.0 if grass < 0.75 else forest(x, z)
-
-
-def want_grove(x, z, h):
-    """Broadleaf groves in the meadows, along the river and round the town (pines keep the woods and slopes)."""
-    if h > 4.5 or in_strip(x, z, 1.6) or shore_off(x, z) > -3.5 or not open_lawn(x, z, h, 2.0, 2.2, 2.0, 1.2):
-        return 0.0
-    grass, _, _ = weights(x, z, h)
-    if grass < 0.85:
-        return 0.0
-    tk = town_k(x, z)
-    if tk > 0.35 or hill_k(x, z) > 0:
-        return 0.0
-    grove = smoothstep(0.05, 0.35, n2(x * 0.09, z * 0.09, 57.0))
-    river = 1.0 - smoothstep(2.0, 5.0, water_dist(x, z))
-    edge = smoothstep(0.1, 0.35, tk) * (1.0 - smoothstep(0.7, 0.95, tk))
-    return max(grove, 0.35 * river, 0.5 * edge) * (1.0 - 0.85 * forest(x, z))
-
-
-def want_bush(x, z, h):
-    if in_strip(x, z, 0.3) or not open_lawn(x, z, h, 1.0, 1.6, 1.4, 0.5):
-        return 0.0
-    grass, _, _ = weights(x, z, h)
-    return 0.0 if grass < 0.6 else 0.12 + 0.5 * forest(x, z) + 0.4 * smoothstep(0.1, 0.4, n2(x * 0.09, z * 0.09, 57.0))
-
-
 def want_tuft(x, z, h):
     """A kept lawn: few tufts in the open, more at its edges (the shore's top course, wall feet, the woods)."""
     if site_gap(x, z) < 0.5 or path_dist(x, z) < 1.2 or in_garden(x, z, 0.3) or walk_dist(x, z) < 1.05 or trail_dist(x, z) < 0.55:
@@ -1294,6 +1268,7 @@ def make_kinds():
     C.tm('crop_leaf', 'grass', tint=(0.42, 0.7, 0.36), label='t_crop_leaf')
     C.tm('crop_gold', 'grass', tint=(1.0, 0.84, 0.34), label='t_crop_gold')
     C.tm('lawn', 'grass', tint=(0.52, 0.78, 0.4), label='t_lawn')
+    C.tm('straw', 'grass', tint=(1.0, 0.84, 0.46), label='t_straw')
     C.tm('wheat', 'sandstone', tint=(1.0, 0.74, 0.26), label='t_wheat')
     C.tm('crop_dark', 'grass', tint=(0.3, 0.5, 0.3), label='t_crop_dark')
     C.tm('slab', 'sandstone', tint=(1.0, 0.95, 0.86), label='t_slab')     # the avenue's slabs and kerbs, the squares' patterns
@@ -1364,6 +1339,27 @@ def make_kinds():
         o.scale = (1.25, 1.0, 0.72)
         o.location = (0, 0, 0.2)
     C.proto('boulder_a', 'boulders', lambda: boulder(401))
+
+    def clump_seed():
+        """Tall straw-coloured grass with seed heads: blades as front and back triangles (no shared corners, so the
+        clump draws from both sides on a single-sided material), 18 triangles."""
+        rr = random.Random(431)
+        verts, faces = [], []
+        for i in range(9):
+            a = 2 * math.pi * i / 9 + rr.uniform(-0.3, 0.3)
+            ca, sa = math.cos(a), math.sin(a)
+            seed = i % 3 == 0
+            hh = rr.uniform(0.42, 0.6) if not seed else rr.uniform(0.62, 0.72)
+            lean = rr.uniform(0.2, 0.45)
+            w = 0.035 if not seed else 0.05
+            tip = (ca * lean * hh, sa * lean * hh, hh)
+            base = [(-sa * w + ca * 0.03, ca * w + sa * 0.03, 0.0), (sa * w + ca * 0.03, -ca * w + sa * 0.03, 0.0)]
+            for side in (0, 1):
+                b = len(verts)
+                verts += base + [tip]
+                faces.append((b, b + 1, b + 2) if side == 0 else (b + 1, b, b + 2))
+        C.mesh('clump_seed', verts, faces, 'straw', 'scatter', smooth=False)
+    C.proto('clump_seed', 'grass', clump_seed)
 
 
 def setup_kinds():
@@ -1489,13 +1485,101 @@ def path_points(step):
 def place_avenues(rr):
     """The avenue's paired trees (planned with its lamps): broadleaf, one in eight soft gold."""
     n = 0
-    for x, z in AVENUE_TREES:
+    cov = [(bp['x'], bp['z']) for bp in BRIDGE_PLAN if bp.get('kind') == 'covered']
+    near = lambda x, z: (min(math.hypot(x - PLOTS[k]['x'], z - PLOTS[k]['z']) - PLOTS[k]['r'] for k in SQUARES) < 14.0
+                         or any(math.hypot(x - a, z - b) < 12.0 for a, b in cov))
+    for x, z in [q for q in AVENUE_TREES if near(*q)][:AVENUE_TREES_MAX]:
         n += 1
         kind = 'broad_c' if n % 8 == 0 else 'broad_a'
         sc = rr.uniform(0.9, 1.0)
         put(kind, x, z, height(x, z) - 0.05, scale=sc, rr=rr, tilt=0.02)
         add_tree(x, z, 1.25 * sc, False)
     return n
+
+
+def bush_ok(x, z):
+    h = height(x, z)
+    return (not in_strip(x, z, 0.5) and open_lawn(x, z, h, 1.2, 1.6, 1.4, 0.5) and weights(x, z, h)[0] > 0.7
+            and slope_at(x, z) < 0.7 and plot_gap(x, z) > 2.5)
+
+
+def place_bush_groups(rr):
+    """Low bushes only in small groups: at the edge of each wood, at a field's corner, beside each bridge."""
+    anchors = []
+    for g in TREE_GROUPS:
+        a = math.atan2(ISL['cz'] - g['z'], ISL['cx'] - g['x']) + rr.uniform(-0.6, 0.6)   # the side toward the middle
+        anchors.append((g['x'] + g['R'] * 1.05 * math.cos(a), g['z'] + g['R'] * 1.05 * math.sin(a)))
+    for f in [g for g in GARDENS if g.get('farm')]:
+        a_, b_ = f['L'] / 2 + 0.9, f['D'] / 2 + 0.9    # the field's corner
+        anchors.append((f['x'] + a_ * f['cu'] - b_ * f['su'], f['z'] + a_ * f['su'] + b_ * f['cu']))
+    for bp in BRIDGE_PLAN:
+        anchors.append((bp['x'] + 3.5, bp['z'] + 1.5))
+    n = 0
+    for ax, az in anchors:
+        want = rr.randint(4, 6)
+        got = 0
+        for _ in range(120):
+            if got >= want or n >= BUSHES:
+                break
+            x, z = ax + rr.gauss(0, 1.1), az + rr.gauss(0, 0.8)
+            if bush_ok(x, z):
+                put(rr.choice(('bush_a', 'bush_b')), x, z, height(x, z) - 0.03, scale=rr.uniform(0.7, 1.1), rr=rr, tilt=0.1)
+                OCC.append((x, z, 0.45))
+                got += 1
+                n += 1
+    return n
+
+
+def place_clumps(rr):
+    """At most 25 groups of tall grass, one kind leading in each (fresh green, or straw with seed heads), dense in
+    the middle and thin at the edge: round the stony patches, at the woods' edges, by the water and the fields;
+    pebbles at the stony patches' rims and a few tufts in their gaps."""
+    def ok(x, z):
+        return flower_ok(x, z) and not in_strip(x, z, 0.3) and weights(x, z, height(x, z))[0] > 0.6
+    anchors = [(q['x'] + q['R'] * 1.1 * math.cos(q['seed']), q['z'] + q['R'] * 1.1 * math.sin(q['seed'])) for q in STONY[::2]]
+    for g in TREE_GROUPS:
+        a = rr.uniform(0, 2 * math.pi)
+        anchors.append((g['x'] + g['R'] * 0.95 * math.cos(a), g['z'] + g['R'] * 0.95 * math.sin(a)))
+    for i in range(20, MOUTH['i'] - 10, 25):
+        x0, z0, level, half = RIVER[i]
+        tx, tz = river_tangent(x0, z0)
+        anchors.append((x0 + tz * (half + 1.6), z0 - tx * (half + 1.6)))
+    n = groups = 0
+    for k, (ax, az) in enumerate(anchors):
+        if groups >= CLUMP_GROUPS:
+            break
+        lead = ('clump_seed', 'tuft_c')[k % 2]
+        got = 0
+        for _ in range(rr.randint(8, 14) * 3):
+            if got >= 14:
+                break
+            x, z = ax + rr.gauss(0, 0.7), az + rr.gauss(0, 0.55)
+            if ok(x, z):
+                kind = lead if rr.random() < 0.75 else ('tuft_c' if lead == 'clump_seed' else 'clump_seed')
+                sc = rr.uniform(0.85, 1.2) if kind == 'clump_seed' else rr.uniform(1.6, 2.2)
+                put(kind, x, z, height(x, z) - 0.02, scale=sc, rr=rr, tilt=0.12)
+                got += 1
+        if got >= 5:
+            groups += 1
+        n += got
+    pebbles = 0
+    for q in STONY:
+        for j in range(rr.randint(5, 8)):
+            a = rr.uniform(0, 2 * math.pi)
+            d = q['R'] * rr.uniform(0.8, 1.1)
+            x, z = q['x'] + d * math.cos(a), q['z'] + d * math.sin(a)
+            if path_dist(x, z) < 1.0 or water_dist(x, z) < 0.3:
+                continue
+            sc = rr.uniform(0.1, 0.2)
+            put('pebble_a', x, z, height(x, z) - 0.02, scale=(sc, sc * rr.uniform(0.7, 1.0), sc * 0.7), rr=rr, tilt=0.3)
+            pebbles += 1
+        for j in range(3):
+            a, d = rr.uniform(0, 2 * math.pi), q['R'] * rr.uniform(0.2, 0.7)
+            x, z = q['x'] + d * math.cos(a), q['z'] + d * math.sin(a)
+            put('tuft_a', x, z, height(x, z) + 0.02, scale=rr.uniform(0.8, 1.1), rr=rr, tilt=0.1)
+            n += 1
+    print('CLUMPS %d groups, %d plants' % (groups, n))
+    return n, pebbles
 
 
 def path_half(x, z, seed):
@@ -1525,7 +1609,7 @@ def place_kerbs(rr):
     for r in range(len(PATHS)):
         if is_avenue(r):
             continue
-        pts = run_pts(r, 0.5)
+        pts = run_pts(r, 0.8)
         for i, (ax, az) in enumerate(pts[:-1]):
             bx, bz = pts[i + 1]
             tl = math.hypot(bx - ax, bz - az)
@@ -1548,7 +1632,7 @@ def place_kerbs(rr):
                     gx, gz = ax - tz * side * g + tx * 0.25, az + tx * side * g + tz * 0.25
                     put('tuft_a', gx, gz, height(gx, gz) + COBBLE_UP - 0.03, scale=rr.uniform(0.5, 0.75), rr=rr, tilt=0.1)
     for key, p in PLOTS.items():
-        steps = int(2 * math.pi * (p['r'] + 1.0) / 0.42)
+        steps = int(2 * math.pi * (p['r'] + 1.0) / 0.6)
         for k in range(steps):
             th = 2 * math.pi * (k + rr.uniform(-0.15, 0.15)) / steps
             rad = p['r'] + apron_w(key, th) + 0.06
@@ -1582,8 +1666,8 @@ def place_flowers(rr):
             continue
         kind = colours[patches % 3]
         patches += 1
-        rad = rr.uniform(0.8, 1.4)
-        for k in range(rr.randint(14, 24)):
+        rad = rr.uniform(1.6, 2.4)
+        for k in range(rr.randint(35, 50)):
             fx, fz = x + rr.gauss(0, rad * 0.55), z + rr.gauss(0, rad * 0.4)
             if flower_ok(fx, fz):
                 put(kind, fx, fz, height(fx, fz) - 0.02, scale=rr.uniform(0.9, 1.35), rr=rr, tilt=0.08)
@@ -1665,7 +1749,7 @@ def place_bank_stones(rr):
     n = 0
     for i in range(6, MOUTH['i'] - 8, 3):
         x0, z0, level, half = RIVER[i]
-        if in_bridge(x0, z0, 2.5) or any(abs(i - j) < 4 for j in SILLS) or rr.random() < 0.35:
+        if in_bridge(x0, z0, 2.5) or any(abs(i - j) < 4 for j in SILLS) or rr.random() < 0.35 or n >= BANK_STONES:
             continue
         tx, tz = river_tangent(x0, z0)
         side = rr.choice((-1, 1))
@@ -1700,14 +1784,12 @@ def build_scatter():
     rr = random.Random(560)
     n = dict(
         avenue=place_avenues(rr),
-        hillWood=scatter(('broad_a', 'broad_b', 'broad_a', 'broad_c'), HILL_TREES, 513, want_hill_grove, 0.9, 1.25, sink=0.05, tilt=0.03, crown=1.25, group=5),
-        groves=scatter(('broad_a', 'broad_a', 'broad_a', 'broad_b', 'broad_b', 'broad_a', 'broad_b', 'broad_c'), GROVE_TREES, 512, want_grove, 0.85, 1.2, sink=0.05, tilt=0.03, crown=1.25, group=4),
-        pineWood=scatter(('pine_a', 'pine_b', 'pine_a'), WOOD_PINES, 503, want_wood_pine, 0.85, 1.4, sink=0.05, tilt=0.04, crown=0.9, pine=True, group=7),
-        pines=scatter(('pine_a', 'pine_b'), PINES, 501, want_pine, 0.8, 1.35, sink=0.05, tilt=0.04, crown=0.9, pine=True, group=6),
-        bushes=scatter(('bush_a', 'bush_b'), BUSHES, 502, want_bush, 0.7, 1.25),
+        trees=plant_groups(random.Random(513)),
+        bushes=place_bush_groups(random.Random(502)),
         tufts=scatter(('tuft_a', 'tuft_c'), TUFTS, 503, want_tuft, 0.9, 1.5, tilt=0.15),
         footBoulders=scatter(('boulder_a',), FOOT_BOULDERS, 511, want_foot_boulder, 0.9, 1.5, sink=0.2, tilt=0.2),
     )
+    n['clumps'], n['stonyPebbles'] = place_clumps(random.Random(517))
     n['kerbs'] = place_kerbs(rr)
     n['flowers'], n['flowerPatches'], n['flowerBeds'] = place_flowers(rr)
     n['lilies'], n['reeds'] = place_water_plants(rr)
@@ -2162,7 +2244,7 @@ def plan_farm():
     fields = []
     seed = max(cands, key=lambda q: -math.hypot(q[0] + 38.0, q[1] - 24.0))
     fields.append(seed)
-    while len(fields) < 5:
+    while len(fields) < 4:
         best = None
         for x, z in cands:
             ok = True
@@ -2333,7 +2415,9 @@ def plan_places():
             x, z = float(i), float(j)
             if shore_off(x, z) > -7 or plot_gap(x, z) < 6 or slope_at(x, z) > 0.3 or in_garden(x, z, 4) or water_dist(x, z) < 5:
                 continue
-            d = path_dist(x, z)
+            if path_dist(x, z) < 6.0:
+                continue
+            d = -math.hypot(x - (PLOTS['metal']['x'] + PLOTS['noble']['x']) / 2, z - (PLOTS['metal']['z'] + PLOTS['noble']['z']) / 2)
             if best is None or d > best[0]:
                 best = (d, x, z)
     _, cx, cz = best
@@ -2387,6 +2471,192 @@ def plan_places():
     print('PLACES %s' % json.dumps({k: [round(v['x'], 1), round(v['z'], 1)] for k, v in PLACES.items() if isinstance(v, dict) and 'x' in v}))
 
 
+TREE_GROUPS = []        # the seven groups of trees: dict(name, x, z, R, n, pine, kinds, foot=peak or None)
+STONY = []              # the stony patches: dict(x, z, R, seed)
+
+
+def plan_tree_groups():
+    """The owner's order: few trees, in clear groups with open lawn between (positions are found when planting)."""
+    big = {p['name']: p for p in PEAKS}
+    e, w = big['east'], big['west']
+    bx = (e['x'] + w['x']) / 2 + 6.0                 # the back rim between the two mountains
+    bz = ISL['cz'] - 1.2 * ISL['rz']
+    while shore_off(bx, bz) > -7.0 and bz < ISL['cz']:
+        bz += 0.5
+    c = PLACES['clearing']
+    hill = [p for p in PEAKS if p['name'] == 'wood'][0]
+    L = LIGHTHOUSE
+    TREE_GROUPS[:] = [
+        dict(name='eastFoot', x=e['x'], z=e['z'], R=e['r'] * 1.15, n=30, pine=True, kinds=('pine_a', 'pine_b'), foot=e),
+        dict(name='westFoot', x=w['x'], z=w['z'], R=w['r'] * 1.15, n=28, pine=True, kinds=('pine_a', 'pine_b'), foot=w),
+        dict(name='backRim', x=bx, z=bz - 1.0, R=8.0, n=27, pine=True, kinds=('pine_b', 'pine_a'), foot=None),
+        dict(name='westWood', x=c['x'], z=c['z'], R=10.5, n=40, pine=True, kinds=('pine_a', 'pine_b', 'pine_a'), foot=None),
+        dict(name='lighthouse', x=L['x'] - 1.0, z=L['z'] - 4.5, R=4.5, n=12, pine=True, kinds=('pine_a', 'pine_b'), foot=None),
+        dict(name='woodHill', x=hill['x'], z=hill['z'], R=hill['r'] + 2.5, n=18, pine=False, kinds=('broad_a', 'broad_b', 'broad_a', 'broad_c'), foot=None),
+    ]
+    print('TREE groups %s' % json.dumps({g['name']: [round(g['x'], 1), round(g['z'], 1), round(g['R'], 1), g['n']] for g in TREE_GROUPS}))
+
+
+def group_k(x, z):
+    """(how deep inside a pine group, inside a broadleaf group) at (x, z): 1 in the middle, 0 outside, an uneven
+    edge 3 to 6 wide."""
+    kp = kb = 0.0
+    for g in TREE_GROUPS:
+        dx, dz = x - g['x'], z - g['z']
+        if abs(dx) > g['R'] + 3 or abs(dz) > g['R'] + 3:
+            continue
+        d = math.hypot(dx, dz)
+        edge = g['R'] * (0.85 + 0.2 * n2(x * 0.12, z * 0.12, 61.0))
+        k = 1.0 - smoothstep(edge - 4.0, edge, d)
+        if g['foot'] is not None:                    # round a mountain: only its lower slopes
+            k *= smoothstep(0.3, 0.5, d / g['foot']['r'])
+        if g['pine']:
+            kp = max(kp, k)
+        else:
+            kb = max(kb, k)
+    return kp, kb
+
+
+def view_clear(x, z):
+    """No tree within 6 of a plot's rim, in the 10 in front of (south of) a plot, or between the camera and a bridge,
+    the mill, the lighthouse or the waterfall."""
+    if plot_gap(x, z) < 6.0:
+        return False
+    for p in PLOTS.values():
+        if abs(x - p['x']) < p['r'] + 2.0 and 0.0 < z - p['z'] < p['r'] + 10.0:
+            return False
+    marks = [(bp['x'], bp['z'], 4.0) for bp in BRIDGE_PLAN] + [(LIGHTHOUSE['x'], LIGHTHOUSE['z'], 3.5), (POOL['sx'], POOL['sz'], 5.0)]
+    if MILL_AT[0] or MILL_AT[1]:
+        marks.append((MILL_AT[0], MILL_AT[1], 4.0))
+    for mx, mz, w in marks:
+        if abs(x - mx) < w and -2.0 < z - mz < 10.0:
+            return False
+    return True
+
+
+def tree_ok(x, z, h, pine):
+    if in_strip(x, z, 1.6) or not open_lawn(x, z, h, 2.2, 2.0, 2.0, 1.0) or slope_at(x, z) > 0.85 or not view_clear(x, z):
+        return False
+    t, p = big_peak_t(x, z)
+    if p is not None and t < 1.0 and h / p['h'] > ROCK_FROM - 0.07:
+        return False
+    if weights(x, z, h)[0] < 0.7 or shore_off(x, z) > -2.6:
+        return False
+    return True
+
+
+def plant_groups(rr):
+    n = {}
+    for g in TREE_GROUPS:
+        placed = tries = 0
+        crown = 0.9 if g['pine'] else 1.25
+        while placed < g['n'] and tries < 4000:
+            tries += 1
+            a, d = rr.uniform(0, 2 * math.pi), g['R'] * math.sqrt(rr.random())
+            if rr.random() > 1.0 - 0.55 * (d / g['R']) ** 2:   # dense in the middle, thin at the edge
+                continue
+            x, z = g['x'] + d * math.cos(a), g['z'] + d * math.sin(a)
+            if g['foot'] is not None and d < 0.4 * g['foot']['r']:
+                continue
+            if g['name'] == 'westWood' and not wood_k(x, z):
+                continue
+            h = height(x, z)
+            if not tree_ok(x, z, h, g['pine']):
+                continue
+            sc = rr.uniform(0.85, 1.35) if g['pine'] else rr.uniform(0.9, 1.2)
+            if not tree_free(x, z, crown * sc, g['pine']):
+                continue
+            put(rr.choice(g['kinds']), x, z, h - 0.05, scale=sc, rr=rr, tilt=0.04)
+            add_tree(x, z, crown * sc, g['pine'])
+            placed += 1
+        n[g['name']] = placed
+    singles = []                                     # the river meadows: large trees, each alone
+    for i in range(10, MOUTH['i'] - 10, 3):
+        if len(singles) >= MEADOW_TREES:
+            break
+        x0, z0, level, half = RIVER[i]
+        tx, tz = river_tangent(x0, z0)
+        for side in (1, -1):
+            off = half + rr.uniform(2.8, 6.0)
+            x, z = x0 - tz * side * off, z0 + tx * side * off
+            h = height(x, z)
+            if (all(math.hypot(x - a, z - b) > 9.0 for a, b in singles) and tree_ok(x, z, h, False) and tree_free(x, z, 1.7, False)
+                    and free_spot(x, z, 0.5)):
+                put('broad_a', x, z, h - 0.05, scale=rr.uniform(1.35, 1.55), rr=rr, tilt=0.02)
+                add_tree(x, z, 1.25 * 1.5, False)
+                singles.append((x, z))
+                break
+    n['meadowSingles'] = len(singles)
+    return n
+
+
+def plan_stony():
+    """About 30 stony patches, 2 to 5 wide: on slopes, at the mountains' feet, inside river bends, beside lanes."""
+    rr = random.Random(1401)
+    tries = 0
+    while len(STONY) < STONY_PATCHES and tries < 20000:
+        tries += 1
+        x = ISL['cx'] + rr.uniform(-1.0, 1.0) * ISL['rx']
+        z = ISL['cz'] + rr.uniform(-1.0, 1.0) * ISL['rz']
+        R = rr.uniform(1.0, 2.5)
+        if shore_off(x, z) > -3.0 - R or any(math.hypot(x - q['x'], z - q['z']) < 8.0 for q in STONY):
+            continue
+        pd = path_dist(x, z)
+        if (pd < R + 0.6 or plot_gap(x, z) < R + 1.5 or on_apron(x, z, R + 0.4) or trail_dist(x, z) < R + 0.5 or walk_dist(x, z) < R + 0.5
+                or water_dist(x, z) < 0.6 or in_garden(x, z, R + 0.5) or in_bridge(x, z, R + 1.0)):
+            continue
+        if any(math.hypot(x - (v['x'] if isinstance(v, dict) else v[0]), z - (v['z'] if isinstance(v, dict) else v[1])) < 6.0 + R
+               for v in PLACES.values() if (isinstance(v, dict) and 'x' in v) or isinstance(v, tuple)):
+            continue
+        h = height(x, z)
+        if weights(x, z, h)[1] > 0.4:
+            continue
+        sl = slope_at(x, z)
+        t, pk = big_peak_t(x, z)
+        wd = water_dist(x, z)
+        score = (0.08 + 0.6 * smoothstep(0.2, 0.5, sl) + 0.6 * (smoothstep(0.8, 0.95, t) * (1.0 - smoothstep(1.1, 1.3, t)) if pk else 0.0)
+                 + 0.5 * smoothstep(0.6, 1.5, wd) * (1.0 - smoothstep(3.0, 4.5, wd)) + 0.4 * (1.0 - smoothstep(2.5, 4.0, pd - R)))
+        if rr.random() < score:
+            STONY.append(dict(x=x, z=z, R=R, seed=100.0 + len(STONY) * 3.1))
+    print('STONY %d patches' % len(STONY))
+
+
+def stony_k(x, z):
+    for q in STONY:
+        dx, dz = x - q['x'], z - q['z']
+        if abs(dx) > q['R'] + 1.0 or abs(dz) > q['R'] + 1.0:
+            continue
+        d = math.hypot(dx, dz)
+        a = math.atan2(dz, dx)
+        e = q['R'] * (1.0 + 0.3 * n2(math.cos(a) * 1.3 + q['seed'], math.sin(a) * 1.3, q['seed']))
+        k = 1.0 - smoothstep(0.45 * e, e, d)
+        if k > 0:
+            return k
+    return 0.0
+
+
+def build_stony(rr):
+    """The patches' flat embedded stones (in the ground file, so they stay at every quality level)."""
+    n = 0
+    for q in STONY:
+        placed = []
+        want = rr.randint(3, 8)
+        for _ in range(want * 8):
+            if len(placed) >= want:
+                break
+            a, d = rr.uniform(0, 2 * math.pi), q['R'] * 0.75 * math.sqrt(rr.random())
+            rad = rr.uniform(0.2, 0.55) * min(1.0, q['R'] / 1.6)
+            x, z = q['x'] + d * math.cos(a), q['z'] + d * math.sin(a)
+            if any(math.hypot(x - px, z - pz) < rad + pr + 0.08 for px, pz, pr in placed) or not occ_free(x, z, rad):
+                continue
+            stone(x, z, rad, rr.uniform(0, 1), rr)
+            placed.append((x, z, rad))
+        n += len(placed)
+        OCC.append((q['x'], q['z'], q['R'] * 0.8))
+    ROADS['stonyStones'] = n
+    print('STONY %d stones in %d patches' % (n, len(STONY)))
+
+
 def seg_dist(x, z, line):
     ax, az, bx, bz = line
     vx, vz = bx - ax, bz - az
@@ -2419,6 +2689,8 @@ def plan_site():
     plan_gardens()
     plan_farm()
     plan_places()
+    plan_tree_groups()
+    plan_stony()
     plan_stepping()
     FOAM_AT.extend((x, z, 0.9) for x, z, _, _ in STEPPING)
     FOAM_AT.extend((RIVER[i][0], RIVER[i][1], 1.2) for i in range(4, len(RIVER)) if RIVER[i - 1][2] - RIVER[i][2] > 0.2)   # steps
@@ -3911,19 +4183,12 @@ def ring_spot(cx, cz, a, r0, r1, ok):
     return None
 
 
-def stone_lantern(x, z):
-    h = min(height(x + ox, z + oz) for ox, oz in ((0.3, 0.3), (-0.3, 0.3), (0.3, -0.3), (-0.3, -0.3)))
-    square_post('rock', x, z, 0.6, h - 0.1, h + 0.16)
-    square_post('rock', x, z, 0.2, h + 0.16, h + 0.78)
-    square_post('slab', x, z, 0.44, h + 0.78, h + 1.08)
-    C.cyl((x, -z, h + 1.2), 0.42, 0.25, 'slate', G, verts=4, r_top=0.03, smooth=False, rot=(0, 0, math.pi / 4))
-
-
 def build_places():
     """The places the walk passes: the terraced hillside, the pine wood's clearing, the pond park, the fishing hut
     in the river meadow, the quarry yard, the promenade's lamps and benches, the lookout."""
     rr = random.Random(1301)
     build_terrace()
+    build_stony(rr)
     # the clearing in the pine wood: stepping stones in from the road, a stone lantern and a bench facing it
     c = PLACES['clearing']
     sx, sz, gx, gz = c['line']
@@ -3931,7 +4196,6 @@ def build_places():
     for k in range(n + 1):
         x, z = sx + (gx - sx) * k / max(n, 1), sz + (gz - sz) * k / max(n, 1)
         stone(x - c['dz'] * rr.uniform(-0.15, 0.15), z + c['dx'] * rr.uniform(-0.15, 0.15), 0.3, rr.uniform(0, 1), rr)
-    stone_lantern(c['x'] + c['dx'] * 1.3, c['z'] + c['dz'] * 1.3)
     bench(c['x'] - c['dx'] * 0.9, c['z'] - c['dz'] * 0.9, c['dx'], c['dz'])
     for k in range(14):                              # wild flowers in the clearing
         a, d = rr.uniform(0, 2 * math.pi), rr.uniform(1.5, c['r'])
@@ -3954,9 +4218,9 @@ def build_places():
         q = ring_spot(POND['x'], POND['z'], a + da, POND['r'] + 0.9, POND['r'] + 6.0, okb)
         if q:
             bench(q[0], q[1], POND['x'] - q[0], POND['z'] - q[1])
-    okt = lambda x, z: okb(x, z) and trail_dist(x, z) > 1.6 and tree_free(x, z, 1.1, False) and water_dist(x, z) > 1.5
+    okt = lambda x, z: okb(x, z) and trail_dist(x, z) > 1.6 and tree_free(x, z, 1.1, False) and water_dist(x, z) > 1.5 and view_clear(x, z)
     birches = 0
-    for da in (0.55, 2.1, 3.3, 4.6):
+    for da in (0.55, 1.6, 2.4, 3.3, 4.1, 4.9):
         q = ring_spot(POND['x'], POND['z'], a + da, POND['r'] + 2.5, POND['r'] + 8.0, okt)
         if q:
             place_tree('broad_b', q[0], q[1], rr.uniform(0.85, 1.0), rr)
@@ -3994,15 +4258,6 @@ def build_places():
     beam('timber_dark', at(e0 + 1.1, 0.8), at(e0 + 2.6, 1.5), ly + 0.2, ly + 1.2, 0.03, 0.03)   # a fishing rod
     prop_at('hut', hp['x'], hp['z'], 1.8, occ=2.0)
     big = 0
-    okm = lambda x, z: free_spot(x, z, 0.6) and tree_free(x, z, 1.6, False) and 2.0 < water_dist(x, z) < 6.0 and math.hypot(x - hp['x'], z - hp['z']) > 3.0
-    for k in range(40):                              # large trees and a drift of flowers in the river meadow by the hut
-        if big >= 3:
-            break
-        a_, d_ = rr.uniform(0, 2 * math.pi), rr.uniform(4.0, 11.0)
-        x, z = hp['x'] + d_ * math.cos(a_), hp['z'] + d_ * math.sin(a_)
-        if okm(x, z):
-            place_tree('broad_a', x, z, rr.uniform(1.35, 1.55), rr)
-            big += 1
     for k in range(60):
         a_, d_ = rr.uniform(0, 2 * math.pi), rr.uniform(2.5, 8.0)
         x, z = hp['x'] + d_ * math.cos(a_) * 1.4, hp['z'] + d_ * math.sin(a_)
@@ -4024,14 +4279,6 @@ def build_places():
                 ca_, sa_ = math.cos(ya), math.sin(ya)
                 bt = frame(bx, bz, ca_, sa_)
                 block('slab', (bt(-0.38, -0.27), bt(-0.38, 0.27)), (bt(0.38, -0.27), bt(0.38, 0.27)), (hh - 0.05 + 0.42 * j, hh - 0.05 + 0.42 * j), (hh + 0.37 + 0.42 * j, hh + 0.37 + 0.42 * j))
-        mx, mz = at(-1.2, -1.6)                      # the crane: a mast, a boom, a rope and a block on it
-        hm = height(mx, mz)
-        square_post('timber_dark', mx, mz, 0.16, hm - 0.1, hm + 2.8)
-        tx, tz = at(1.2, -0.4)
-        beam('timber', (mx, mz), (tx, tz), hm + 2.5, hm + 3.0, 0.1, 0.1)
-        beam('timber_dark', (mx, mz), at(-0.3, -1.1), hm + 1.2, hm + 2.5, 0.06, 0.06)
-        square_post('iron', tx, tz, 0.025, h + 1.55, hm + 2.98)
-        square_post('slab', tx, tz, 0.42, h + 1.15, h + 1.55)
         prop_at('yard', x, z, 2.9, occ=3.0)
     # the promenade: a lantern every 9 along the coast footpath, a bench every 18 on the sea side
     t = [t for t in TRAILS if t['name'] == 'promenade'][0]

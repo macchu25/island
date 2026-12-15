@@ -44,8 +44,8 @@
   },
   "terrain": {
     "file": "terrain.glb",
-    "tris": 166986,
-    "bytes": 2310648,
+    "tris": 168354,
+    "bytes": 2347640,
     "drawCalls": 12,
     "glows": [
       {
@@ -9065,7 +9065,7 @@
       "boats": 1,
       "benches": 7,
       "wells": 1,
-      "gardens": 9,
+      "gardens": 8,
       "mills": 1,
       "lighthouses": 1,
       "woodstacks": 1,
@@ -9074,45 +9074,50 @@
       "steps": 74,
       "clear": 0.5,
       "boatFloor": -1.2,
-      "pondBirches": 4,
-      "meadowTrees": 3,
+      "pondBirches": 3,
+      "meadowTrees": 0,
       "promenadeLamps": 6,
       "promenadeBenches": 2
     }
   },
   "scatter": {
     "file": "scatter.glb",
-    "bytes": 323736,
+    "bytes": 216588,
     "kinds": [
       {
         "name": "boulder-a",
-        "count": 52,
+        "count": 25,
         "tris": 80
       },
       {
         "name": "broad-a",
-        "count": 47,
+        "count": 40,
         "tris": 282
       },
       {
         "name": "broad-b",
-        "count": 17,
+        "count": 6,
         "tris": 282
       },
       {
         "name": "broad-c",
-        "count": 11,
+        "count": 6,
         "tris": 282
       },
       {
         "name": "bush-a",
-        "count": 109,
+        "count": 32,
         "tris": 192
       },
       {
         "name": "bush-b",
-        "count": 133,
+        "count": 43,
         "tris": 128
+      },
+      {
+        "name": "clump-seed",
+        "count": 180,
+        "tris": 18
       },
       {
         "name": "cobble-b",
@@ -9121,17 +9126,17 @@
       },
       {
         "name": "flowers-p",
-        "count": 822,
+        "count": 257,
         "tris": 19
       },
       {
         "name": "flowers-w",
-        "count": 772,
+        "count": 252,
         "tris": 19
       },
       {
         "name": "flowers-y",
-        "count": 798,
+        "count": 242,
         "tris": 19
       },
       {
@@ -9141,55 +9146,62 @@
       },
       {
         "name": "moss-a",
-        "count": 56,
+        "count": 54,
         "tris": 42
       },
       {
         "name": "pebble-a",
-        "count": 1676,
+        "count": 1353,
         "tris": 20
       },
       {
         "name": "pine-a",
-        "count": 87,
+        "count": 84,
         "tris": 290
       },
       {
         "name": "pine-b",
-        "count": 42,
+        "count": 53,
         "tris": 290
       },
       {
         "name": "tuft-a",
-        "count": 902,
+        "count": 366,
         "tris": 8
       },
       {
         "name": "tuft-c",
-        "count": 979,
+        "count": 457,
         "tris": 9
       }
     ],
     "placed": {
-      "avenue": 14,
-      "hillWood": 20,
-      "groves": 21,
-      "pineWood": 79,
-      "pines": 50,
-      "bushes": 220,
-      "tufts": 1400,
-      "footBoulders": 20,
-      "kerbs": 1456,
-      "flowers": 2039,
-      "flowerPatches": 120,
-      "flowerBeds": 170,
+      "avenue": 10,
+      "trees": {
+        "eastFoot": 30,
+        "westFoot": 28,
+        "backRim": 27,
+        "westWood": 40,
+        "lighthouse": 12,
+        "woodHill": 18,
+        "meadowSingles": 8
+      },
+      "bushes": 53,
+      "tufts": 270,
+      "footBoulders": 12,
+      "clumps": 433,
+      "stonyPebbles": 189,
+      "kerbs": 944,
+      "flowers": 407,
+      "flowerPatches": 12,
+      "flowerBeds": 167,
       "lilies": 30,
-      "reeds": 237,
-      "bankStones": 34,
+      "reeds": 151,
+      "bankStones": 13,
       "steppingStones": 4,
-      "moss": 56
+      "moss": 54
     },
-    "clear": 0.63,
-    "lowest": -1.01
+    "clear": 0.8,
+    "lowest": -0.81
   }
 }
