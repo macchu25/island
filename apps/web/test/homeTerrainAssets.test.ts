@@ -52,7 +52,8 @@ describe('shipped home island ground (island-c)', () => {
   it('manifest version 2: slots, files.breeding and files.metal kept, files.base and base.glb gone, terrain and scatter listed', () => {
     expect(manifest.version).toBe(2);
     expect(manifest.slots.length).toBeGreaterThan(0);
-    expect(Object.keys(manifest.files).sort()).toEqual(['breeding', 'metal']);
+    expect(Object.keys(manifest.files)).toEqual(expect.arrayContaining(['breeding', 'metal']));
+    expect(manifest.files).not.toHaveProperty('base');
     expect(manifest.files.breeding!.file).toBe('breeding.glb');
     expect(manifest.files.metal!.file).toBe('metal.glb');
     expect(existsSync(join(DIR, 'base.glb'))).toBe(false);

@@ -4,7 +4,7 @@
 //   node art/blender/home/pack.mjs [DIR]        (pnpm home:pack)
 //
 // Reads DIR/sidecar.json (`@terrain`, `@scatter`, written by Blender) and DIR/terrain.glb, DIR/scatter.glb (still
-// uncompressed). Keeps `slots`, `files.breeding` and `files.metal` of the manifest as they are, drops `files.base`
+// uncompressed). Keeps `slots` and every entry of `files` (breeding, metal and any added) as they are, drops `files.base`
 // and deletes base.glb (the four corner copies are gone: the ground is one file now). Deletes sidecar.json at the
 // end: run the Blender export again before packing again.
 //
@@ -395,7 +395,8 @@ async function packScatter(info) {
 
 const terrain = await packTerrain(sidecar['@terrain']);
 const scatter = await packScatter(sidecar['@scatter']);
-const manifest = { version: 2, slots: old.slots, files: { breeding: old.files.breeding, metal: old.files.metal }, terrain, scatter };
+const files = Object.fromEntries(Object.entries(old.files).filter(([k]) => k !== 'base')); // other sessions add their own
+const manifest = { version: 2, slots: old.slots, files, terrain, scatter };
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 const base = join(DIR, 'base.glb');
 if (existsSync(base)) {
