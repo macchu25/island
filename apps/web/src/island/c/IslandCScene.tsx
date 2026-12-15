@@ -17,6 +17,7 @@ import { miningShadowMap } from '../../mining/frame';
 import { groundHeight } from '../../mining/manifest';
 import { Buildings } from '../Buildings';
 import { HOME_FRAME, type CameraFrame, type NdcRect } from '../camera';
+import { smoothGround } from '../ground';
 import { useRoomOpen } from '../../ui/roomPresence';
 import { E2EProbe, e2eProbeEnabled } from '../E2EProbe';
 import { IslandControls } from '../IslandControls';
@@ -251,9 +252,12 @@ export function glowPoints(manifest: IslandCManifest, loaded: ReadonlySet<Module
   return out;
 }
 
-/** The home frame with the terrain's ground heights: the camera's target rests on them (as on the mining island). */
+/**
+ * The home frame with the terrain's ground heights: the camera's target rests on a smoothed copy of the height grid
+ * (TARGET_SMOOTH_WIDTH wide, so the view glides over a wall), and the camera stays above the exact land.
+ */
 export function homeFrame(manifest: IslandCManifest): CameraFrame {
-  return { ...HOME_FRAME, groundY: groundHeight(manifest.terrain.heights) };
+  return { ...HOME_FRAME, groundY: smoothGround(manifest.terrain.heights), landY: groundHeight(manifest.terrain.heights) };
 }
 
 /**

@@ -2,7 +2,7 @@ import { MapControls } from '@react-three/drei';
 import { useThree } from '@react-three/fiber';
 import { useCallback, useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import type { PerspectiveCamera } from 'three';
-import { CAMERA_LIMITS, clampTargetInto, HOME_FRAME, resizePlan, type CameraFrame, type NdcRect } from './camera';
+import { CAMERA_LIMITS, cameraFloor, clampTargetInto, HOME_FRAME, resizePlan, type CameraFrame, type NdcRect } from './camera';
 
 /** A camera focus comes no farther from its point than this. */
 export const FOCUS_DISTANCE = 24;
@@ -16,7 +16,8 @@ export interface CameraFocus {
 }
 
 /**
- * Drag pans over the ground, wheel / pinch zooms towards the cursor, tilt is limited, the target stays on the island.
+ * Drag pans over the ground, wheel / pinch zooms towards the cursor, tilt is limited, the target stays on the island
+ * and rests on the frame's ground, and the camera stays CAMERA_CLEARANCE above the land below it.
  * `frame` is the island the camera serves (default: home). `focus` moves the target to a ground point, keeping the
  * view angle and coming no farther than FOCUS_DISTANCE (unless it keeps its distance); it counts as the player's own move (a resize keeps it).
  */
@@ -33,6 +34,12 @@ export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, foc
   const userMoved = useRef(false);
   const scratch = useMemo(() => ({ x: 0, z: 0 }), []);
 
+  /** The camera stays CAMERA_CLEARANCE above the land straight below it (turned low, or zoomed in beside a hill). */
+  const lift = useCallback(() => {
+    const floor = cameraFloor(frame, camera.position.x, camera.position.z);
+    if (camera.position.y < floor) camera.position.y = floor;
+  }, [camera, frame]);
+
   // Every size change (window resize, phone rotation) recomputes the zoom-out limit for the new aspect.
   useEffect(() => {
     const c = ref.current;
@@ -42,10 +49,11 @@ export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, foc
     if (plan.view) {
       camera.position.set(...plan.view.position);
       c.target.set(...plan.view.target);
+      lift();
       onStartDistance?.(camera.position.distanceTo(c.target));
     }
     c.update();
-  }, [camera, size, onStartDistance, avoid, frame]);
+  }, [camera, size, onStartDistance, avoid, frame, lift]);
 
   const focusKey = focus?.key;
   useEffect(() => {
@@ -60,6 +68,7 @@ export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, foc
     if (!focus.keepDistance) offset.setLength(Math.min(offset.length(), FOCUS_DISTANCE));
     c.target.set(focus.x, frame.groundY?.(focus.x, focus.z) ?? 0, focus.z);
     camera.position.copy(c.target).add(offset);
+    lift();
     userMoved.current = true;
     c.update();
     // Only a new key moves the camera: the same focus object re-rendered must not pull the view back.
@@ -90,7 +99,8 @@ export function IslandControls({ onStartDistance, avoid, frame = HOME_FRAME, foc
       camera.position.y += y - t.y;
       t.set(k.x, y, k.z);
     }
-  }, [camera, scratch, frame]);
+    lift();
+  }, [camera, scratch, frame, lift]);
 
   return (
     <MapControls

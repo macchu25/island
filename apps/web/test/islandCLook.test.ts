@@ -1,7 +1,7 @@
 import { DirectionalLight, Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CAMERA_LIMITS, resizePlan, START_POLAR } from '../src/island/camera';
-import { dirFrom, FLAT_SEA, HOME_FOG, HOME_SHADOW_BOX, ISLAND_CENTRE, SUN } from '../src/island/c/look';
+import { CAMERA_LIMITS, centred, HOME_FRAME, resizePlan } from '../src/island/camera';
+import { dirFrom, FLAT_SEA, HOME_FOG, HOME_SHADOW_BOX, ISLAND_CENTRE, shoreTop, SUN } from '../src/island/c/look';
 import { LAYOUT } from '../src/island/layout';
 
 const { cx, cz, rx, rz } = LAYOUT.island;
@@ -19,7 +19,7 @@ describe('the home fog and sea at the zoom-out limit (fixed distances, 64 x 52 i
     for (const [w, h] of SCREENS) {
       const d = resizePlan(w / h, 45, [], true).maxDistance;
       expect(d, `${w}x${h}`).toBeLessThanOrEqual(CAMERA_LIMITS.maxDistance);
-      const cam = new Vector3(cx, Math.cos(START_POLAR) * d, cz + Math.sin(START_POLAR) * d);
+      const cam = new Vector3(...centred(d, cx, HOME_FRAME.groundY!(cx, cz), cz).position);
       expect(fogAt(cam.distanceTo(new Vector3(cx, 0, cz - rz))), `${w}x${h} far shore`).toBeLessThan(0.06);
       expect(fogAt(cam.distanceTo(new Vector3(peak.x, peak.h, peak.z))), `${w}x${h} peak`).toBeLessThan(0.06);
     }
@@ -48,12 +48,12 @@ describe('the home shadow box (fitted to the island)', () => {
     return light.shadow.matrix;
   }
 
-  it('holds the whole island in its box and between near and far: the shore from the sea floor to 8 up, every peak 4 above its top', () => {
+  it('holds the whole island in its box and between near and far: the shore from the sea floor to its highest land, every peak 4 above its top', () => {
     const m = shadowMatrix();
     const pts: Vector3[] = LAYOUT.peaks.map((p) => new Vector3(p.x, p.h + 4, p.z));
     for (let i = 0; i < 64; i++) {
       const a = (i / 64) * Math.PI * 2;
-      for (const y of [-1.25, 8]) pts.push(new Vector3(cx + Math.cos(a) * rx, y, cz + Math.sin(a) * rz));
+      for (const y of [-1.25, shoreTop()]) pts.push(new Vector3(cx + Math.cos(a) * rx, y, cz + Math.sin(a) * rz));
     }
     for (const p of pts) {
       // The shadow matrix maps the box to 0..1 on every axis.

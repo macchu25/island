@@ -2,7 +2,8 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { act, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { CAMERA_LIMITS, HOME_FRAME, resizePlan, type CameraFrame } from '../src/island/camera';
+import { Vector3 } from 'three';
+import { CAMERA_CLEARANCE, CAMERA_LIMITS, HOME_FRAME, resizePlan, type CameraFrame } from '../src/island/camera';
 import { FOCUS_DISTANCE, IslandControls, type CameraFocus } from '../src/island/IslandControls';
 import { miningFrame } from '../src/mining/frame';
 import { MINING_LAYOUT } from '../src/mining/layout';
@@ -76,7 +77,13 @@ describe('island camera controls', () => {
     const limit = (f: CameraFrame) => resizePlan(1280 / 720, m.cam().fov, [], true, f).maxDistance;
     expect(m.orbit().maxDistance).toBeCloseTo(limit(frame), 6);
     expect(home.orbit().maxDistance).toBeCloseTo(limit(HOME_FRAME), 6);
-    expect(Math.abs(limit(frame) - limit(HOME_FRAME))).toBeGreaterThan(1);
+    // The two islands may need about the same limit, so a home frame spread 1.4 times wider proves the frame is used.
+    const { cx, cz, rx, rz } = HOME_FRAME.island;
+    const spread = (p: Vector3) => new Vector3(cx + (p.x - cx) * 1.4, p.y, cz + (p.z - cz) * 1.4);
+    const wide: CameraFrame = { ...HOME_FRAME, island: { cx, cz, rx: rx * 1.4, rz: rz * 1.4 }, points: HOME_FRAME.points.map(spread), start: HOME_FRAME.start?.map(spread) };
+    const far = await mount(() => <IslandControls frame={wide} />);
+    expect(far.orbit().maxDistance).toBeCloseTo(limit(wide), 6);
+    expect(limit(wide) - limit(HOME_FRAME)).toBeGreaterThan(1);
   });
 
   it('a new focus moves the target there, keeps the view angle and comes no farther than FOCUS_DISTANCE', async () => {
@@ -143,5 +150,22 @@ describe('island camera controls', () => {
     const c1 = m.cam().position;
     expect([t.x, t.z]).toEqual([14, 2]);
     expect(Math.hypot(c1.x - t.x, c1.y - t.y, c1.z - t.z)).toBeCloseTo(d0, 5);
+  });
+
+  it('never puts the camera under the land: a hill behind the target lifts it CAMERA_CLEARANCE above the land below', async () => {
+    // Flat ground for the target; south of z = 0 (where the camera stands, looking north) the land rises to 60.
+    const { island, points } = miningFrame(MINING_LAYOUT);
+    const hill = (_x: number, z: number) => (z > 0 ? 60 : 0);
+    const m = await mount((focus) => <IslandControls frame={{ island, points, groundY: () => 0, landY: hill }} focus={focus} />);
+    const above = () => m.cam().position.y - hill(m.cam().position.x, m.cam().position.z);
+    expect(above()).toBeGreaterThanOrEqual(CAMERA_CLEARANCE - 1e-9);
+    // Close in on a point near the hill: the camera keeps its clearance.
+    await m.focus({ x: 0, z: -3, key: 1 });
+    expect(above()).toBeGreaterThanOrEqual(CAMERA_CLEARANCE - 1e-9);
+    // Every later change of the controls (a drag, a zoom, a turn) is lifted too.
+    const c = m.orbit() as unknown as { update(): void; dispatchEvent(e: { type: string }): void };
+    m.cam().position.y = -5;
+    c.dispatchEvent({ type: 'change' });
+    expect(above()).toBeGreaterThanOrEqual(CAMERA_CLEARANCE - 1e-9);
   });
 });

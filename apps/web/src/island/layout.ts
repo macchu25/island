@@ -27,6 +27,14 @@ export interface IslandLayout {
   pond: { x: number; z: number; r: number };
   peaks: { name: string; x: number; z: number; h: number; r: number }[];
   paths: (string | [number, number])[][];
+  /**
+   * Land levels (round 5, optional until the new ground ships): `heights` from the coast inland, `edges` the lines
+   * between them, west to east as [x, z, width]; north of line i (smaller z) the land stands at heights[i + 1].
+   */
+  levels?: { heights: number[]; edges: [number, number, number][][] };
+  /** The mountain range's crest as [x, z, height], and its spurs running down across the levels. */
+  ridge?: [number, number, number][];
+  spurs?: [number, number, number][][];
 }
 
 /** layout.json is the single source of truth (shared with the Blender island recipe). */

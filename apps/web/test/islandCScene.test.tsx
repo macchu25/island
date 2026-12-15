@@ -31,7 +31,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
 // MapControls and the PMREM studio need real DOM events and a real GL context; the scene contract does not.
 // The frame each render hands to the controls (the camera's island and ground heights).
-const controls = vi.hoisted(() => ({ frames: [] as { groundY?: (x: number, z: number) => number }[] }));
+const controls = vi.hoisted(() => ({ frames: [] as { groundY?: (x: number, z: number) => number; landY?: (x: number, z: number) => number }[] }));
 vi.mock('../src/island/IslandControls', () => ({
   IslandControls: (p: { frame?: { groundY?: (x: number, z: number) => number } }) => {
     if (p.frame) controls.frames.push(p.frame);
@@ -64,6 +64,7 @@ vi.mock('@react-three/drei', async (orig) => ({
 }));
 
 import { terrainMaterial } from '../src/mining/terrainMaterial';
+import { smoothGround } from '../src/island/ground';
 import { IslandView } from '../src/island/IslandView';
 import { glowPoints, homeFrame, IslandCWorld } from '../src/island/c/IslandCScene';
 import { FLAT_NORMAL, MaterialLibrary, WHITE_MAP } from '../src/island/c/materials';
@@ -72,7 +73,7 @@ import { LOAD_TIMEOUT_MS } from '../src/island/c/tier';
 import { Glow, type GlowPoint } from '../src/island/c/Glow';
 import { parseIslandCManifest, type IslandCManifest } from '../src/island/c/manifest';
 import { LAYOUT } from '../src/island/layout';
-import { FLAT_SEA, HOME_FOG, HOME_SHADOW_BOX, ISLAND_CENTRE } from '../src/island/c/look';
+import { FLAT_SEA, HOME_FOG, HOME_SHADOW_BOX, homeFog, ISLAND_CENTRE } from '../src/island/c/look';
 import type { Level } from '../src/island/c/quality';
 import { acquireLibrary, dropLibraryNow, releaseLibrary } from '../src/island/c/sharedLibrary';
 
@@ -227,10 +228,13 @@ describe('island C scene', () => {
     const gas = LAYOUT.habitats.gas;
     expect(named(r.scene, 'sign-gas')[0]!.position.y).toBeCloseTo(gas.y + 0.1, 10);
     expect(named(r.scene, 'hover-gas')[0]!.position.y).toBeCloseTo(gas.y + 0.4, 10);
-    // The camera's frame rests the target on the terrain's height grid (the fixture's grid holds each plot's height).
+    // The camera's frame: the exact land is the terrain's height grid (the fixture's grid holds each plot's height);
+    // the target rests on its smoothed copy.
     const frame = controls.frames.at(-1)!;
-    expect(frame.groundY!(gas.x, gas.z)).toBeCloseTo(gas.y, 5);
-    expect(frame.groundY!(LAYOUT.buildings.breeding.x, LAYOUT.buildings.breeding.z)).toBeCloseTo(LAYOUT.buildings.breeding.y, 5);
+    expect(frame.landY!(gas.x, gas.z)).toBeCloseTo(gas.y, 5);
+    expect(frame.landY!(LAYOUT.buildings.breeding.x, LAYOUT.buildings.breeding.z)).toBeCloseTo(LAYOUT.buildings.breeding.y, 5);
+    const smooth = smoothGround(MANIFEST.terrain.heights);
+    expect(frame.groundY!(gas.x, gas.z)).toBeCloseTo(smooth(gas.x, gas.z), 9);
     // Island C lighting and tone mapping while mounted, restored on unmount.
     expect(directionalColors(r.scene)).not.toContain('fff4e0');
     expect(grabbed!.toneMapping).toBe(AgXToneMapping);
@@ -536,7 +540,7 @@ describe("island C water: one flat sea, and the terrain's river and pond", () =>
     // The home fog is fixed (157 to 574); camera.test checks the far shore and the peak at the zoom-out limit.
     const fog = grabbedScene!.fog as { near: number; far: number };
     expect([fog.near, fog.far]).toEqual([HOME_FOG.near, HOME_FOG.far]);
-    expect([HOME_FOG.near, HOME_FOG.far]).toEqual([157, 574]);
+    expect([HOME_FOG.near, HOME_FOG.far]).toEqual([homeFog().near, 574]);
   });
 
   it('the retired water=1 parameter changes nothing: the same flat sea and river', async () => {
@@ -648,7 +652,8 @@ describe('island C manifest (version 2)', () => {
     const metal = LAYOUT.habitats.metal;
     expect(pts).toContainEqual({ kind: 'fire', x: metal.x + 1, y: metal.y + 0.8, z: metal.z - 1, groundY: metal.y });
     const lamp = MANIFEST.terrain.glows[0]!;
-    expect(pts).toContainEqual({ ...lamp, groundY: homeFrame(MANIFEST).groundY!(lamp.x, lamp.z) });
+    // Glows keep the exact land height (the frame's landY), never the camera's smoothed ground.
+    expect(pts).toContainEqual({ ...lamp, groundY: homeFrame(MANIFEST).landY!(lamp.x, lamp.z) });
     // Nothing of a file that has not loaded.
     expect(glowPoints(m, new Set(['metal'])).every((p) => p.groundY === metal.y)).toBe(true);
   });

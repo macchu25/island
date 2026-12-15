@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CAMERA_LIMITS, HOME_FRAME, START_POLAR, clampTarget, clampTargetInto, contentPoints, fitDistance, resizePlan, startView, type NdcRect, type View } from '../src/island/camera';
+import { CAMERA_LIMITS, HOME_FRAME, START_POLAR, centred, clampTarget, clampTargetInto, contentPoints, fitDistance, resizePlan, startView, type NdcRect, type View } from '../src/island/camera';
 import { LAYOUT } from '../src/island/layout';
 
 const { cx, cz, rx, rz } = LAYOUT.island;
@@ -43,8 +43,8 @@ describe('the home frame', () => {
     expect(Math.min(...near.map((p) => p.y))).toBeCloseTo(gas.y, 10);
     expect(Math.max(...near.map((p) => p.y))).toBeCloseTo(gas.y + 1.8, 10);
     expect(all.every((p) => HOME_FRAME.points.some((q) => Math.abs(q.y - p.y) < 1e-9))).toBe(true);
-    // No ground heights here: island C adds them from its terrain's height grid.
-    expect(HOME_FRAME.groundY).toBeUndefined();
+    // The ground the layout promises (island C replaces it with its terrain's smoothed grid): exact on every plot.
+    for (const p of all) expect(HOME_FRAME.groundY!(p.x, p.z)).toBeCloseTo(p.y, 2);
   });
 });
 
@@ -93,8 +93,7 @@ describe('resizePlan (runs on every viewport size change)', () => {
       const start = startView(w / h, 45);
       expect(plan.maxDistance).toBeLessThanOrEqual(CAMERA_LIMITS.maxDistance);
       expect(plan.maxDistance).toBeGreaterThanOrEqual(new Vector3(...start.position).distanceTo(new Vector3(...start.target)) * 1.25);
-      const d = plan.maxDistance;
-      const whole: View = { position: [cx, Math.cos(START_POLAR) * d, cz + Math.sin(START_POLAR) * d], target: [cx, 0, cz] };
+      const whole = centred(plan.maxDistance, cx, HOME_FRAME.groundY!(cx, cz), cz);
       for (const n of project(whole, w / h, contentPoints())) {
         expect(Math.abs(n.x), `${w}x${h}`).toBeLessThanOrEqual(1);
         expect(Math.abs(n.y), `${w}x${h}`).toBeLessThanOrEqual(1);
