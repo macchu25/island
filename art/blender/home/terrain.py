@@ -4946,9 +4946,7 @@ def mill_at(x0, z0, level, half, tx, tz, vx, vz, hx, hz):
     wy = level + WHEEL_R - 0.4
     rot = wheel_rot(vx, vz)
     if LEVELS:                                   # the game draws and turns this wheel (terrain.wheels)
-        wy = level + WHEEL_DIP * WHEEL_R
-        WHEELS.append(dict(x=round(wx, 3), y=round(wy, 3), z=round(wz, 3), yaw=round(math.atan2(-tz, tx), 4), r=WHEEL_R,
-                           speed=1.1, water=round(level, 3), kind='mill'))
+        mill_wheel_levels(x0, z0, tx, tz, vx, vz, hx, hz)
     for sb in (-0.24, 0.24) if not LEVELS else ():
         C.torus((wx + vx * sb, -(wz + vz * sb), wy), WHEEL_R, 0.05, 'timber_dark', G, rot=rot, maj=24, mn=4)
         for k in range(8):
@@ -4964,7 +4962,8 @@ def mill_at(x0, z0, level, half, tx, tz, vx, vz, hx, hz):
     wall = half + 0.55
     ln = wall - (half - 0.25) + 0.1
     ax_, az_ = x0 + vx * ((half - 0.25) + ln / 2), z0 + vz * ((half - 0.25) + ln / 2)
-    C.cyl((ax_, -az_, wy), 0.07, ln, 'iron', G, verts=8, rot=rot)
+    if not LEVELS:
+        C.cyl((ax_, -az_, wy), 0.07, ln, 'iron', G, verts=8, rot=rot)
     OCC.append((hx, hz, max(MILL_L, MILL_D) / 2 + 0.8))
     prop_at('mills', hx, hz, max(MILL_L, MILL_D) / 2)
     # firewood stacked against the hut's end wall, on the land side
@@ -4974,6 +4973,64 @@ def mill_at(x0, z0, level, half, tx, tz, vx, vz, hx, hz):
 
 WHEELS = []             # the water wheels the game draws and turns (terrain.wheels): x, y, z of the axle, yaw, r, speed, water
 WHEEL_DIP = 0.8         # a wheel's axle stands this share of r above the water (wheels.ts WATER_BELOW)
+
+
+MILL_WHEEL_R = 1.5
+
+
+def pool_wheel(x2, z2, lv, hf, v2x, v2z, t2x, t2z, r, speed, kind):
+    """A wheel at the river's side (v2 toward the bank), its axle on two stone piers: one in the water, one on the
+    bank. Returns the bank pier's (x, z) and the axle height."""
+    off = hf - 0.25 * r - 0.3
+    wx, wz = x2 + v2x * off, z2 + v2z * off
+    wy = lv + WHEEL_DIP * r
+    WHEELS.append(dict(x=round(wx, 3), y=round(wy, 3), z=round(wz, 3), yaw=round(math.atan2(-t2z, t2x), 4), r=round(r, 3),
+                       speed=round(speed, 3), water=round(lv, 3), kind=kind))
+    yaw = math.atan2(-v2z, v2x)
+    piers = []
+    for b in (-0.25 * r - 0.3, 0.25 * r + 0.3):
+        px, pz = wx + v2x * b, wz + v2z * b
+        g = height(px, pz)
+        lo = min(g, lv) - 0.5
+        C.box((px, -pz, (lo + wy + 0.15) / 2), (0.45, 0.55, wy + 0.15 - lo), 'wall', G, rot=(0, 0, yaw), bevel=0.03)
+        C.box((px, -pz, wy + 0.19), (0.55, 0.65, 0.08), 'slab', G, rot=(0, 0, yaw))
+        piers.append((px, pz))
+    C.cyl((wx, -wz, wy), 0.06 + 0.02 * r, 0.5 * r + 0.75, 'iron', G, verts=8, rot=wheel_rot(v2x, v2z))
+    OCC.append((wx, wz, r + 0.6))                 # nothing grows or lies in front of it
+    NO_TREE.append((wx, wz, r + 3.0))
+    return piers[1], wy
+
+
+def mill_wheel_levels(x0, z0, tx, tz, vx, vz, hx, hz):
+    """The mill's wheel with land levels: 3 units downstream of the house's middle, by its east end, r 1.5; a timber
+    shaft from its bank pier to the house's end wall."""
+    i = river_near(x0, z0)[0]
+    j = min(i + 6, len(RIVER) - 1)
+    x2, z2, lv, hf = RIVER[j]
+    t2x, t2z = river_tangent(x2, z2)
+    v2x, v2z = -t2z, t2x
+    if v2x * vx + v2z * vz < 0:
+        v2x, v2z = -v2x, -v2z
+    (bx, bz), wy = pool_wheel(x2, z2, lv, hf, v2x, v2z, t2x, t2z, MILL_WHEEL_R, 0.9, 'mill')
+    ex, ez = hx + tx * (MILL_L / 2 + 0.05) - vx * (MILL_D / 2 - 0.5), hz + tz * (MILL_L / 2 + 0.05) - vz * (MILL_D / 2 - 0.5)
+    beam('timber_dark', (bx, bz), (ex, ez), wy, wy, 0.16, 0.16)
+    for f in (0.35, 0.7):
+        px, pz = lerp(bx, ex, f), lerp(bz, ez, f)
+        g = height(px, pz)
+        if wy - g > 0.4:
+            square_post('timber_dark', px, pz, 0.12, g - 0.1, wy - 0.08)
+
+
+def river_wheel(x, z, r):
+    """A free-standing wheel in the open river near (x, z), toward its west bank."""
+    i = river_near(x, z)[0]
+    x2, z2, lv, hf = RIVER[i]
+    t2x, t2z = river_tangent(x2, z2)
+    v2x, v2z = -t2z, t2x
+    if v2x > 0:
+        v2x, v2z = -v2x, -v2z
+    pool_wheel(x2, z2, lv, hf, v2x, v2z, t2x, t2z, r, 1.3 / r, 'river')
+    print('RIVER WHEEL at sample %d (%.1f, %.1f) level %.2f half %.2f' % (i, x2, z2, lv, hf))
 
 
 def fall_near(x, z):
@@ -4995,7 +5052,7 @@ def build_fall_wheels():
             tx, tz = river_tangent(x0, z0)
             for sgn in (-1, 1):
                 vx, vz = -tz * sgn, tx * sgn
-                dist = half + 0.55 + MILL_D / 2
+                dist = half + 1.55 + MILL_D / 2         # a unit back from the bank: its wheel stands by its east end
                 hx, hz = x0 + vx * dist, z0 + vz * dist
                 corners = [(hx + tx * a + vx * b, hz + tz * a + vz * b) for a in (-MILL_L / 2 - 1.0, 0, MILL_L / 2 + 1.0) for b in (-MILL_D / 2, 0, MILL_D / 2 + 0.4)]
                 hs = [height(x, z) for x, z in corners]
@@ -5068,6 +5125,15 @@ def build_fall_wheels():
                             square_post('timber_dark', px + tx * c_, pz + tz * c_, 0.07, g - 0.1, ty - 0.08)
                     d += 1.5
             FACES['trough'] = round(L, 2)
+            bx_, bz_ = wx + vx * (0.25 * r + 0.2 + L + 0.55), wz + vz * (0.25 * r + 0.2 + L + 0.55)   # the stone basin it fills
+            g = height(bx_, bz_)
+            yaw_ = math.atan2(-vz, vx)
+            top_ = max(ty - 0.1, g + 0.25)
+            C.box((bx_, -bz_, (g - 0.2 + top_) / 2), (1.3, 1.3, top_ - g + 0.2), 'wall', G, rot=(0, 0, yaw_), bevel=0.03)
+            C.box((bx_, -bz_, top_ + 0.03), (1.4, 1.4, 0.06), 'slab', G, rot=(0, 0, yaw_))
+            C.box((bx_, -bz_, top_ + 0.045), (1.05, 1.05, 0.04), 'rock_wet', G, rot=(0, 0, yaw_))
+            OCC.append((bx_, bz_, 1.2))
+    river_wheel(20.5, 15.5, 1.8)                   # the big wheel below the arch bridge, in the opening view
     FACES['wheels'] = len(WHEELS)
     print('WHEELS %s' % json.dumps(WHEELS))
 

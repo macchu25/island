@@ -114,9 +114,9 @@ describe('shipped home island ground (island-c)', () => {
     expect(Math.hypot(w[0]![0] - w[w.length - 1]![0], w[0]![2] - w[w.length - 1]![2])).toBeLessThanOrEqual(1.5);
   });
 
-  it('four water wheels, each with its paddles in water: the axle above the water, the rim below it', () => {
+  it('five water wheels, each with its paddles in water: the axle above the water, the rim below it', () => {
     const wheels = manifest.terrain.wheels ?? [];
-    expect(wheels).toHaveLength(4);
+    expect(wheels).toHaveLength(5);
     for (const w of wheels) {
       expect(w.r).toBeGreaterThanOrEqual(0.3);
       expect(w.r).toBeLessThanOrEqual(4);

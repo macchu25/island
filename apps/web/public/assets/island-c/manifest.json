@@ -44,8 +44,8 @@
   },
   "terrain": {
     "file": "terrain.glb",
-    "tris": 203958,
-    "bytes": 2993144,
+    "tris": 204308,
+    "bytes": 3001132,
     "drawCalls": 12,
     "glows": [
       {
@@ -9005,12 +9005,12 @@
     },
     "wheels": [
       {
-        "x": 16.296,
-        "y": 4.26,
-        "z": -3.112,
-        "yaw": -0.5746,
-        "r": 1.1,
-        "speed": 1.1,
+        "x": 19.59,
+        "y": 4.58,
+        "z": -2.229,
+        "yaw": -0.2959,
+        "r": 1.5,
+        "speed": 0.9,
         "water": 3.38
       },
       {
@@ -9039,6 +9039,15 @@
         "r": 2.333,
         "speed": 0.5,
         "water": 11.6
+      },
+      {
+        "x": 20.121,
+        "y": 1.5,
+        "z": 15.414,
+        "yaw": -1.9595,
+        "r": 1.8,
+        "speed": 0.722,
+        "water": 0.06
       }
     ],
     "water": {
@@ -9048,7 +9057,7 @@
   },
   "scatter": {
     "file": "scatter.glb",
-    "bytes": 212572,
+    "bytes": 212260,
     "kinds": [
       {
         "name": "boulder-a",
@@ -9057,7 +9066,7 @@
       },
       {
         "name": "broad-a",
-        "count": 27,
+        "count": 25,
         "tris": 282
       },
       {
@@ -9067,7 +9076,7 @@
       },
       {
         "name": "broad-c",
-        "count": 5,
+        "count": 7,
         "tris": 282
       },
       {
@@ -9082,7 +9091,7 @@
       },
       {
         "name": "clump-seed",
-        "count": 158,
+        "count": 150,
         "tris": 18
       },
       {
@@ -9092,12 +9101,12 @@
       },
       {
         "name": "flowers-p",
-        "count": 240,
+        "count": 239,
         "tris": 19
       },
       {
         "name": "flowers-w",
-        "count": 247,
+        "count": 248,
         "tris": 19
       },
       {
@@ -9122,12 +9131,12 @@
       },
       {
         "name": "pine-a",
-        "count": 82,
+        "count": 75,
         "tris": 290
       },
       {
         "name": "pine-b",
-        "count": 55,
+        "count": 62,
         "tris": 290
       },
       {
@@ -9157,7 +9166,7 @@
       "footBoulders": 12,
       "ledgeShrubs": 11,
       "ledgeFlowers": 41,
-      "clumps": 396,
+      "clumps": 388,
       "stonyPebbles": 197,
       "kerbs": 946,
       "flowers": 403,
