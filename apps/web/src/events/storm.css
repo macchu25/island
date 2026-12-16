@@ -1,0 +1,114 @@
+.hail[data-storm=true] :is(header > *,footer,.hail-score) {
+  color: #f1fbff; border: 1px solid #8fbed68c; border-radius: 14px;
+  background: linear-gradient(140deg,#202d48f5,#0a192df7);
+  box-shadow: inset 0 1px #ffffff16, 0 6px 20px #060c2377;
+}
+.hail[data-storm=true] :is(small,footer p) { color:#c1d4ee; letter-spacing:0; }
+.hail[data-storm=true] header button {
+  border:1px solid #91c7e866; color:#f4faff; background:#2d4360;
+}
+.hail[data-storm=true] option { background: #152839; }
+.hail[data-storm=true] footer button {
+  background:#ffd17c; color:#382211; border:1px solid #ffe8af; border-radius:10px; box-shadow:0 3px #8a511d;
+}
+.hail[data-storm=true] footer button:hover { background:#ffe3a6; }
+.hail[data-storm=true] footer:has(.storm-steps) { text-align:center; min-width:330px; justify-content:center; }
+.storm-steps { display:flex; gap:4px; margin:0 0 8px; }
+.storm-steps span { flex:1; border-radius:2px; overflow:hidden; height:5px; background:#334d6b; }
+.storm-steps span[data-result=true], .storm-steps i { background:#5dffdd; }
+.storm-steps span[data-result=false] { background:#f77e64; }
+.storm-steps i { display:block; height:100%; transform-origin:left; animation:hail-drain linear forwards; }
+
+.event-air[data-zone="1"] {
+  background: linear-gradient(180deg,#8aa6e585,transparent 32%,#0b17340a 71%,#000e2e62),
+    radial-gradient(ellipse at 50% -5%,#85aafe80,transparent 49%);
+  box-shadow: inset 0 0 9vw #030925a3;
+}
+.event-air[data-zone="1"] i {
+  background:linear-gradient(transparent,#bed9ffbd); opacity:.32; box-shadow:none;
+  height:2.4vh; transform:rotate(25deg); animation-duration:1.16s !important;
+}
+.event-air[data-zone="1"] i:nth-child(3n) { height:4vh; animation-duration:.85s !important; }
+.event-air[data-zone="1"] i:nth-child(4n) { height:1.4vh; animation-duration:1.45s !important; }
+.storm-field { position:absolute; inset:0; pointer-events:none; }
+.storm-bolt {
+  position:absolute; width:calc(22 * var(--map-unit)); height:calc(12 * var(--map-unit));
+  top:calc(50% - 11 * var(--map-unit)); left:50%; transform:translateX(-50%);
+  filter:drop-shadow(0 0 4px #5196ff) drop-shadow(0 0 12px #668aff);
+}
+.storm-lamp, .storm-core, .storm-tip {
+  position:absolute; transform:translate(-50%,-50%); aspect-ratio:1;
+  background:radial-gradient(circle,#fff9cc 1%,#ffca62a8 10%,#ff870936 32%,transparent 69%);
+  mix-blend-mode:screen; width:calc(1.78 * var(--map-unit));
+}
+.storm-beam + .storm-lamp { width:calc(3 * var(--map-unit)); }
+.storm-lamp:nth-of-type(n+6) { width:calc(1.06 * var(--map-unit)); opacity:.88; }
+.storm-beam {
+  position:absolute; width:calc(9 * var(--map-unit)); height:calc(2.6 * var(--map-unit));
+  background:linear-gradient(90deg,#fff7af96,#ffd88c1e 58%,transparent 99%);
+  mask-image:linear-gradient(90deg,#000,transparent 82%);
+  transform-origin:0 50%; transform:translateY(-50%) rotate(7deg);
+  clip-path:polygon(0 47%,100% 0,100% 100%,0 54%); mix-blend-mode:screen;
+}
+.hail-field .storm-rod {
+  --signal:#66daff;
+  width:calc(3.6 * var(--map-unit)); height:calc(4.66 * var(--map-unit));
+  border-radius:38%; background:transparent; pointer-events:auto; touch-action:manipulation;
+}
+.storm-rod .storm-core, .storm-rod .storm-tip {
+  left:50%; top:50%; width:calc(2.9 * var(--map-unit));
+  background:radial-gradient(circle,#e9ffff93 4%,var(--signal) 13%,transparent 64%); opacity:.55;
+}
+.storm-rod .storm-tip {
+  top:calc(50% - 1.754 * var(--map-unit)); width:calc(1.6 * var(--map-unit)); opacity:.84;
+}
+.storm-rod:is([data-state=idle],[data-state=strike]) .storm-tip {
+  width:calc(4 * var(--map-unit)); opacity:.94;
+  background:radial-gradient(circle,white 3%,#8de8ff 6%,#469aff72 24%,transparent 68%);
+}
+.storm-badge {
+  z-index:1;
+  position:absolute; top:91%; left:50%; transform:translate(-50%,-50%);
+  display:flex; align-items:center; gap:8px; padding:3px;
+  border-radius:10px; border:1px solid #aac4d370;
+  color:#f2f8ff; background:#101c30ee; box-shadow:0 3px 6px #0b132e99;
+  font-size:clamp(14px,2.1vh,22px); white-space:nowrap;
+}
+.storm-badge b { width:1.75em; line-height:1.7; background:#405675; border-radius:6px; }
+.storm-rod:is([data-state=charge],[data-state=strike]) { --signal:#ffbf4b; }
+.storm-rod:is([data-state=collect],[data-state=caught]) { --signal:#50ffce; }
+.storm-rod:not([data-state=idle],[data-state=off],[data-state=wrong],[data-state=late],[data-state=early]) .storm-badge {
+  color:var(--signal); border-color:var(--signal); padding-right:12px;
+}
+.storm-rod:is([data-state=charge],[data-state=collect]) .storm-core { width:117%; opacity:.72; }
+.storm-rod[data-state=charge] .storm-tip { mix-blend-mode:normal; opacity:1; }
+.storm-rod:is([data-state=charge],[data-state=collect])::after {
+  content:''; position:absolute; top:72%; left:50%; width:94%; aspect-ratio:1.41;
+  border-radius:50%; transform:translate(-50%,-50%); border:2px solid var(--signal);
+  box-shadow:0 0 12px var(--signal),inset 0 0 13px var(--signal);
+  mask-image:linear-gradient(transparent 6%,black 63%);
+}
+.hail-field .storm-rod:enabled:hover { background: radial-gradient(ellipse,#e1f6ff20,transparent 70%); }
+@media (prefers-reduced-motion:no-preference) {
+  .event-air[data-zone="1"] i { animation-name:coast-rain; }
+  .storm-beam { animation:beacon-sweep 8s ease-in-out alternate infinite; }
+  .storm-field[data-phase=idle] .storm-bolt { animation:storm-spark 4s ease-in-out infinite; }
+  .storm-field[data-phase=collect] .storm-bolt { animation:storm-fade .2s ease-out forwards; }
+  .storm-rod[data-state=caught] .storm-badge { animation:sample-lift .52s ease-out forwards; }
+  .storm-rod[data-state=caught] .storm-core { animation:sample-pulse .58s ease-out; }
+  @keyframes sample-lift { 0% {opacity:.25;} 58% {transform:translate(-50%,-94%) scale(1.12)} 100% {transform:translate(-50%,-84%)} }
+  @keyframes sample-pulse { from {width:42%; opacity:.95} to {width:150%; opacity:0} }
+  .storm-rod[data-state=charge] .storm-tip { animation:storm-charge .76s ease-in-out alternate infinite; }
+  @keyframes coast-rain {
+    0% { transform:translate(10vh,-20vh) rotate(26deg); opacity:0; }
+    40% { opacity:.54; }
+    100% { transform:translate(-10vh,20vh) rotate(26deg); opacity:0; }
+  }
+  @keyframes beacon-sweep { to {transform:translateY(-50%) rotate(-15deg);} }
+  @keyframes storm-spark { 0%,100% {opacity:1} 25%,80% {opacity:.45} }
+  @keyframes storm-fade { to {opacity:0;} }
+  @keyframes storm-charge { to {width:130%; opacity:.48;} }
+}
+@media (prefers-reduced-motion:reduce) {
+  .storm-field[data-phase=collect] .storm-bolt { display:none; }
+}

@@ -47,4 +47,14 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 - [x] Dựng 15 cảnh 3D theo danh sách sự kiện. Có thể chọn bản đồ từ cửa sổ Mưa đá trên đảo chính trước khi bắt đầu lượt.
 - [x] Đặt 12 điểm bấm lên các tảng băng theo phép chiếu của camera. Đã xem ảnh 15 cảnh và kiểm tra bằng Chromium qua đợt hai.
-- [ ] Bổ sung cơ chế tương tác riêng cho 14 cảnh xem trước. Các cảnh đang dùng góc nhìn cố định và chỉ vẽ lại khi chuyển bản đồ.
+- [ ] Bổ sung cơ chế tương tác riêng cho 13 cảnh còn ở chế độ xem trước.
+
+## Bản luyện tập Siêu Bão Điện
+
+- [x] Mở thẳng từ đảo chính bằng nút Siêu bão điện hoặc chọn trong danh sách 15 bản đồ.
+- [x] Dựng ba trạm thu sét trên vách đá ven biển, cầu treo, hải đăng, trạm quan sát và bến thuyền. Hiệu ứng sóng, mưa và đèn quét có chế độ giảm chuyển động.
+- [x] Mỗi lượt có 9 đợt. Trạm vàng báo sắp có sét. Sau khi sét đánh, bấm trạm xanh bằng chuột hoặc phím 1, 2, 3. Thời gian thu mẫu giảm dần từ 2,2 xuống 1,4 giây.
+- [x] Mỗi lượt xáo trộn 5 mẫu NO, 3 mẫu NO₂ và 1 mẫu O₃, tương ứng 1, 10 và 100 điểm cơ bản. Cứ hai lần thu đúng, hệ số lượt kế tiếp tăng 0,5 đến tối đa 2,5. Điểm mỗi mẫu làm tròn xuống.
+- [x] Bấm sớm, chọn nhầm hoặc để mẫu tan sẽ ngắt chuỗi. Kỷ lục lưu theo người chơi trên trình duyệt.
+- [x] TypeScript và 7 bài kiểm tra logic của hai bản luyện tập đều đạt. Chromium đã chạy cả hai luồng, gồm đủ 9 đợt Siêu Bão Điện với chuột và bàn phím, chơi lại và trở về đảo. Đã xem ảnh ở 1280 × 720 và 1680 × 800.
+- [ ] Lượt thi chính thức, điểm xác nhận trên máy chủ và thẻ chất độc quyền.

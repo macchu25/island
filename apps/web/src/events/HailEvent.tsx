@@ -3,6 +3,7 @@ import { SAMPLE_MS, SCAN_MS, SITES, WAVES, sample, startWave, type Round } from 
 import { maps, floes } from './maps';
 import { EventMap } from './EventMap';
 import './hail.css';
+import { StormField, StormHUD, useStorm } from './StormEvent';
 
 const instructions = {
   scan: 'Ghi nhớ vị trí ba lõi sáng',
@@ -14,6 +15,7 @@ const instructions = {
 
 export function HailEvent({ player }: { player: string }) {
   const [index, select] = useState(0);
+  const storm = useStorm(player);
   const [opened, show] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [round, setRound] = useState<Round>();
@@ -50,20 +52,32 @@ export function HailEvent({ player }: { player: string }) {
     else setRound(startWave(round.wave + 1, round.score, round.streak, round.samples));
   }
 
+  function openMap(i:number) {
+    select(i);
+    show(true);
+    dialog.current?.showModal();
+  }
+
   return <>
-    <button className="hail-launch" onClick={() => { show(true); dialog.current?.showModal(); }}>❄ Mưa đá · 15 bản đồ</button>
-    <dialog ref={dialog} className="hail" data-winter={index === 0} aria-labelledby="hail-title" onClose={() => { show(false); select(0); setRound(undefined); }}>
+    <div className="event-launchers" role="group" aria-label="Luyện tập sự kiện">
+      <button className="hail-launch" onClick={() => openMap(0)}>❄ Mưa đá</button>
+      <button className="hail-launch" onClick={() => openMap(1)}>⚡ Siêu bão điện</button>
+    </div>
+    <dialog ref={dialog} className="hail" data-winter={index === 0} data-storm={index === 1}
+      aria-labelledby="hail-title" onClose={() => { show(false); select(0); setRound(undefined); storm.reset(); }}>
       <header><div>
-        <button aria-label="Về đảo" title="Về đảo (Esc)" onClick={() => dialog.current?.close()}>←</button><small>{index ? 'XEM TRƯỚC' : 'Kỷ lục · ' + best}</small>
+        <button aria-label="Về đảo" title="Về đảo (Esc)" onClick={() => dialog.current?.close()}>←</button>
+        <small>{index > 1 ? 'XEM TRƯỚC' : 'Kỷ lục · ' + (index===1 ? storm.best : best)}</small>
         <h2 id="hail-title">{maps[index]![0]}</h2></div>
-        <select aria-label="Bản đồ sự kiện" value={index} disabled={!!round && !finished}
-          onChange={e => { select(Number(e.target.value)); setRound(undefined); }}>
-          {maps.map(([name], i) => <option key={name} value={i}>{i === index ? 'Chọn sự kiện' : name}</option>)}
+        <select aria-label="Bản đồ sự kiện" value={index} disabled={(!!round && !finished) || storm.active}
+          onChange={e => { select(Number(e.target.value)); setRound(undefined); storm.reset(); }}>
+          {maps.map(([name], i) => <option key={name} value={i}>{i === index ? 'Chọn sự kiện · ' + maps.length : name}</option>)}
         </select>
       </header>
       {round && <div className="hail-score"><span>Đợt {round.wave}/{WAVES}</span><b>{round.score} điểm</b><span>Chuỗi {round.streak}</span></div>}
       <div className="hail-field">
         {opened && <EventMap index={index} />}
+        {index === 1 && <StormField {...storm} />}
         {index === 0 && Array.from({ length: SITES }, (_, i) => {
           const targets = round?.targets ?? [2, 4, 9];
           const hit = round?.hits.includes(i);
@@ -80,7 +94,7 @@ export function HailEvent({ player }: { player: string }) {
         })}
       </div>
       {active && <div key={phase} className="hail-time" style={{ animationDuration: duration + 'ms' }} />}
-      {index ? <footer><strong>{maps[index]![1]}</strong>
+      {index === 1 ? <StormHUD {...storm} /> : index ? <footer><strong>{maps[index]![1]}</strong>
         <button onClick={() => select((index + 1) % maps.length)}>Bản đồ tiếp theo →</button></footer> :
       <footer aria-live="polite">
         <div><strong>{round ? instructions[round.phase] : 'Ghi nhớ 3 lõi sáng, rồi tìm lại trong 5 giây.'}</strong>

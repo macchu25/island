@@ -81,7 +81,8 @@ Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm k�
 
 - [x] Mưa Đá Toàn Cầu có bản luyện tập trên đảo chính.
 - [ ] Mưa Đá Toàn Cầu có lượt thi chính thức và thẻ mẫu do máy chủ cấp.
-- [ ] Siêu Bão Điện.
+- [x] Siêu Bão Điện có bản luyện tập trên đảo chính, gồm 9 đợt thu mẫu tại ba trạm.
+- [ ] Siêu Bão Điện có lượt thi chính thức, bảng xếp hạng và thẻ mẫu do máy chủ cấp.
 - [ ] Rừng Hô Hấp.
 - [ ] Mưa Carbon và Bình Minh Ozone.
 - [ ] Thẻ chất và quái độc quyền cho ba event.

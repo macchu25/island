@@ -1,4 +1,5 @@
 import { winterLake } from './winterLake';
+import { stormCoast } from './stormCoast';
 import { details } from './details';
 import { Batch, randomSequence, TAU, type Point } from '../cloud/geometry';
 
@@ -92,13 +93,7 @@ export function terrain(index: number) {
   if(index===0) {
     winterLake(b, floes);
   } else if(index===1) {
-    for(const x of [-7,0,7]) {
-      isle(x,0,2.65);
-      for(const side of [-1,1]) b.beam([x+side,0,0],[x,4,0],.21,dark);
-      for(let i=0;i<5;i++) b.column([x,2+i*.46,0],1-i*.1,1-i*.1,.18,light);
-      crystal(x,0,1.3,light,4);
-    }
-    for(const x of [-7,0]) for(let i=0;i<8;i++) b.beam([x+i*.875,4+i%2*.7,0],[x+(i+1)*.875,4+(i+1)%2*.7,0],.1,snow);
+    stormCoast(b);
   } else if(index===2 || index===11) {
     if(index===2) volcano(0,-1,4.5);
     else for(const x of [-6,0,6]) volcano(x,Math.abs(x)-3,3.2);

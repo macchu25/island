@@ -3,7 +3,15 @@
   background: linear-gradient(#fff4bd,#f7bb54); color: #49290f; border: 2px solid #854d23;
   box-shadow: inset 0 2px #fff8d6, 0 3px #49290f; border-radius: 16px; padding: 9px 20px;
 }
-.hail-launch { position: absolute; pointer-events: auto; top: 22px; left: 50%; transform: translateX(-50%); }
+.event-launchers {
+  position: absolute; pointer-events: auto; top: 22px; left: 50%; transform: translateX(-50%);
+  display:flex; gap:8px; white-space:nowrap;
+}
+.hail-launch:hover { filter: brightness(1.08); }
+@media (max-width: 1050px) {
+  .event-launchers { left: 42%; }
+  .hail-launch { padding-inline: 10px; }
+}
 .hail {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
   pointer-events: auto; margin: 0; padding: 0; border: 0; overflow: hidden;

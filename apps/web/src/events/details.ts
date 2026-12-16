@@ -80,8 +80,8 @@ export function details(b: Batch, index: number, glow: string) {
       b.rock([x,-.48,5.3+rand()*2],[.15+rand()*.5,.13,.38],'#bcf4ff',i);
     }
   }
-  if(index===1 || index===10) {
-    const towers=index===1?[-7,0,7]:[-7.5,-2.5,2.5,7.5];
+  if(index===10) {
+    const towers=[-7.5,-2.5,2.5,7.5];
     for(const x of towers) {
       rim(x,.11,0,1.85,brass);
       for(let i=0;i<12;i++) {
@@ -89,7 +89,7 @@ export function details(b: Batch, index: number, glow: string) {
         b.box(polar(x,.2,0,2.05,a),[.32,.46,.47],slate,[0,-a,0]);
         b.box(polar(x,.45,0,2.05,a),[.17,.05,.28],glow,[0,-a,0]);
       }
-      for(const y of [.65,1.05,3.8]) rim(x,y,0,index===1?.8:1.18,brass);
+      for(const y of [.65,1.05,3.8]) rim(x,y,0,1.18,brass);
       for(const s of [-1,1]) b.beam([x+s*1.48,.1,0],[x+s*.54,2.35,0],.2,timber);
     }
     for(const z of [-4.5,4.5]) for(let i=-2;i<=2;i++) {

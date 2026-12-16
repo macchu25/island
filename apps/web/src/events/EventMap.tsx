@@ -3,6 +3,8 @@ import { PlaneGeometry, Float32BufferAttribute, PCFShadowMap, Color, DoubleSide,
   OrthographicCamera, Scene, WebGLRenderer } from 'three';
 import { randomSequence } from '../cloud/geometry';
 import { maps, terrain } from './maps';
+import { stormSea } from './stormSea';
+import { glass, light } from './stormCoast';
 
 export function EventMap({ index }: { index: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -18,10 +20,18 @@ export function EventMap({ index }: { index: number }) {
     const scene = new Scene();
     scene.background = new Color(maps[index]![2]);
     const winter = index === 0;
+    const storm = index === 1;
     const sun = new DirectionalLight('#fff1df', 2.55);
     if (winter) {
       sun.color.set('#ffdbc2');
       sun.intensity = 1.84;
+    }
+    if (storm) {
+      sun.color.set('#b0dfff');
+      sun.intensity = 2.25;
+      const rim = new DirectionalLight('#ffbc8e', 1.32);
+      rim.position.set(3, 4, 5);
+      scene.add(rim);
     }
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -30,12 +40,12 @@ export function EventMap({ index }: { index: number }) {
     sun.shadow.normalBias = .035;
     sun.shadow.bias = -.0002;
     const rng = randomSequence(421);
-    const plane = new PlaneGeometry(52, 48, 168, 156).toNonIndexed();
+    const plane = storm ? new PlaneGeometry(52,48) : new PlaneGeometry(52, 48, 168, 156).toNonIndexed();
     const pos = plane.getAttribute('position');
     const colors: number[] = [];
     const [, , water, , glint] = maps[index]!;
     const lava = index === 2 || index === 11;
-    for (let i=0; i<pos.count; i+=3) {
+    for (let i=0; !storm && i<pos.count; i+=3) {
       const x = pos.getX(i), z = pos.getY(i);
       const wave = Math.sin(z*2 + Math.sin(x*.7)) + Math.cos(x*1.1+z*.86);
       const value = lava ? Math.max(0, 1 - Math.abs(wave)*4) : .06 + .04*wave;
@@ -50,9 +60,10 @@ export function EventMap({ index }: { index: number }) {
         colors.push(tint.r,tint.g,tint.b);
       }
     }
-    plane.setAttribute('color', new Float32BufferAttribute(colors,3));
-    const sea = new Mesh(plane,new MeshStandardMaterial({vertexColors:true}));
+    if (!storm) plane.setAttribute('color', new Float32BufferAttribute(colors,3));
+    const sea = new Mesh(plane,new MeshStandardMaterial({vertexColors:!storm}));
     const seconds = { value: 0 };
+    if (storm) stormSea(sea.material,seconds);
     if (winter) {
       sea.material.onBeforeCompile = shader => {
         shader.uniforms.lakeTime = seconds;
@@ -81,9 +92,23 @@ export function EventMap({ index }: { index: number }) {
     sea.receiveShadow = true;
     scene.add(sea);
     sun.position.set(-6, 9, winter ? 2 : 4);
+    if (storm) sun.position.set(-4, 6, -7);
     const mesh = new Mesh(terrain(index), new MeshStandardMaterial({ vertexColors: true, side: DoubleSide }));
+    if (storm) {
+      // The glass and lamp tints are unique to the coast. Let these glow even in the shadow pass.
+      mesh.material.onBeforeCompile = shader => {
+        shader.uniforms.coreGlass = {value:new Color(glass)};
+        shader.uniforms.lampGlass = {value:new Color(light)};
+        shader.fragmentShader = 'uniform vec3 coreGlass, lampGlass;\n' + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+          float core = 1.0-step(.02, distance(vColor.rgb,coreGlass));
+          float lamp = 1.0-step(.02, distance(vColor.rgb,lampGlass));
+          totalEmissiveRadiance += vec3(.31,1.0,1.5)*core+vec3(1.4,.76,.21)*lamp;
+        `);
+      };
+    }
     mesh.castShadow = mesh.receiveShadow = true;
-    scene.add(mesh, sun, new HemisphereLight(winter ? '#b3d9ff' : '#f5fbff', '#8594cc', winter ? 1.56 : 1.08));
+    scene.add(mesh, sun, new HemisphereLight(storm ? '#a4baf7' : winter ? '#b3d9ff' : '#f5fbff', '#8594cc', winter ? 1.56 : 1.08));
     const camera = new OrthographicCamera(-12,12,6,-6,.1,90);
     camera.position.set(0,20,20);
     camera.lookAt(0,0,0);
@@ -122,7 +147,7 @@ export function EventMap({ index }: { index: number }) {
     }
     function updateMotion() {
       cancelAnimationFrame(frame);
-      if (winter && !motion.matches && !document.hidden) frame = requestAnimationFrame(animate);
+      if ((winter || storm) && !motion.matches && !document.hidden) frame = requestAnimationFrame(animate);
     }
     motion.addEventListener('change', updateMotion);
     document.addEventListener('visibilitychange', updateMotion);
@@ -150,8 +175,8 @@ export function EventMap({ index }: { index: number }) {
           top: `calc(50% + ${(-5.83-height)/Math.SQRT2} * var(--map-unit))`,
         }} />;
       })}
-      {Array.from({ length: index === 0 ? 104 : 42 }, (_, i) => <i key={i} style={{
-        left: (i * 37 % 101) + '%', top: (i * 67 % 101) + '%',
+      {Array.from({ length: index === 0 ? 104 : index === 1 ? 146 : 42 }, (_, i) => <i key={i} style={{
+        left: (i * 37 % 101) + '%', top: (i * 67 % (index === 1 ? 103 : 101)) + '%',
         animationDelay: -(i % 13) * .44 + 's', animationDuration: 3 + i % 4 + 's',
       }} />)}
       {index === 0 && [-1,1].flatMap(side => {
