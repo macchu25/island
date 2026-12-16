@@ -8,6 +8,10 @@ test('practice hail from home, score and close', async ({ page }) => {
     data: { displayName: name, email: name + '@example.com', password: randomUUID() },
   });
   expect(response.status()).toBe(201);
+  const shaderErrors: string[] = [];
+  page.on('console', message => {
+    if (message.type() === 'error' && /shader|GL_INVALID/i.test(message.text())) shaderErrors.push(message.text());
+  });
   await openIsland(page, 6);
   await page.getByRole('button', { name: /Mưa đá/ }).click();
   const dialog = page.getByRole('dialog');
@@ -25,6 +29,9 @@ test('practice hail from home, score and close', async ({ page }) => {
   const targets = await dialog.locator('[data-lit=true]').evaluateAll(nodes =>
     nodes.map(node => Array.from(node.parentElement!.querySelectorAll('button')).indexOf(node as HTMLButtonElement)));
   expect(targets).toHaveLength(3);
+  await expect(dialog.locator('.hail-field button').first()).toBeEnabled();
+  await expect(dialog.locator('[data-lit=true]')).toHaveCount(0);
+  if (process.env.HAIL_SHOTS) await dialog.screenshot({ path: '.superpowers/hail-hidden.png' });
   for (const i of targets) await dialog.locator('.hail-field button').nth(i).click();
   await expect(dialog.getByText('12 điểm')).toBeVisible();
   await dialog.getByText('Đợt tiếp theo').click();
@@ -32,4 +39,5 @@ test('practice hail from home, score and close', async ({ page }) => {
   if (process.env.HAIL_SHOTS) await dialog.screenshot({ path: '.superpowers/hail-round.png' });
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+  expect(shaderErrors).toEqual([]);
 });

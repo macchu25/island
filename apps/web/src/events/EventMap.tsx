@@ -52,6 +52,30 @@ export function EventMap({ index }: { index: number }) {
     }
     plane.setAttribute('color', new Float32BufferAttribute(colors,3));
     const sea = new Mesh(plane,new MeshStandardMaterial({vertexColors:true}));
+    const seconds = { value: 0 };
+    if (winter) {
+      sea.material.onBeforeCompile = shader => {
+        shader.uniforms.lakeTime = seconds;
+        shader.vertexShader = 'varying vec2 lakePoint;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>', '#include <begin_vertex>\nlakePoint = vec2(position.x,-position.y);');
+        shader.fragmentShader = 'varying vec2 lakePoint; uniform float lakeTime;\n' + shader.fragmentShader.replace(
+          '#include <color_fragment>', `
+          #include <color_fragment>
+          float x = lakePoint.x;
+          float z = lakePoint.y;
+          float swell = sin(x*2.4 + z*3.0 + lakeTime*.8) + .55*sin(z*8.0 - lakeTime + x);
+          float wave = sin(z*30.0 + swell*2.3 + lakeTime*2.0) + .55*cos(z*53.0 - lakeTime*1.5 + x*4.0);
+          float glints = smoothstep(1.18,1.55,wave);
+          diffuseColor.rgb *= 1.0 + swell*.09 + wave*.075;
+          diffuseColor.rgb += vec3(.12,.32,.4)*glints*.48;
+          // Broken reflections under the string of lanterns on the bridge.
+          float dx = mod(x + swell*.085 + .48,.96)-.48;
+          float dz = z + 5.38 - x*x*.012;
+          float reflected = exp(-dx*dx*32.0 - dz*dz*1.9) * (1.0-smoothstep(6.6,7.7,abs(x)));
+          diffuseColor.rgb += vec3(1.0,.46,.09)*reflected*(glints*1.8 + .11 + .06*wave);
+        `);
+      };
+    }
     sea.rotation.x = -Math.PI/2;
     sea.position.y = winter ? -.14 : -.6;
     sea.receiveShadow = true;
@@ -65,6 +89,8 @@ export function EventMap({ index }: { index: number }) {
     camera.lookAt(0,0,0);
     const gl = renderer.current!;
     const surface = gl.domElement;
+    sun.shadow.autoUpdate = false;
+    sun.shadow.needsUpdate = true;
     function draw() {
       const { clientWidth: width, clientHeight: height } = surface;
       if (!width || !height) return;
@@ -83,7 +109,28 @@ export function EventMap({ index }: { index: number }) {
     const observer = new ResizeObserver(draw);
     observer.observe(surface);
     draw();
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+    let last = 0;
+    function animate(now: number) {
+      if (now - last >= 1000 / 24) {
+        seconds.value = now / 1000;
+        gl.render(scene, camera);
+        last = now;
+      }
+      frame = requestAnimationFrame(animate);
+    }
+    function updateMotion() {
+      cancelAnimationFrame(frame);
+      if (winter && !motion.matches && !document.hidden) frame = requestAnimationFrame(animate);
+    }
+    motion.addEventListener('change', updateMotion);
+    document.addEventListener('visibilitychange', updateMotion);
+    updateMotion();
     return () => {
+      motion.removeEventListener('change', updateMotion);
+      document.removeEventListener('visibilitychange', updateMotion);
+      cancelAnimationFrame(frame);
       observer.disconnect();
       sun.shadow.dispose();
       plane.dispose();
@@ -95,7 +142,15 @@ export function EventMap({ index }: { index: number }) {
   return <>
     <canvas ref={canvas} aria-label={maps[index]![0]} />
     <div aria-hidden="true" className="event-air" data-zone={index}>
-      {Array.from({ length: 42 }, (_, i) => <i key={i} style={{
+      {index === 0 && Array.from({ length: 16 }, (_, i) => {
+        const x = (i - 8) * .96;
+        const height = .32 + .012*x*x + .8 - .14*(i%2);
+        return <b key={i} style={{
+          left: `calc(50% + ${x} * var(--map-unit))`,
+          top: `calc(50% + ${(-5.83-height)/Math.SQRT2} * var(--map-unit))`,
+        }} />;
+      })}
+      {Array.from({ length: index === 0 ? 104 : 42 }, (_, i) => <i key={i} style={{
         left: (i * 37 % 101) + '%', top: (i * 67 % 101) + '%',
         animationDelay: -(i % 13) * .44 + 's', animationDuration: 3 + i % 4 + 's',
       }} />)}
