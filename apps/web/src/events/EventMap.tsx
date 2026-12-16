@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
-import { Color, DoubleSide, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial,
+import { PlaneGeometry, Float32BufferAttribute, PCFShadowMap, Color, DoubleSide, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial,
   OrthographicCamera, Scene, WebGLRenderer } from 'three';
+import { randomSequence } from '../cloud/geometry';
 import { maps, terrain } from './maps';
 
 export function EventMap({ index }: { index: number }) {
@@ -9,21 +10,64 @@ export function EventMap({ index }: { index: number }) {
   useLayoutEffect(() => {
     const gl = new WebGLRenderer({ canvas: canvas.current!, antialias: true });
     gl.setSize(1600, 800, false);
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = PCFShadowMap;
     renderer.current = gl;
     return () => { gl.dispose(); renderer.current = null; };
   }, []);
   useLayoutEffect(() => {
     const scene = new Scene();
     scene.background = new Color(maps[index]![2]);
-    const sun = new DirectionalLight('#fff1cf', 2.2);
+    const sun = new DirectionalLight('#fff1df', 2.55);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left:-16, right:16, bottom:-16, top:16, far:45 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.normalBias = .035;
+    sun.shadow.bias = -.0002;
+    const rng = randomSequence(421);
+    const plane = new PlaneGeometry(27, 22, 88, 72).toNonIndexed();
+    const pos = plane.getAttribute('position');
+    const colors: number[] = [];
+    const [, , water, , glint] = maps[index]!;
+    const lava = index === 2 || index === 11;
+    for (let i=0; i<pos.count; i+=3) {
+      const x = pos.getX(i), z = pos.getY(i);
+      const wave = Math.sin(z*2 + Math.sin(x*.7)) + Math.cos(x*1.1+z*.86);
+      const value = lava ? Math.max(0, 1 - Math.abs(wave)*4) : .06 + .04*wave;
+      const tint = new Color(water).lerp(new Color(glint), value + rng()*.054)
+        .multiplyScalar((.68 + rng()*.22) * (1.18 - (x*x+z*z)*.0029));
+      for (let k=0;k<3;k++) colors.push(tint.r,tint.g,tint.b);
+    }
+    plane.setAttribute('color', new Float32BufferAttribute(colors,3));
+    const sea = new Mesh(plane,new MeshStandardMaterial({vertexColors:true}));
+    sea.rotation.x = -Math.PI/2;
+    sea.position.y = -.6;
+    sea.receiveShadow = true;
+    scene.add(sea);
     sun.position.set(-6, 9, 4);
     const mesh = new Mesh(terrain(index), new MeshStandardMaterial({ vertexColors: true, side: DoubleSide }));
-    scene.add(mesh, sun, new HemisphereLight('#f5fbff', '#8594cc', 1.65));
+    mesh.castShadow = mesh.receiveShadow = true;
+    scene.add(mesh, sun, new HemisphereLight('#f5fbff', '#8594cc', 1.08));
     const camera = new OrthographicCamera(-12,12,6,-6,.1,90);
     camera.position.set(0,20,20);
     camera.lookAt(0,0,0);
     renderer.current!.render(scene,camera);
-    return () => { mesh.geometry.dispose(); mesh.material.dispose(); };
+    return () => {
+      sun.shadow.dispose();
+      plane.dispose();
+      sea.material.dispose();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    };
   }, [index]);
-  return <canvas ref={canvas} aria-label={maps[index]![0]} />;
+  return <>
+    <canvas ref={canvas} aria-label={maps[index]![0]} />
+    <div aria-hidden="true" className="event-air" data-zone={index}>
+      {Array.from({ length: 42 }, (_, i) => <i key={i} style={{
+        left: (i * 37 % 101) + '%', top: (i * 67 % 101) + '%',
+        animationDelay: -(i % 13) * .44 + 's', animationDuration: 3 + i % 4 + 's',
+      }} />)}
+    </div>
+  </>;
 }

@@ -34,3 +34,26 @@
 .hail footer strong + button { margin-left: 20px; }
 .hail-field button[data-lit=true] { box-shadow: 0 0 16px #bff; }
 .hail-field button[data-rare=true] { box-shadow: 0 0 18px #ffc457; }
+.event-air { position:absolute; inset:0; pointer-events:none; overflow:hidden; box-shadow: inset 0 0 40px #06143c66; }
+.event-air i { position:absolute; width:4px; height:4px; border-radius:50%; background:white; box-shadow:0 0 7px white; animation: drift linear infinite; }
+.event-air:is([data-zone="2"],[data-zone="11"],[data-zone="13"]) i { background:#ffec86; box-shadow:0 0 9px #ff6900; animation-direction:reverse; }
+.event-air:is([data-zone="6"],[data-zone="9"],[data-zone="12"]) i { background:#ebff8a; box-shadow:0 0 9px #baff00; animation-direction:alternate; }
+.event-air[data-zone="1"] i { height:28px; width:1px; opacity:.5; animation-duration:1s !important; }
+@keyframes drift {
+  from { transform:translate(28px,-110px); opacity:0; }
+  40% {opacity:.9}
+  to { transform:translate(-28px,110px); opacity:0; }
+}
+@media (prefers-reduced-motion:reduce) { .event-air i { animation:none; } }
+.event-air[data-zone="3"]::before {
+  content: ""; position: absolute; inset: -4% -10% 65%;
+  background: repeating-linear-gradient(100deg,#ff7caa55,transparent 1.2%,#ffbdc444 2%),
+    linear-gradient(180deg,transparent,#ff377698 44%,#ff8aab 67%,#71fff3aa 75%,transparent);
+  mask-image: linear-gradient(transparent,black 35% 69%,transparent);
+  clip-path: polygon(0 0,100% 0,100% 80%,80% 57%,66% 79%,48% 53%,31% 89%,13% 69%,0 96%);
+  filter: blur(3px); mix-blend-mode: screen;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .event-air[data-zone="3"]::before { animation: aurora-sway 6s ease-in-out infinite alternate; }
+}
+@keyframes aurora-sway { to { transform: translateX(7%) skewY(3deg); } }

@@ -1,3 +1,4 @@
+import { details } from './details';
 import { Batch, randomSequence, TAU, type Point } from '../cloud/geometry';
 
 export const maps = [
@@ -66,8 +67,13 @@ export function terrain(index: number) {
     isle(x,z,h);
     b.column([x,h/2,z],h,h*.39,h,dark,10);
     b.column([x,h+.02,z],h*.36,h*.36,.08,light);
-    for(let i=0;i<9;i++) {
-      const a=i*TAU/9;
+    for(let i=0;i<18;i++) {
+      const a=i*TAU/18;
+      for(let k=0;k<4;k++) {
+        const u = .18 + k*.18;
+        const r = h*(1-.61*u);
+        b.rock([x+r*Math.cos(a),h*u,z+r*Math.sin(a)],[.32,h*.15,.33],k%2?'#503446':'#422f44',a);
+      }
       const p=(s:number,y:number):Point=>[x+h*s*Math.cos(a),y,z+h*s*Math.sin(a)];
       b.beam(p(.34,h),p(1,.02),.14,light);
       b.rock([x+random()-.5,h+random()*1.6,z+random()-.5],[.14,.19,.14],light);
@@ -81,15 +87,13 @@ export function terrain(index: number) {
       if(i%3===0) for(const side of [-1,1]) b.column([x,a[1]+.28,a[2]+side*.52],.08,.08,.7,wood,6);
     }
   }
-  for(let i=0;i<310;i++) {
-    b.box([random()*25-12.5,-.59,random()*18-9],[.07+random()*.48,.025,.036],i%4?light:snow);
-  }
+
   if(index===0) {
     for(const side of [-1,1]) {
       for(let i=0;i<11;i++) {
         const x=side*(8.3+random()*2.5), z=i*1.35-7;
         isle(x,z,1.9);
-        pine(x,z,1+random()*2.4);
+        if (Math.abs(z-(side<0?1.7:-2.24))>1.65) pine(x,z,1+random()*2.4);
         crystal(x-side*1.1,z,random()+.5);
       }
     }
@@ -132,7 +136,7 @@ export function terrain(index: number) {
       b.column([0,1,0],1.9,1.9,2,snow);
       b.rock([0,2,0],[2,2,2],'#277286',0,true);
       b.beam([0,3,0],[2,4.7,.5],.69,'#edb548');
-      for(let i=0;i<70;i++) b.box([i*.3-10,2+Math.sin(i*.2),-4],[.24,2+random(),.12],i%4?light:'#d13e74');
+      // The aurora is drawn in the sky overlay.
     } else arch(0,0,2,light);
   } else if(index===4 || index===5) {
     for(const x of [-7,0,7]) isle(x,0,2.6);
@@ -199,5 +203,6 @@ export function terrain(index: number) {
       b.beam([0,.1,0],[x,.1,z],.18,light);
     }
   }
+  details(b,index,light);
   return b.finish();
 }
