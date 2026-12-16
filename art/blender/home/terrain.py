@@ -1141,17 +1141,61 @@ def fall_k(x, z):
     return (1.0 - smoothstep(FALL_HALF + 0.4, FALL_HALF + 1.5, b)) * smoothstep(-1.2, -0.2, a)
 
 
+CLIFF_LONG = 12.0       # bare rock shows only on a cliff at least this long: a short patch on a green bank looks pasted on
+CLIFF_CELLS = set()     # 1 x 1 cells on and round the long cliffs
+
+
+def cliff_k(x, z, slope, b):
+    """How much a steep face of the levels is bare rock: it climbs steeply and drops about 3."""
+    k = smoothstep(1.1, 1.45, slope + 0.12 * b)
+    if k > 0.0:
+        e = 1.1
+        k *= smoothstep(2.2, 3.0, math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)))
+    return k
+
+
+def plan_cliffs():
+    """Joins the steep cells into cliffs and keeps the long ones."""
+    steep = set()
+    for i in range(int(ISL['cx'] - ISL['rx']) - 1, int(ISL['cx'] + ISL['rx']) + 2):
+        for j in range(int(ISL['cz'] - ISL['rz']) - 1, int(ISL['cz'] + ISL['rz']) + 2):
+            for ox, oz in ((0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)):
+                x, z = i + ox, j + oz
+                if island_f(x, z) < 1.0 and cliff_k(x, z, slope_at(x, z), 0.0) * (1.0 - built_k(x, z)) > 0.3:
+                    steep.add((i, j))
+                    break
+    short = kept = 0
+    while steep:
+        todo, part = [steep.pop()], []
+        while todo:
+            i, j = todo.pop()
+            part.append((i, j))
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    if (i + di, j + dj) in steep:
+                        steep.remove((i + di, j + dj))
+                        todo.append((i + di, j + dj))
+        size = math.hypot(max(c[0] for c in part) - min(c[0] for c in part) + 1, max(c[1] for c in part) - min(c[1] for c in part) + 1)
+        if size < CLIFF_LONG:
+            short += 1
+            continue
+        kept += 1
+        for i, j in part:
+            CLIFF_CELLS.update((i + di, j + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1))
+    print('CLIFFS %d long ones stay bare rock, %d short ones are green banks' % (kept, short))
+
+
 def ground(x, z, h, slope, built=0.0):
     """(rock weight, sand weight, tint) of a point; `built` (0..1): a wall or a stair stands here (built_k)."""
     a = n2(x * 0.11, z * 0.11, 9.0)
     b = n2(x * 0.23, z * 0.23, 3.0)
-    rock = smoothstep(1.1, 1.45, slope + 0.12 * b) if LEVELS else smoothstep(0.95, 1.25, slope + 0.12 * b)   # steep faces
+    if LEVELS:                                               # steep faces: a small step, a bank or a short face stays grass
+        rock = cliff_k(x, z, slope, b) if (int(math.floor(x)), int(math.floor(z))) in CLIFF_CELLS else 0.0
+    else:
+        rock = smoothstep(0.95, 1.25, slope + 0.12 * b)
     wd = water_dist(x, z)
     if -0.3 < wd < 2.5 and fall_k(x, z) < 0.05:              # a river's banks keep grass lips (stones and reeds on them)
         rock = min(rock, smoothstep(1.7, 2.4, slope + 0.12 * b))
-    if LEVELS and rock > 0.0:                                # a small step or a bank stays grass: rock needs a drop of about 3
-        e = 1.1
-        rock *= smoothstep(2.2, 3.0, math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)))
     rock *= 1.0 - built
     snow = 0.0
     for p in PEAKS:
@@ -6000,6 +6044,53 @@ def waterline(x, z, h):
 WATER_RAMP = 0.8
 
 
+WALL_CELLS = {}         # segments of the dressed walls' middle lines, in 2 x 2 cells
+
+
+def wall_segments():
+    for run in FACE_PLAN:
+        if not run[0]['dressed']:
+            continue
+        for a, b in zip(run, run[1:]):
+            i, j = int(math.floor((a['x'] + b['x']) / 4.0)), int(math.floor((a['z'] + b['z']) / 4.0))
+            for cx in (-1, 0, 1):
+                for cz in (-1, 0, 1):
+                    WALL_CELLS.setdefault((i + cx, j + cz), []).append((a, b))
+
+
+def behind_wall(x, z, cell):
+    """(x, z) of a ground point beside a dressed wall, in a grid of `cell`: the points on the two sides of the ground's
+    step move to just inside the wall's front and its back. So the step runs inside the stone and never shows in front
+    of it as a row of green teeth, nor behind it as a ditch."""
+    best = None
+    for a, b in WALL_CELLS.get((int(math.floor(x / 2.0)), int(math.floor(z / 2.0))), ()):
+        tx, tz = b['x'] - a['x'], b['z'] - a['z']
+        ll = tx * tx + tz * tz
+        if ll < 1e-9:
+            continue
+        t = ((x - a['x']) * tx + (z - a['z']) * tz) / ll
+        if not -0.2 <= t <= 1.2:
+            continue
+        t = max(0.0, min(1.0, t))
+        px, pz = a['x'] + tx * t, a['z'] + tz * t
+        d = math.hypot(x - px, z - pz)
+        if best is None or d < best[0]:
+            nx, nz = lerp(a['nx'], b['nx'], t), lerp(a['nz'], b['nz'], t)
+            nl = math.hypot(nx, nz) or 1e-9
+            best = (d, nx / nl, nz / nl, (x - px) * nx / nl + (z - pz) * nz / nl)
+    if best is None:
+        return x, z
+    _, nx, nz, off = best
+    reach = cell * (abs(nx) + abs(nz))               # the farthest a neighbour in the grid lies across the wall
+    if -reach <= off < 0.0:                          # in their own order, so that no square is pressed flat or turns over
+        to = lerp(0.02, 0.13, 1.0 + off / reach) - WALL_FRONT
+    elif 0.0 <= off <= reach:
+        to = WALL_BACK - lerp(0.2, 0.06, off / reach)
+    else:
+        return x, z
+    return x + nx * (to - off), z + nz * (to - off)
+
+
 def water_cell(x, z):
     """True where a 1.0 cell of the ground holds the river's edge."""
     d, level, half = river_at(x, z)
@@ -6034,20 +6125,31 @@ def build_terrain():
             level[(I, J)] = 2 if LEVELS and (stair_cell(cx, cz, h4 + [hc]) or water_cell(cx, cz)) else (1 if fine_cell(cx, cz, h4, hc) else 0)
     idx, verts, data, faces = {}, [], [], []
 
+    moved, kept = set(), set()                       # grid points drawn into a wall; those that must stay in place
+
     def vid(i, j):
         if (i, j) not in idx:
-            x, z = x0 + i * Q, z0 + j * Q
-            h = hat(i, j)
-            if LEVELS:
-                x, z, h = waterline(x, z, h)
-                if 0.4 < plot_gap(x, z) < 4.6 and on_apron(x, z, -0.2):
-                    h -= 0.1                         # under a square's paving: the grass never shows through it
-            e = 0.3
-            slope = math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e)
             idx[(i, j)] = len(verts)
-            verts.append((x, -z, h))
-            data.append(ground(x, z, h, slope, built_k(x, z) if BUILT_CELLS else 0.0))
+            v, d = point(i, j)
+            verts.append(v)
+            data.append(d)
         return idx[(i, j)]
+
+    def point(i, j):
+        x, z = x0 + i * Q, z0 + j * Q
+        h = hat(i, j)
+        if LEVELS:
+            near = [level.get((I, J), 0) for I in {i // 4, (i - 1) // 4} for J in {j // 4, (j - 1) // 4}]
+            wx, wz = behind_wall(x, z, 4 * Q / (1 << min(near)) if min(near) else STEP)
+            if (wx, wz) != (x, z) and (i, j) not in kept:
+                x, z, h = wx, wz, height(wx, wz)
+                moved.add((i, j))
+            x, z, h = waterline(x, z, h)
+            if 0.4 < plot_gap(x, z) < 4.6 and on_apron(x, z, -0.2):
+                h -= 0.1                         # under a square's paving: the grass never shows through it
+        e = 0.3
+        slope = math.hypot(height(x + e, z) - height(x - e, z), height(x, z + e) - height(x, z - e)) / (2 * e)
+        return (x, -z, h), ground(x, z, h, slope, built_k(x, z) if BUILT_CELLS else 0.0)
     for (I, J) in use:
         lv = level[(I, J)]
         q = 4 >> lv                                  # this cell's own squares, in lattice steps
@@ -6067,6 +6169,20 @@ def build_terrain():
                     c = vid(a + q // 2, b + q // 2)
                     for k in range(len(ring)):
                         faces.append((c, vid(*ring[k]), vid(*ring[(k + 1) % len(ring)])))
+    at = {v: k for k, v in idx.items()}
+    for _ in range(6):                               # where a wall bends too tightly a square would turn over: its points go back
+        over = set()
+        for f in faces:
+            hit = [v for v in f if at[v] in moved and at[v] not in kept]
+            if hit and any((verts[b][0] - verts[a][0]) * (verts[c][1] - verts[a][1]) - (verts[b][1] - verts[a][1]) * (verts[c][0] - verts[a][0]) < -1e-6
+                           for a, b, c in zip(f, f[1:] + f[:1], f[2:] + f[:2])):
+                over.update(hit)
+        if not over:
+            break
+        for v in over:
+            kept.add(at[v])
+            verts[v], data[v] = point(*at[v])
+    print('WALL FEET %d ground points drawn into the walls, %d left in place' % (len(moved) - len(kept), len(kept)), sorted((round(x0 + i * Q, 1), round(z0 + j * Q, 1)) for i, j in kept)[:60])
     rim = [(verts[v][2], verts[v][0], -verts[v][1]) for (i, j), v in idx.items() if island_f(x0 + i * Q, z0 + j * Q) > 1.0]
     top = max(rim)
     if top[0] > SEA:
@@ -6371,6 +6487,8 @@ def main():
     if LEVELS:
         plan_stairs()
         plan_faces()
+        wall_segments()
+        plan_cliffs()
     setup_kinds()
     o = build_terrain()
     pier = build_woodwork()

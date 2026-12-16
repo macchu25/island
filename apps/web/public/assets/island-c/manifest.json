@@ -45,7 +45,7 @@
   "terrain": {
     "file": "terrain.glb",
     "tris": 229020,
-    "bytes": 3107644,
+    "bytes": 3112444,
     "drawCalls": 11,
     "glows": [
       {
@@ -9099,11 +9099,11 @@
   },
   "scatter": {
     "file": "scatter.glb",
-    "bytes": 235112,
+    "bytes": 234864,
     "kinds": [
       {
         "name": "boulder-a",
-        "count": 349,
+        "count": 342,
         "tris": 80
       },
       {
@@ -9113,27 +9113,27 @@
       },
       {
         "name": "broad-b",
-        "count": 11,
+        "count": 8,
         "tris": 282
       },
       {
         "name": "broad-c",
-        "count": 2,
+        "count": 5,
         "tris": 282
       },
       {
         "name": "bush-a",
-        "count": 19,
+        "count": 23,
         "tris": 192
       },
       {
         "name": "bush-b",
-        "count": 48,
+        "count": 46,
         "tris": 128
       },
       {
         "name": "clump-seed",
-        "count": 153,
+        "count": 167,
         "tris": 18
       },
       {
@@ -9143,7 +9143,7 @@
       },
       {
         "name": "flowers-p",
-        "count": 245,
+        "count": 250,
         "tris": 19
       },
       {
@@ -9153,7 +9153,7 @@
       },
       {
         "name": "flowers-y",
-        "count": 228,
+        "count": 227,
         "tris": 19
       },
       {
@@ -9163,7 +9163,7 @@
       },
       {
         "name": "moss-a",
-        "count": 41,
+        "count": 43,
         "tris": 42
       },
       {
@@ -9173,22 +9173,22 @@
       },
       {
         "name": "pine-a",
-        "count": 69,
+        "count": 71,
         "tris": 290
       },
       {
         "name": "pine-b",
-        "count": 68,
+        "count": 66,
         "tris": 290
       },
       {
         "name": "tuft-a",
-        "count": 558,
+        "count": 543,
         "tris": 8
       },
       {
         "name": "tuft-c",
-        "count": 536,
+        "count": 523,
         "tris": 9
       }
     ],
@@ -9203,26 +9203,26 @@
         "woodHill": 18,
         "meadowSingles": 8
       },
-      "bushes": 34,
+      "bushes": 36,
       "tufts": 270,
       "footBoulders": 12,
-      "cliffFeet": 492,
+      "cliffFeet": 483,
       "bridgeEnds": 51,
       "ledgeShrubs": 11,
       "ledgeFlowers": 41,
-      "clumps": 395,
-      "stonyPebbles": 281,
+      "clumps": 388,
+      "stonyPebbles": 273,
       "kerbs": 946,
-      "flowers": 421,
+      "flowers": 423,
       "flowerPatches": 12,
       "flowerBeds": 179,
       "lilies": 30,
-      "reeds": 146,
+      "reeds": 151,
       "bankStones": 13,
       "steppingStones": 4,
-      "moss": 41
+      "moss": 43
     },
     "clear": 0.87,
-    "lowest": -0.99
+    "lowest": -0.92
   }
 }
