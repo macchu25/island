@@ -32,13 +32,24 @@
 .hail-field button { position: absolute; width: calc(2.4 * var(--map-unit)); height: calc(1.68 * var(--map-unit)); transform: translate(-50%,-50%); display: grid;
   place-items: center; align-content: center; border-radius: 50%; color: white; text-shadow: 0 1px 3px #123; }
 .hail-field button:disabled { cursor: default; opacity: 1; }
-.hail-field button:enabled:hover { outline: 3px solid white; background: #285f8855; }
-.hail-field i { width: clamp(18px, 3vh, 32px); aspect-ratio: .9; clip-path: polygon(50% 0,97% 27%,90% 80%,50% 100%,6% 76%,0 27%);
-  background: conic-gradient(from 30deg,#c4faff,#4aa3df 16%,#1864a4 17% 32%,#428ed3 33% 50%,#bafaff 51%,#57bce0 70%,#eefeff 71%); opacity:.36; }
-.hail-field [data-lit=true] { background: #0b758a; border-color: #94f6ff; }
-.hail-field [data-lit=true] i { opacity: 1; }
-.hail-field [data-rare=true] { background: #704288; border-color: #ffd081; }
-.hail-field [data-rare=true] i { filter: hue-rotate(85deg); }
+.hail-field button:enabled:hover, .hail-field button:focus-visible {
+  background: radial-gradient(ellipse,#fff9,transparent 67%);
+}
+.hail-field button i {
+  width: calc(.42 * var(--map-unit)); aspect-ratio: .8;
+  background: linear-gradient(128deg,#edffff 25%,#9accdb 26% 52%,#4984a3 53%);
+  clip-path: polygon(50% 0,97% 35%,80% 82%,50% 100%,16% 82%,0 35%);
+}
+.hail-field [data-lit=true] { --gem: #35f4ff; background: radial-gradient(ellipse,#16869d 12%,#33eaff88 37%, transparent 69%); }
+.hail-field [data-rare=true] { --gem: #ffc657; background: radial-gradient(ellipse,#c67913 12%,#ffd351a6 38%,transparent 69%); }
+.hail-field [data-lit=true] i {
+  width: calc(.68 * var(--map-unit)); margin-top: -14%;
+  background: conic-gradient(from 32deg, white, var(--gem) 16%,#265973 17% 33%,var(--gem) 34% 56%,white 57%,var(--gem) 76%,white 77%);
+}
+.hail-field [data-lit=true] span {
+  background: #0f3247ec; font-size: clamp(13px,1.9vh,20px); border-radius: 6px;
+  border-bottom: 2px solid var(--gem); padding: 1px 10px; margin-top: 2px;
+}
 .hail-time { inset: 0 0 auto; height: 6px; background: #75f9ed; transform-origin: left; animation: hail-drain linear forwards; }
 @keyframes hail-drain { to { transform: scaleX(0); } }
 .hail footer { bottom: 22px; }
@@ -47,8 +58,6 @@
   .hail-score { top: 110px; }
   .hail footer { white-space: normal; width: max-content; max-width: 96%; }
 }
-.hail-field button[data-lit=true] { box-shadow: 0 0 16px #bff; }
-.hail-field button[data-rare=true] { box-shadow: 0 0 18px #ffc457; }
 .event-air { position:absolute; inset:0; pointer-events:none; overflow:hidden; box-shadow: inset 0 0 40px #06143c66; }
 .event-air i { position:absolute; width:4px; height:4px; border-radius:50%; background:white; box-shadow:0 0 7px white; animation: drift linear infinite; }
 .event-air:is([data-zone="2"],[data-zone="11"],[data-zone="13"]) i { background:#ffec86; box-shadow:0 0 9px #ff6900; animation-direction:reverse; }
@@ -72,3 +81,22 @@
   .event-air[data-zone="3"]::before { animation: aurora-sway 6s ease-in-out infinite alternate; }
 }
 @keyframes aurora-sway { to { transform: translateX(7%) skewY(3deg); } }
+.hail[data-winter=true] :is(header > *,footer,.hail-score) {
+  background: linear-gradient(160deg,#18364af5,#0a2133f5);
+  border: 1px solid #aacbdd99; border-radius: 14px;
+  box-shadow: 0 4px 12px #0a213351,inset 0 1px #ffffff24;
+  color: #f2fbff;
+}
+.hail[data-winter=true] header button { background:#284c62; border:1px solid #a5cede80; color:#fff; }
+.hail[data-winter=true] :is(small,footer p) { color:#c4dfed; letter-spacing:0; }
+.hail[data-winter=true] footer button {
+  background:#ffcd79; color:#422609; box-shadow:0 3px #885529; border:1px solid #ffe6ad; border-radius:10px;
+}
+.hail[data-winter=true] footer button:hover { background:#ffe0a5; }
+.event-air[data-zone="0"] { box-shadow:inset 0 0 90px #00133599; }
+.event-air[data-zone="0"] i:nth-child(3n) { width:2px; height:2px; }
+.event-air[data-zone="0"] span {
+  position: absolute; width: calc(2.2 * var(--map-unit)); aspect-ratio: 1;
+  transform: translate(-50%,-50%); mix-blend-mode: screen;
+  background: radial-gradient(circle,#ffdf87 0%,#ff963d85 16%,#ff761d24 37%,transparent 68%);
+}

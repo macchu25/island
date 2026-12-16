@@ -52,13 +52,13 @@ export function HailEvent({ player }: { player: string }) {
 
   return <>
     <button className="hail-launch" onClick={() => { show(true); dialog.current?.showModal(); }}>❄ Mưa đá · 15 bản đồ</button>
-    <dialog ref={dialog} className="hail" aria-labelledby="hail-title" onClose={() => { show(false); select(0); setRound(undefined); }}>
+    <dialog ref={dialog} className="hail" data-winter={index === 0} aria-labelledby="hail-title" onClose={() => { show(false); select(0); setRound(undefined); }}>
       <header><div>
-        <button aria-label="Về đảo" title="Về đảo (Esc)" onClick={() => dialog.current?.close()}>←</button><small>{index ? 'XEM TRƯỚC' : 'LUYỆN TẬP · KỶ LỤC ' + best}</small>
+        <button aria-label="Về đảo" title="Về đảo (Esc)" onClick={() => dialog.current?.close()}>←</button><small>{index ? 'XEM TRƯỚC' : 'Kỷ lục · ' + best}</small>
         <h2 id="hail-title">{maps[index]![0]}</h2></div>
         <select aria-label="Bản đồ sự kiện" value={index} disabled={!!round && !finished}
           onChange={e => { select(Number(e.target.value)); setRound(undefined); }}>
-          {maps.map(([name], i) => <option key={name} value={i}>{name}</option>)}
+          {maps.map(([name], i) => <option key={name} value={i}>{i === index ? 'Chọn sự kiện' : name}</option>)}
         </select>
       </header>
       {round && <div className="hail-score"><span>Đợt {round.wave}/{WAVES}</span><b>{round.score} điểm</b><span>Chuỗi {round.streak}</span></div>}
@@ -83,9 +83,9 @@ export function HailEvent({ player }: { player: string }) {
       {index ? <footer><strong>{maps[index]![1]}</strong>
         <button onClick={() => select((index + 1) % maps.length)}>Bản đồ tiếp theo →</button></footer> :
       <footer aria-live="polite">
-        <div><strong>{round ? instructions[round.phase] : 'Ghi nhớ ba lõi băng rồi tìm lại khi chúng tắt.'}</strong>
+        <div><strong>{round ? instructions[round.phase] : 'Ghi nhớ 3 lõi sáng, rồi tìm lại trong 5 giây.'}</strong>
         <p>{finished ? 'Kết quả luyện tập · ' + round.samples + ' mẫu H₂O₂ trong ' + WAVES + ' đợt' :
-          'H₂O +1 · H₂O₂ +10 · Chọn sai hoặc quá 5 giây sẽ mất chuỗi.'}</p></div>
+          'H₂O +1 điểm   ·   H₂O₂ +10 điểm   ·   Chọn sai sẽ mất chuỗi.'}</p></div>
         {!active && <button onClick={advance}>{!round ? 'Bắt đầu luyện tập' : finished ? 'Chơi lại' : 'Đợt tiếp theo'}</button>}
       </footer>}
     </dialog>

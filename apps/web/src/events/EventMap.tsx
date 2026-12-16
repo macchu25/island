@@ -17,7 +17,12 @@ export function EventMap({ index }: { index: number }) {
   useLayoutEffect(() => {
     const scene = new Scene();
     scene.background = new Color(maps[index]![2]);
+    const winter = index === 0;
     const sun = new DirectionalLight('#fff1df', 2.55);
+    if (winter) {
+      sun.color.set('#ffdbc2');
+      sun.intensity = 1.84;
+    }
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left:-16, right:16, bottom:-16, top:16, far:45 });
@@ -36,18 +41,25 @@ export function EventMap({ index }: { index: number }) {
       const value = lava ? Math.max(0, 1 - Math.abs(wave)*4) : .06 + .04*wave;
       const tint = new Color(water).lerp(new Color(glint), value + rng()*.054)
         .multiplyScalar((.68 + rng()*.22) * Math.max(.48, 1.18 - (x*x+z*z)*.0029));
-      for (let k=0;k<3;k++) colors.push(tint.r,tint.g,tint.b);
+      for (let k=0;k<3;k++) {
+        if (winter) {
+          const u = pos.getX(i+k), v = pos.getY(i+k);
+          const depth = .38 + .13*Math.sin(u+Math.sin(v*2)) + .14*Math.cos(v*2.5+u*.4) + .08*Math.sin(v*13+u);
+          tint.set('#09294b').lerp(new Color('#167c93'),depth);
+        }
+        colors.push(tint.r,tint.g,tint.b);
+      }
     }
     plane.setAttribute('color', new Float32BufferAttribute(colors,3));
     const sea = new Mesh(plane,new MeshStandardMaterial({vertexColors:true}));
     sea.rotation.x = -Math.PI/2;
-    sea.position.y = -.6;
+    sea.position.y = winter ? -.14 : -.6;
     sea.receiveShadow = true;
     scene.add(sea);
-    sun.position.set(-6, 9, 4);
+    sun.position.set(-6, 9, winter ? 2 : 4);
     const mesh = new Mesh(terrain(index), new MeshStandardMaterial({ vertexColors: true, side: DoubleSide }));
     mesh.castShadow = mesh.receiveShadow = true;
-    scene.add(mesh, sun, new HemisphereLight('#f5fbff', '#8594cc', 1.08));
+    scene.add(mesh, sun, new HemisphereLight(winter ? '#b3d9ff' : '#f5fbff', '#8594cc', winter ? 1.56 : 1.08));
     const camera = new OrthographicCamera(-12,12,6,-6,.1,90);
     camera.position.set(0,20,20);
     camera.lookAt(0,0,0);
@@ -87,6 +99,14 @@ export function EventMap({ index }: { index: number }) {
         left: (i * 37 % 101) + '%', top: (i * 67 % 101) + '%',
         animationDelay: -(i % 13) * .44 + 's', animationDuration: 3 + i % 4 + 's',
       }} />)}
+      {index === 0 && [-1,1].flatMap(side => {
+        const x = side < 0 ? -8.43 : 8.8;
+        const z = side < 0 ? 1.7 : -2.24;
+        return [-.71,.71].map(offset => <span key={side + '/' + offset} style={{
+          left: `calc(50% + ${x+offset} * var(--map-unit))`,
+          top: `calc(50% + ${(z+.18)/Math.SQRT2} * var(--map-unit))`,
+        }} />);
+      })}
     </div>
   </>;
 }

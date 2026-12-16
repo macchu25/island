@@ -29,6 +29,7 @@ test('practice hail from home, score and close', async ({ page }) => {
   await expect(dialog.getByText('12 điểm')).toBeVisible();
   await dialog.getByText('Đợt tiếp theo').click();
   await expect(dialog.getByText('Đợt 2/6')).toBeVisible();
+  if (process.env.HAIL_SHOTS) await dialog.screenshot({ path: '.superpowers/hail-round.png' });
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });

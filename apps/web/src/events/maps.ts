@@ -1,3 +1,4 @@
+import { winterLake } from './winterLake';
 import { details } from './details';
 import { Batch, randomSequence, TAU, type Point } from '../cloud/geometry';
 
@@ -89,24 +90,7 @@ export function terrain(index: number) {
   }
 
   if(index===0) {
-    for(const side of [-1,1]) {
-      for(let i=0;i<11;i++) {
-        const x=side*(8.3+random()*2.5), z=i*1.35-7;
-        isle(x,z,1.9);
-        if (Math.abs(z-(side<0?1.7:-2.24))>1.65) pine(x,z,1+random()*2.4);
-        crystal(x-side*1.1,z,random()+.5);
-      }
-    }
-    for(let i=-5;i<=5;i++) {
-      const h=1+random()*1.7;
-      b.column([i*1.5,h/2,-6.2],1.65,0,h,'#589fc4',6);
-      b.column([i*1.5,h*.82,-6.2],.76,0,h*.48,snow,6);
-    }
-    for(const [x,y,z] of floes) {
-      b.column([x,0,z],1.34,1.29,.55,'#80d3f8',8);
-      b.column([x,.3,z],1.3,1.24,.16,snow,8);
-      b.column([x,y,z],.99,.99,.04,'#64bada',8);
-    }
+    winterLake(b, floes);
   } else if(index===1) {
     for(const x of [-7,0,7]) {
       isle(x,0,2.65);
