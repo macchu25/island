@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { gameUrl } from './helpers/game';
 import { mockBreeding, openRoom, roomDialog, sessionsMix } from './helpers/rooms';
 import { ownEverySpecies } from './ownAll';
-import { islandProbe, openIsland, type Probe } from './probe';
+import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
+
+/** The home island's layout (the e2e project cannot import web sources; it reads the JSON). */
+const LAYOUT = JSON.parse(readFileSync(new URL('../apps/web/src/island/layout.json', import.meta.url), 'utf8')) as { habitats: Record<string, { y: number }> };
 
 // Island C is the default map (no `island` parameter); the classic island only behind `?island=classic`.
 // Under software GL the full island with its stand-ins draws about 6 to 14 frames a second, so these tests force
@@ -37,12 +41,12 @@ function recordRequests(page: Page) {
 
 /**
  * The default page (no `island` parameter) at quality level 0, with the probe: waits until `count` monsters stand on
- * the island on their .glb and island C has every file and its stand-ins (the last base and scatter copies exist).
+ * the island on their .glb and island C has every file and its stand-ins (the terrain, and the copies on the far plots).
  */
 async function openDefault(page: Page, count: number) {
   await page.goto(gameUrl('e2e=1&quality=0', null));
   await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
-  const nodes = ['island-c', 'standins', 'standin-base-3', 'standin-scatter-3', 'standin-place-extractor'];
+  const nodes = ['island-c', 'home-terrain', 'home-scatter', 'standins', 'standin-place-extractor', 'standin-place-gas'];
   await expect
     .poll(
       () =>
@@ -129,14 +133,16 @@ test('island C is the default map: buildings open their dialogs, monsters stand 
   await marketDialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(marketDialog).toHaveCount(0);
 
-  // Sodium lives in the metal habitat; its monster stands on the habitat floor.
+  // Sodium lives in the metal habitat; its monster stands on the habitat floor: the plot's ground height (from the
+  // layout) plus 0.025.
   const na = await islandProbe(page, (pr: Probe) => pr.worldOf('island-monster-na'));
   expect(na, 'sodium monster is on the island').not.toBeNull();
-  expect(Math.abs(na!.y - 0.025)).toBeLessThan(0.001);
+  expect(Math.abs(na!.y - (LAYOUT.habitats.metal!.y + 0.025))).toBeLessThan(0.001);
 
   // Every request stays on the test server; the island C files all came back 200.
   expect(rec.offOrigin()).toEqual([]);
-  for (const f of ['manifest.json', 'base.glb', 'breeding.glb', 'metal.glb', 'scatter.glb']) expect(responses.get(`/assets/island-c/${f}`), f).toBe(200);
+  for (const f of ['manifest.json', 'terrain.glb', 'breeding.glb', 'metal.glb', 'scatter.glb']) expect(responses.get(`/assets/island-c/${f}`), f).toBe(200);
+  expect(responses.has('/assets/island-c/base.glb'), 'the corner base.glb is not asked for').toBe(false);
 
   expect(errors, 'uncaught page errors').toEqual([]);
 });
@@ -324,6 +330,8 @@ test('island C: a monster click opens the detail card; closing it leaves the isl
   await page.setViewportSize({ width: 1280, height: 720 });
   await openDefault(page, 6);
   const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
+  // The gas habitat (Đồi mây) is on the hill at the back, outside the start view: zoom out to it first.
+  await bringIntoView(page, 'island-monster-h2', 0.5 * scale);
   const pt = await pointAt(page, 'island-monster-h2', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   const detail = page.locator('[role="dialog"][aria-modal="true"]:has(.cdx-detail)');

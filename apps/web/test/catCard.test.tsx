@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The card's 3D stage needs WebGL: here it is a stand-in that says which cat it would draw.
 vi.mock('../src/mining/CatIdle', () => ({ CatIdle: ({ kind }: { kind: string }) => <div data-testid="cat-idle" data-kind={kind} /> }));
+vi.mock('../src/cloud/Pilot', () => ({ PilotStage: () => <div data-testid="pilot-stage" /> }));
 import { CAT_CARDS, RARITY_LABEL } from '../src/mining/catCards';
 import { CatCard } from '../src/mining/CatCard';
 import { CATS } from '../src/mining/MiningCats';
@@ -39,6 +40,14 @@ describe('the cats\' cards', () => {
     const stage = within(card).getByTestId('cat-card-stage');
     expect(within(stage).getByTestId('cat-idle').getAttribute('data-kind')).toBe('engineer');
     expect(info.contains(stage)).toBe(false);
+  });
+
+  it('the pilot, who flies and has a skeleton of its own, has its own stage', () => {
+    useUi.getState().openCat('pilot');
+    render(<CatCard />);
+    const card = screen.getByRole('dialog', { name: CAT_CARDS.pilot.name });
+    expect(within(card).getByTestId('pilot-stage')).toBeTruthy();
+    expect(within(card).queryByTestId('cat-idle')).toBeNull();
   });
 
   it('"Đóng" and Escape put the card away', () => {

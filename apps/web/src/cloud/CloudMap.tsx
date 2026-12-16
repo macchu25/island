@@ -12,7 +12,8 @@ import { MonsterModel } from '../monsters/MonsterModel';
 import { useUi } from '../state/ui';
 import { balloon, HUB, sails } from './buildings';
 import { type Point, TAU } from './geometry';
-import { landscape, STATIONS } from './land';
+import { BALLOONS, landscape, STATIONS } from './land';
+import { PilotCat } from './Pilot';
 import { Falls, Sky } from './Sky';
 import { ATMOSPHERE_ENTRIES, entryById, type AtmosphereEntry } from './atmosphere';
 import { aligned, atLevel, collect, initialWind, LEVELS, rollRareEncounter, rotate, unlocked, visited, type Wind } from './wind';
@@ -266,7 +267,7 @@ function Landscape({ level, still }: { level: number; still: boolean }) {
     const t = clock.elapsedTime;
     if (rotor.current) rotor.current.rotation.z = 0.54 - t * (level === 1 ? 0.85 : 0.37);
     if (basket.current) {
-      basket.current.position.y = 0.65 + 0.35 * Math.sin(t * 0.63);
+      basket.current.position.y = BALLOONS[0]!.at[1] + BALLOONS[0]!.ride * Math.sin(t * 0.63);
       basket.current.rotation.z = 0.052 * Math.sin(t * 0.72);
     }
     if (sun.current && level === 1) sun.current.intensity = 1.55 + 1.8 * Math.pow(Math.max(0, Math.cos(t * 0.75)), 18);
@@ -279,8 +280,8 @@ function Landscape({ level, still }: { level: number; still: boolean }) {
       shadow-camera-near={4} shadow-camera-far={57} shadow-normalBias={0.025} shadow-bias={-0.00025} />
     <Model shape={terrain} shadow />
     <group name="windmill-sails" position={HUB} ref={rotor} rotation-z={0.5}><Model shape={blades} /></group>
-    <group name="cloud-balloon" position={[8.65, 0.65, 7.2]} ref={basket} scale={0.92}><Model shape={envelope} /></group>
-    <group position={[-6.7, 4.25, -10]} scale={0.48}><Model shape={envelope} /></group>
+    <group name="cloud-balloon" position={BALLOONS[0]!.at} ref={basket} scale={BALLOONS[0]!.scale}><Model shape={envelope} /></group>
+    <group position={BALLOONS[1]!.at} scale={BALLOONS[1]!.scale}><Model shape={envelope} /></group>
     <Falls still={still} />
   </>;
 }
@@ -294,6 +295,7 @@ export function CloudScene({ useWind, onDpr }: Props & { onDpr: (v: Dpr) => void
     <Landscape level={level} still={still} />
     {STATIONS.map((at, i) => <Vane key={i} at={at} index={i} useWind={useWind} />)}
     {LEVELS.map((stage, i) => <Flier key={stage.id} i={i} still={still} useWind={useWind} />)}
+    <PilotCat level={level} still={still} />
     {e2eProbeEnabled() && <E2EProbe />}
   </>;
 }

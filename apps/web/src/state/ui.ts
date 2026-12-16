@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { CatKind } from '../mining/catRig';
+import type { CardCat } from '../mining/catCards';
 import { rememberScene, storedScene } from '../mining/variant';
 
 export type Panel = 'none' | 'codex' | 'table' | 'monster' | 'breeding' | 'market' | 'expedition' | 'workshop' | 'labs' | 'mine' | 'cat';
@@ -31,7 +31,7 @@ interface UiState {
   /** The mine whose card is open (panel 'mine'). */
   mineId: string | null;
   /** The cat whose card is open (panel 'cat'). */
-  catKind: CatKind | null;
+  catKind: CardCat | null;
   /** While the ship transition runs: where it goes. The scene itself changes at `arrive`. */
   sailing: Port | null;
   flight: Flight | null;
@@ -55,7 +55,7 @@ interface UiState {
   landed(): void;
   openMine(placeId: string): void;
   /** Opens a cat's card over the mining island. The camera stays: the cat walks on behind the card. */
-  openCat(kind: CatKind): void;
+  openCat(kind: CardCat): void;
   focusMine(placeId: string): void;
 }
 

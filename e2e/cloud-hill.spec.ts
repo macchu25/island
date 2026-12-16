@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { islandProbe, openIsland } from './probe';
+import { bringIntoView, islandProbe, openIsland } from './probe';
 
 async function clickAt(page: Page, name: string) {
   const pos = await islandProbe(page, (p, id: string) => p.screenOf(id), name);
@@ -25,6 +25,9 @@ test.beforeEach(async ({ page }) => {
 test('the home gate leads through the cloud cover, all three vanes and the journal persist on a round trip', async ({ page }) => {
   test.setTimeout(120000);
   await openIsland(page, 6);
+  // The gate is on the island's highest land, outside the start view.
+  await bringIntoView(page, 'hover-gas');
+  await page.screenshot({ path: 'test-results/gate.png' });
   const home = await islandProbe(page, p => p.camera());
   await clickAt(page, 'hover-gas');
   await expect(page.getByTestId('cloud-flight')).toBeVisible();
@@ -62,4 +65,27 @@ test('reduced motion allows a keyboard trip and Escape returns to the home islan
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('cloud-hud')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Mở menu' })).toBeVisible();
+});
+
+test('the pilot cat flies over the islands: a click opens its card, Escape closes the card and stays in the clouds', async ({ page }) => {
+  test.setTimeout(120000);
+  await openIsland(page, 6);
+  await page.getByRole('button', { name: 'Mở menu' }).click();
+  await page.getByRole('button', { name: 'Đồi Mây' }).click();
+  await landed(page);
+  await expect.poll(() => islandProbe(page, (p) => p.hasNode('cloud-cat-pilot')), { timeout: 20000 }).toBe(true);
+  const where = () => islandProbe(page, (p) => p.worldOf('cloud-cat-pilot')!);
+  const from = await where();
+  await expect.poll(async () => { const to = await where(); return Math.hypot(to.x - from.x, to.z - from.z); }, { timeout: 20000 }).toBeGreaterThan(0.5);
+  // Its clock is stood at a time when it is in front of the islands, clear of the HUD, so the click lands.
+  await page.evaluate(() => { (window as { __catSeconds?: number }).__catSeconds = 18; });
+  await page.waitForTimeout(800);
+  await clickAt(page, 'hit-cat-pilot');
+  const card = page.getByRole('dialog', { name: 'Mèo Phi Công' });
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('cloud-hud')).toBeVisible();
+  await expect(page.getByTestId('cloud-flight')).toHaveCount(0);
 });

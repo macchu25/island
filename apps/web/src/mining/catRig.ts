@@ -144,7 +144,7 @@ export const CAT_EXTRA = ['cape2', 'cape3', 'card'] as const;
 const CARRY_UPPER = [0.3214, 0, -1.2217] as const;
 const CARRY_LOWER = [0.0859, -0.6419, -1.042] as const;
 
-interface Joint {
+export interface Joint {
   node: Object3D;
   /** Rest: local position and orientation, and the orientation and place in the cat's own space. */
   position: Vector3;
@@ -177,6 +177,12 @@ export interface CatRig {
   hipsParent: Quaternion;
 }
 
+/** A bone at rest, as `setTurn` turns it. The scene's matrices are up to date, and the scene stands at the origin. */
+export function readJoint(node: Object3D): Joint {
+  const world = node.getWorldQuaternion(new Quaternion());
+  return { node, position: node.position.clone(), local: node.quaternion.clone(), world, at: node.getWorldPosition(new Vector3()), carry: node.quaternion.clone().multiply(world.clone().invert()) };
+}
+
 /** Reads the skeleton out of a copy of the file's scene (not yet in the island's scene). Null when a bone is missing. */
 export function readRig(scene: Object3D): CatRig | null {
   scene.updateMatrixWorld(true);
@@ -187,8 +193,7 @@ export function readRig(scene: Object3D): CatRig | null {
       if ((CAT_EXTRA as readonly string[]).includes(name)) continue;
       return null;
     }
-    const world = node.getWorldQuaternion(new Quaternion());
-    joint[name] = { node, position: node.position.clone(), local: node.quaternion.clone(), world, at: node.getWorldPosition(new Vector3()), carry: node.quaternion.clone().multiply(world.clone().invert()) };
+    joint[name] = readJoint(node);
   }
   const legs = {} as Record<Leg, LegRig>;
   for (const leg of LEGS) {
@@ -219,7 +224,7 @@ const [v1, v2, v3, hip, aim, knee, ahead] = [new Vector3(), new Vector3(), new V
  * Turns a bone in the cat's axes: x is a pitch (positive tips a head nose down, and swings a hanging arm back),
  * y a yaw (positive to the cat's left), z a roll (positive lifts its left side).
  */
-function setTurn(j: Joint, x: number, y: number, z: number): void {
+export function setTurn(j: Joint, x: number, y: number, z: number): void {
   turn.setFromEuler(euler.set(x, y, z, 'YXZ'));
   j.node.quaternion.copy(j.carry).multiply(turn).multiply(j.world);
 }

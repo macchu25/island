@@ -2,9 +2,9 @@ import type { ReactNode } from 'react';
 import { CylinderGeometry, MeshBasicMaterial } from 'three';
 import { useUi } from '../state/ui';
 import { CloudEntrance } from '../cloud/CloudEntrance';
+import { FLAT_SEA } from './c/look';
 import { HABITAT_IDS, type HabitatId } from './habitats';
-import { IslandAsset } from './IslandAsset';
-import { LAYOUT } from './layout';
+import { BUILDING_IDS, LAYOUT } from './layout';
 import { Sign } from './Sign';
 import { habitatSignAnchor } from './signs';
 
@@ -26,8 +26,19 @@ const { cx, cz, rx, rz } = LAYOUT.island;
 const HOVER_GEO = new CylinderGeometry(1, 1, 1, 24);
 const HOVER_MAT = new MeshBasicMaterial({ visible: false });
 
-/** Primitive island used until island.glb exists: ellipse of grass on a sand rim, one coloured disc per habitat. */
+/** Top of a plot plinth above the plot's ground height (the floors are 0.025 above it); plinths reach 0.6 into the ground. */
+const PLINTH_TOP = 0.03;
+const PLINTH_FOOT = -0.6;
+
+/**
+ * The classic island's ground (`island=classic`, and the page when island C cannot load), and island C's ground when
+ * its terrain file fails. The old `island.glb` (the 21 x 17 island) no longer fits the layout and is never loaded;
+ * the file stays on disk. An ellipse of grass on
+ * a sand rim, and a plinth under every plot that rises to the plot's ground height, so monsters, buildings and signs
+ * (which stand at that height) are never in the air. Habitat plinths take the theme colour.
+ */
 export function FallbackIsland() {
+  const plinth = (y: number) => ({ height: y + PLINTH_TOP - PLINTH_FOOT, centre: (y + PLINTH_TOP + PLINTH_FOOT) / 2 });
   return (
     <group name="island-fallback">
       <mesh position={[cx, -0.6, cz]} scale={[rx, 1, rz]} receiveShadow>
@@ -40,10 +51,21 @@ export function FallbackIsland() {
       </mesh>
       {HABITAT_IDS.map((h) => {
         const p = LAYOUT.habitats[h];
+        const k = plinth(p.y);
         return (
-          <mesh key={h} name={`plot-${h}`} position={[p.x, 0.0, p.z]} receiveShadow>
-            <cylinderGeometry args={[p.r, p.r * 1.04, 0.06, 48]} />
+          <mesh key={h} name={`plot-${h}`} position={[p.x, k.centre, p.z]} castShadow receiveShadow>
+            <cylinderGeometry args={[p.r, p.r * 1.04, k.height, 48]} />
             <meshStandardMaterial color={PLOT_COLORS[h]} roughness={0.9} />
+          </mesh>
+        );
+      })}
+      {BUILDING_IDS.map((b) => {
+        const p = LAYOUT.buildings[b];
+        const k = plinth(p.y);
+        return (
+          <mesh key={b} name={`plinth-${b}`} position={[p.x, k.centre, p.z]} castShadow receiveShadow>
+            <cylinderGeometry args={[p.r, p.r * 1.04, k.height, 48]} />
+            <meshStandardMaterial color="#e8dcc0" roughness={0.9} />
           </mesh>
         );
       })}
@@ -51,7 +73,7 @@ export function FallbackIsland() {
   );
 }
 
-/** model: replaces the classic sea and island model (island C supplies its own files); each habitat's sign shows on hover. */
+/** model: replaces the classic sea and island model (island C supplies its own files); each habitat's sign shows on hover. Signs and hover volumes stand at the plot's ground height. */
 export function Terrain({ model }: { model?: ReactNode }) {
   const enterPlace = useUi((s) => s.enterPlace);
   const leavePlace = useUi((s) => s.leavePlace);
@@ -60,10 +82,10 @@ export function Terrain({ model }: { model?: ReactNode }) {
       {model ?? (
         <>
           <mesh name="sea" rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.9, cz]}>
-            <circleGeometry args={[160, 48]} />
+            <circleGeometry args={[FLAT_SEA.radius, 64]} />
             <meshStandardMaterial color="#4fb3d9" roughness={0.35} metalness={0.05} />
           </mesh>
-          <IslandAsset assetKey="island" fallback={<FallbackIsland />} />
+          <FallbackIsland />
         </>
       )}
       {HABITAT_IDS.map((h) => {
@@ -73,8 +95,8 @@ export function Terrain({ model }: { model?: ReactNode }) {
         if (h === 'gas') return <CloudEntrance key={h} />;
         return (
           <group key={h}>
-            <Sign name={`sign-${h}`} place={h} text={p.label} hang="below" position={[a.x, 0.1, a.z]} />
-            <mesh name={`hover-${h}`} geometry={HOVER_GEO} material={HOVER_MAT} position={[p.x, 0.4, p.z]} scale={[p.r, 0.8, p.r]}
+            <Sign name={`sign-${h}`} place={h} text={p.label} hang="below" position={[a.x, a.y + 0.1, a.z]} />
+            <mesh name={`hover-${h}`} geometry={HOVER_GEO} material={HOVER_MAT} position={[p.x, p.y + 0.4, p.z]} scale={[p.r, 0.8, p.r]}
               onPointerOver={() => enterPlace(h)} onPointerOut={() => leavePlace(h)} />
           </group>
         );

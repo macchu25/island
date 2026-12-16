@@ -1,9 +1,12 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { Vector3 } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CloudEntrance } from '../src/cloud/CloudEntrance';
 import { createWindStore } from '../src/cloud/CloudMap';
+import { FLIGHT_TARGET } from '../src/cloud/flight';
 import { aligned, atLevel, collect, initialWind, rotate } from '../src/cloud/wind';
 import { landscape } from '../src/cloud/land';
+import { LAYOUT } from '../src/island/layout';
 import { useUi } from '../src/state/ui';
 
 afterEach(() => {
@@ -19,6 +22,19 @@ describe('Cloud Hill passage', () => {
     expect(useUi.getState().flight).toBeNull();
     await view.fireEvent(gate, 'click', { delta: 0 });
     expect(useUi.getState()).toMatchObject({ flight: 'cloud', scene: 'home' });
+    await view.unmount();
+  });
+
+  it('stands on the plot\'s own ground, sign, gate and hit disc, and the camera dives to it', async () => {
+    const plot = LAYOUT.habitats.gas;
+    expect(plot.y).toBeGreaterThan(1);
+    const view = await ReactThreeTestRenderer.create(<CloudEntrance />);
+    const heightOf = (name: string) => view.scene.findAll((n) => n.props.name === name)[0]!.instance.getWorldPosition(new Vector3()).y;
+    for (const name of ['sign-gas', 'cloud-meadow', 'cloud-arch', 'cloud-platform']) {
+      expect(heightOf(name) - plot.y, name).toBeGreaterThanOrEqual(0);
+      expect(heightOf(name) - plot.y, name).toBeLessThan(1.5);
+    }
+    expect(FLIGHT_TARGET.y - plot.y).toBeCloseTo(0.85, 5);
     await view.unmount();
   });
 

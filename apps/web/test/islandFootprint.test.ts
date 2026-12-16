@@ -55,6 +55,30 @@ describe('building plots', () => {
     }
   });
 
+  it('keeps every plot at least 1.0 of open ground from every other plot (the 13 plots are spread out: 11.8 at the closest, breeding and codex)', () => {
+    const all = allPlots();
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const [a, p] = all[i]!;
+        const [b, q] = all[j]!;
+        expect(Math.hypot(p.x - q.x, p.z - q.z) - p.r - q.r, `${a} vs ${b}`).toBeGreaterThanOrEqual(1.0);
+      }
+    }
+  });
+
+  it('keeps every habitat plot inside the island with at least 1.5 of land around it, on ground between sea level and the highest peak', () => {
+    for (const [id, h] of Object.entries(LAYOUT.habitats)) {
+      expect(inIsland(h.x, h.z), id).toBe(true);
+      expect(edgeDist(h.x, h.z) - h.r, id).toBeGreaterThanOrEqual(1.5);
+    }
+    // A plot is a level terrace: never under the sea (0), always below the mountain tops it sits among.
+    const top = Math.max(...LAYOUT.peaks.map((k) => k.h));
+    for (const [id, p] of allPlots()) {
+      expect(p.y, id).toBeGreaterThanOrEqual(0);
+      expect(p.y, id).toBeLessThan(top);
+    }
+  });
+
   it('keeps every building plot inside the island with at least 1.5 of land around it', () => {
     // The dock is a pier on the shore: centre on land, far end over the water (no free-land margin, no sign-on-land rule).
     for (const id of BUILDING_IDS.filter((i) => i !== 'dock')) {
@@ -72,10 +96,13 @@ describe('building plots', () => {
     }
   });
 
-  it('puts the expedition dock at (-16, 6), r 2.2, labelled "Bến khai thác", at least 1.0 of ground from every other plot', () => {
+  it('puts the expedition dock on the west shore, sea level, r 2.2, labelled "Bến khai thác", 1.0 of ground from every other plot', () => {
     const d = LAYOUT.buildings.dock;
-    expect(d).toMatchObject({ x: -16, z: 6, r: 2.2, label: 'Bến khai thác' });
+    expect(d).toMatchObject({ y: 0, r: 2.2, label: 'Bến khai thác' });
     expect(inIsland(d.x, d.z)).toBe(true);
+    // West shore: the plot reaches the outline (the pier's far end is over the water), on the island's west side.
+    expect(edgeDist(d.x, d.z)).toBeLessThanOrEqual(d.r + 1);
+    expect(d.x).toBeLessThan(cx - 0.8 * rx);
     for (const [id, p] of allPlots()) {
       if (p === d) continue;
       expect(Math.hypot(d.x - p.x, d.z - p.z) - d.r - p.r, `dock vs ${id}`).toBeGreaterThanOrEqual(1.0);
@@ -93,9 +120,12 @@ describe('building plots', () => {
     expect(edgeDist(x, z + SIGN_DEPTH), 'sign bottom').toBeGreaterThanOrEqual(0.5);
   });
 
-  it('puts the workshop at the back of the island, labelled "Xưởng chế tạo", at least 1.0 of ground from every other plot', () => {
+  it('puts the workshop at the back of the island on a raised terrace, labelled "Xưởng chế tạo", at least 1.0 of ground from every other plot', () => {
     const w = LAYOUT.buildings.workshop;
-    expect(w).toMatchObject({ x: 7.5, z: -15.5, r: 2.2, label: 'Xưởng chế tạo' });
+    expect(w).toMatchObject({ r: 2.2, label: 'Xưởng chế tạo' });
+    // The back is the north (-z, away from the start camera); a terrace is raised ground.
+    expect(w.z).toBeLessThan(cz);
+    expect(w.y).toBeGreaterThan(0);
     for (const [id, p] of allPlots()) {
       if (p === w) continue;
       expect(Math.hypot(w.x - p.x, w.z - p.z) - w.r - p.r, `workshop vs ${id}`).toBeGreaterThanOrEqual(1.0);

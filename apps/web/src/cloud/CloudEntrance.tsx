@@ -37,18 +37,18 @@ export function CloudEntrance() {
   const leave = useUi((s) => s.leavePlace);
   return (
     <>
-      <Sign name="sign-gas" place="gas" text={plot.label} hang="below" position={[sign.x, 0.1, sign.z]} />
-      <mesh geometry={platform} position={[plot.x, 0, plot.z]} receiveShadow><meshLambertMaterial vertexColors /></mesh>
+      <Sign name="sign-gas" place="gas" text={plot.label} hang="below" position={[sign.x, sign.y + 0.1, sign.z]} />
+      <mesh name="cloud-platform" geometry={platform} position={[plot.x, plot.y, plot.z]} receiveShadow><meshLambertMaterial vertexColors /></mesh>
       <group onClick={(event) => {
         event.stopPropagation();
         if (event.delta <= CLICK_SLOP_PX) fly('cloud');
       }} onPointerOver={(e) => { hover.onPointerOver(e); enter('gas'); }}
         onPointerOut={() => { hover.onPointerOut(); leave('gas'); }}>
-        <mesh name="cloud-meadow" position={[plot.x, 0.04, plot.z]}>
+        <mesh name="cloud-meadow" position={[plot.x, plot.y + 0.04, plot.z]}>
           <cylinderGeometry args={[plot.r, plot.r, 0.08, 32]} />
           <meshBasicMaterial visible={false} />
         </mesh>
-        <group name="cloud-arch" position={[plot.x, 0.94, plot.z - 1.41]}>
+        <group name="cloud-arch" position={[plot.x, plot.y + 0.94, plot.z - 1.41]}>
           <mesh><torusGeometry args={[1.8, 0.1, 8, 36, Math.PI]} /><meshStandardMaterial color="#d09847" /></mesh>
           <mesh><torusGeometry args={[1.64, 0.036, 6, 36, Math.PI]} /><meshBasicMaterial color="#fff6be" /></mesh>
           <mesh name="hover-gas" position={[0, 1.72, 0]}>

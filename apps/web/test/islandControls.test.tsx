@@ -2,7 +2,8 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { act, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { CAMERA_LIMITS } from '../src/island/camera';
+import { Vector3, type PerspectiveCamera } from 'three';
+import { CAMERA_CLEARANCE, CAMERA_LIMITS, HOME_FRAME, resizePlan, summitPoints, type CameraFrame } from '../src/island/camera';
 import { FOCUS_DISTANCE, IslandControls, type CameraFocus } from '../src/island/IslandControls';
 import { miningFrame } from '../src/mining/frame';
 import { MINING_LAYOUT } from '../src/mining/layout';
@@ -44,7 +45,7 @@ describe('island camera controls', () => {
   type Orbit = { target: { x: number; y: number; z: number }; maxDistance: number; enableDamping: boolean; update(): void };
   async function mount(node: (focus: CameraFocus | null) => React.ReactNode) {
     let orbit: Orbit | null = null;
-    let cam: { position: { x: number; y: number; z: number; distanceTo(v: unknown): number } } | null = null;
+    let cam: { fov: number; position: { x: number; y: number; z: number; distanceTo(v: unknown): number } } | null = null;
     let setFocus: (f: CameraFocus | null) => void = () => {};
     function Grab() {
       orbit = useThree((s) => s.controls) as unknown as Orbit | null;
@@ -72,7 +73,39 @@ describe('island camera controls', () => {
     const t = m.orbit().target;
     expect(((t.x - isl.cx) / (isl.rx * CAMERA_LIMITS.targetFraction)) ** 2 + ((t.z - isl.cz) / (isl.rz * CAMERA_LIMITS.targetFraction)) ** 2).toBeLessThanOrEqual(1 + 1e-9);
     const home = await mount(() => <IslandControls />);
-    expect(m.orbit().maxDistance).toBeGreaterThan(home.orbit().maxDistance);
+    // Each zoom-out limit is its own frame's (the 1280 x 720 canvas, no HUD): the two islands differ in size.
+    const limit = (f: CameraFrame) => resizePlan(1280 / 720, m.cam().fov, [], true, f).maxDistance;
+    expect(m.orbit().maxDistance).toBeCloseTo(limit(frame), 6);
+    expect(home.orbit().maxDistance).toBeCloseTo(limit(HOME_FRAME), 6);
+    // The two islands may need about the same limit, so a home frame spread 1.4 times wider proves the frame is used.
+    const { cx, cz, rx, rz } = HOME_FRAME.island;
+    const spread = (p: Vector3) => new Vector3(cx + (p.x - cx) * 1.4, p.y, cz + (p.z - cz) * 1.4);
+    const wide: CameraFrame = { ...HOME_FRAME, island: { cx, cz, rx: rx * 1.4, rz: rz * 1.4 }, points: HOME_FRAME.points.map(spread), start: HOME_FRAME.start?.map(spread) };
+    const far = await mount(() => <IslandControls frame={wide} />);
+    expect(far.orbit().maxDistance).toBeCloseTo(limit(wide), 6);
+    expect(limit(wide) - limit(HOME_FRAME)).toBeGreaterThan(1);
+  });
+
+  it('zoomed out to the limit, the camera looks near the island centre, so every mountain top is on screen', async () => {
+    const m = await mount(() => <IslandControls />);
+    const c = m.orbit() as unknown as { target: Vector3; maxDistance: number; update(): void; dispatchEvent(e: { type: string }): void };
+    const cam = m.cam() as unknown as PerspectiveCamera;
+    expect(Math.hypot(c.target.x - HOME_FRAME.island.cx, c.target.z - HOME_FRAME.island.cz)).toBeGreaterThan(5);
+    // What a wheel does: the target stays, the camera goes back along the view line as far as it may.
+    await act(async () => {
+      cam.position.sub(c.target).setLength(1000).add(c.target);
+      c.update();
+      c.dispatchEvent({ type: 'change' });
+      c.update();
+    });
+    const { cx, cz, rx, rz } = HOME_FRAME.island;
+    expect(cam.position.distanceTo(c.target)).toBeCloseTo(c.maxDistance, 3);
+    expect(Math.hypot((c.target.x - cx) / rx, (c.target.z - cz) / rz)).toBeLessThanOrEqual(0.101);
+    cam.updateMatrixWorld();
+    for (const t of summitPoints()) {
+      const n = t.project(cam);
+      expect(Math.max(Math.abs(n.x), Math.abs(n.y))).toBeLessThanOrEqual(1);
+    }
   });
 
   it('a new focus moves the target there, keeps the view angle and comes no farther than FOCUS_DISTANCE', async () => {
@@ -125,6 +158,24 @@ describe('island camera controls', () => {
     expect(c.target.z).toBeCloseTo(-10, 5);
   });
 
+  it('on the mining island a focus at the zoom-out limit still pans all the way to its mine, at the same distance', async () => {
+    const frame = miningFrame(MINING_LAYOUT);
+    const m = await mount((focus) => <IslandControls frame={frame} focus={focus} />);
+    const c = m.orbit() as unknown as { target: Vector3; maxDistance: number; update(): void; dispatchEvent(e: { type: string }): void };
+    const cam = m.cam() as unknown as PerspectiveCamera;
+    await act(async () => {
+      cam.position.sub(c.target).setLength(1000).add(c.target);
+      c.update();
+      c.dispatchEvent({ type: 'change' });
+    });
+    const { x, z } = MINING_LAYOUT.sites.copper!;
+    await m.focus({ x, z, key: 1, keepDistance: true });
+    c.dispatchEvent({ type: 'change' });
+    expect(c.target.x).toBeCloseTo(x, 6);
+    expect(c.target.z).toBeCloseTo(z, 6);
+    expect(cam.position.distanceTo(c.target)).toBeCloseTo(c.maxDistance, 3);
+  });
+
   it('a focus that keeps the distance only pans: the player keeps their zoom', async () => {
     // The whole island as the start view (no start set): the camera then starts farther than FOCUS_DISTANCE.
     const { island, points } = miningFrame(MINING_LAYOUT);
@@ -139,5 +190,22 @@ describe('island camera controls', () => {
     const c1 = m.cam().position;
     expect([t.x, t.z]).toEqual([14, 2]);
     expect(Math.hypot(c1.x - t.x, c1.y - t.y, c1.z - t.z)).toBeCloseTo(d0, 5);
+  });
+
+  it('never puts the camera under the land: a hill behind the target lifts it CAMERA_CLEARANCE above the land below', async () => {
+    // Flat ground for the target; south of z = 0 (where the camera stands, looking north) the land rises to 60.
+    const { island, points } = miningFrame(MINING_LAYOUT);
+    const hill = (_x: number, z: number) => (z > 0 ? 60 : 0);
+    const m = await mount((focus) => <IslandControls frame={{ island, points, groundY: () => 0, landY: hill }} focus={focus} />);
+    const above = () => m.cam().position.y - hill(m.cam().position.x, m.cam().position.z);
+    expect(above()).toBeGreaterThanOrEqual(CAMERA_CLEARANCE - 1e-9);
+    // Close in on a point near the hill: the camera keeps its clearance.
+    await m.focus({ x: 0, z: -3, key: 1 });
+    expect(above()).toBeGreaterThanOrEqual(CAMERA_CLEARANCE - 1e-9);
+    // Every later change of the controls (a drag, a zoom, a turn) is lifted too.
+    const c = m.orbit() as unknown as { update(): void; dispatchEvent(e: { type: string }): void };
+    m.cam().position.y = -5;
+    c.dispatchEvent({ type: 'change' });
+    expect(above()).toBeGreaterThanOrEqual(CAMERA_CLEARANCE - 1e-9);
   });
 });

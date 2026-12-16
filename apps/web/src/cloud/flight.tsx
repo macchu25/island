@@ -8,7 +8,8 @@ import { flightWind } from './gust';
 import './flight.css';
 
 const plot = LAYOUT.habitats.gas;
-const destination = new Vector3(plot.x, 0.85, plot.z);
+/** Where the camera dives to before the clouds close. */
+export const FLIGHT_TARGET = new Vector3(plot.x, plot.y + 0.85, plot.z);
 type Controls = { target: Vector3; enabled: boolean; update(): void };
 type Snapshot = { position: Vector3; target: Vector3 };
 type CloudMap = typeof import('./CloudMap');
@@ -100,15 +101,19 @@ function Passage({ entering, home, still, saved, ready }: {
     const c = controls as unknown as Controls | null;
     if (!c?.target) return;
     if (!entering) {
-      if (motion.frames++ === 0 && home && saved.current) {
+      const last = still ? 4 : 24;
+      motion.frames += 1;
+      // Twice: at once, and again before the veil lifts. The island's controls set their own start view when the
+      // terrain's frame arrives, a few frames in, and until then their zoom-out limit is the closer default one.
+      if (home && saved.current && (motion.frames === 1 || motion.frames === last)) {
         c.target.copy(saved.current.target);
         camera.position.copy(saved.current.position);
         c.update();
-        saved.current = null;
+        if (motion.frames === last) saved.current = null;
       }
       // Let the destination scene settle through several render/upload frames before lifting the veil.
       // This prevents the return flight from revealing the island while its GLBs or textures are still appearing.
-      if (motion.frames === (still ? 4 : 24)) ready();
+      if (motion.frames === last) ready();
       return;
     }
     if (!home) return;
@@ -125,7 +130,7 @@ function Passage({ entering, home, still, saved, ready }: {
     const u = Math.min(1, motion.time / 1.23);
     const zoom = u * u * (3 - 2 * u);
     const pan = 1 - (1 - u) ** 4;
-    motion.aim.lerpVectors(motion.from, destination, pan);
+    motion.aim.lerpVectors(motion.from, FLIGHT_TARGET, pan);
     const length = motion.offset.length();
     camera.position.copy(motion.offset).setLength(length * (1 - zoom) + 4.6 * zoom).add(motion.aim);
     camera.lookAt(motion.aim);

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
-import { CanvasTexture, SRGBColorSpace } from 'three';
+import { useEffect, useMemo } from 'react';
+import { CanvasTexture, SRGBColorSpace, Vector3 } from 'three';
 import { LocalEnvironment } from '../three/LocalEnvironment';
 import { Buildings } from './Buildings';
+import { HOME_FOG } from './c/look';
 import { E2EProbe, e2eProbeEnabled } from './E2EProbe';
 import type { NdcRect } from './camera';
 import { IslandControls } from './IslandControls';
@@ -34,25 +35,30 @@ function skyTexture(): CanvasTexture {
 const { rx, rz, cz } = LAYOUT.island;
 /** Sun shadow box covers the whole island (the default box is only 10 units wide). */
 const SHADOW_HALF = Math.max(rx, rz + Math.abs(cz)) + 4;
+/**
+ * The sun stands this far from its target (the origin), along (16, 30, 18): every island point (at most SHADOW_HALF
+ * from the origin across, the peaks below 20 high) then lies 13 to 163 deep, inside near 5 and far 2 x SUN_DISTANCE.
+ */
+const SUN_DISTANCE = SHADOW_HALF + 20;
+const SUN_POSITION = new Vector3(16, 30, 18).setLength(SUN_DISTANCE).toArray();
 
 /** running: a breeding session is in progress. hudRects: screen areas covered by HUD panels (start view avoids them). */
 export function IslandScene({ running = false, hudRects }: { running?: boolean; hudRects?: () => NdcRect[] }) {
   const sky = useMemo(skyTexture, []);
   useEffect(() => () => sky.dispose(), [sky]);
-  const [startDistance, setStartDistance] = useState(40);
   return (
     <>
       <primitive attach="background" object={sky} />
-      {/* Light fog starts past the start view, so only the far sea fades. */}
-      <fog attach="fog" args={[HORIZON, startDistance * 1.3, startDistance * 3.2]} />
+      {/* The home island's fixed fog: the whole island stays clear at the farthest zoom-out, only the far sea fades. */}
+      <fog attach="fog" args={[HORIZON, HOME_FOG.near, HOME_FOG.far]} />
       <hemisphereLight args={['#e6f4ff', '#7c9a5c', 1.1]} />
       <directionalLight
         // Target stays at the origin (inside the island); the shadow box around it covers every plot.
-        position={[16, 30, 18]}
+        position={SUN_POSITION}
         intensity={2.0}
         color="#fff4e0"
         castShadow
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
         shadow-radius={3}
@@ -61,13 +67,13 @@ export function IslandScene({ running = false, hudRects }: { running?: boolean; 
         shadow-camera-top={SHADOW_HALF}
         shadow-camera-bottom={-SHADOW_HALF}
         shadow-camera-near={5}
-        shadow-camera-far={90}
+        shadow-camera-far={2 * SUN_DISTANCE}
       />
       <LocalEnvironment />
       <Terrain />
       <Buildings running={running} />
       <IslandMonsters />
-      <IslandControls onStartDistance={setStartDistance} avoid={hudRects} />
+      <IslandControls avoid={hudRects} />
       {e2eProbeEnabled() && <E2EProbe />}
     </>
   );

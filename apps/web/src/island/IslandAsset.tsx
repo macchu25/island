@@ -5,7 +5,8 @@ import { Box3, type Mesh, type Object3D } from 'three';
 import { useAssetManifest } from '../monsters/manifest';
 import { ModelBoundary } from '../monsters/ModelBoundary';
 
-export type IslandAssetKey = 'island' | 'breeding' | 'extractor' | 'codex' | 'market' | 'dock' | 'workshop';
+/** The classic building models. The old ground model `island` is not a key: it does not fit the layout (Terrain.tsx). */
+export type IslandAssetKey = 'breeding' | 'extractor' | 'codex' | 'market' | 'dock' | 'workshop';
 
 /** Shadow maps render on demand (static scenery, the sun never moves): ask for one refresh. */
 export function useShadowRefresh(dep: unknown) {

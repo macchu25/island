@@ -17,6 +17,8 @@
     "e2e": "pnpm db:up && playwright test -c e2e/playwright.config.ts",
     "e2e:shots": "pnpm db:up && E2E_SHOTS=1 playwright test -c e2e/playwright.config.ts",
     "island-c:pack": "node art/blender/island_c/pack.mjs apps/web/public/assets/island-c",
+    "home:terrain": "${BLENDER:-blender} -b --python art/blender/home/terrain.py -- --out apps/web/public/assets/island-c",
+    "home:pack": "node art/blender/home/pack.mjs apps/web/public/assets/island-c",
     "mining:pack": "node art/blender/mining/pack.mjs apps/web/public/assets/mining",
     "sound:fetch": "node art/sound/fetch.mjs",
     "sound:process": "node art/sound/process.mjs",

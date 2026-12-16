@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CAMERA_LIMITS, clampTargetInto, HOME_FRAME, resizePlan, startView, type View } from '../src/island/camera';
+import { CAMERA_LIMITS, clampTargetInto, HOME_FRAME, resizePlan, START_POLAR, startView, type View } from '../src/island/camera';
 import { MINING_CENTRE, miningFrame } from '../src/mining/frame';
 import { MINING_LAYOUT } from '../src/mining/layout';
 
@@ -78,7 +78,16 @@ describe('mining camera frame', () => {
   it('the zoom-out limit follows the frame and never passes the camera limit', () => {
     const plan = resizePlan(16 / 9, FOV, [], false, frame);
     expect(plan.maxDistance).toBeLessThanOrEqual(CAMERA_LIMITS.maxDistance);
-    expect(plan.maxDistance).toBeGreaterThan(resizePlan(16 / 9, FOV, [], false).maxDistance); // the mining island is larger than home
+    // The limit is the mining island's own (the 64 x 52 home island needs a different one), and it shows every mining
+    // frame point from the island centre.
+    expect(Math.abs(plan.maxDistance - resizePlan(16 / 9, FOV, [], false).maxDistance)).toBeGreaterThan(1);
+    const d = plan.maxDistance;
+    const { cx, cz } = frame.island;
+    const whole: View = { position: [cx, Math.cos(START_POLAR) * d, cz + Math.sin(START_POLAR) * d], target: [cx, 0, cz] };
+    for (const p of frame.points) {
+      const n = ndc(whole, 16 / 9, p);
+      expect(Math.max(Math.abs(n.x), Math.abs(n.y))).toBeLessThanOrEqual(1);
+    }
     expect(plan.view).not.toBeNull();
   });
 

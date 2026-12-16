@@ -49,7 +49,7 @@ vi.mock('@react-three/drei', async (orig) => ({
 import { IslandView } from '../src/island/IslandView';
 import { IslandCWorld } from '../src/island/c/IslandCScene';
 import { parseIslandCManifest } from '../src/island/c/manifest';
-import { BASE_DROP, standinPlan } from '../src/island/c/Standins';
+import { standinPlan } from '../src/island/c/Standins';
 import { PLATE_TOP, StatsOverlay, statsText } from '../src/island/c/StatsOverlay';
 import { drawnCounts, frameClock, markFrame, publishStats, resetFrameClock, summarize } from '../src/island/c/stats';
 import { LAYOUT } from '../src/island/layout';
@@ -60,7 +60,8 @@ import { dropLibraryNow } from '../src/island/c/sharedLibrary';
 // The material library outlives a scene for 10 s (shared with the mining island): each test starts without the last one's.
 afterEach(() => dropLibraryNow());
 
-const MANIFEST_TEXT = readFileSync(join(__dirname, '../public/assets/island-c/manifest.json'), 'utf8');
+// A version 2 manifest of the contract's shape (the shipped one is written by the terrain recipe).
+const MANIFEST_TEXT = readFileSync(join(__dirname, 'fixtures/island-c-manifest-v2.json'), 'utf8');
 const MANIFEST = parseIslandCManifest(JSON.parse(MANIFEST_TEXT))!;
 const catalog = loadCatalog();
 
@@ -81,7 +82,7 @@ function group(...children: Object3D[]): Group {
   return g;
 }
 const makers: Record<string, () => Group> = {
-  base: () => group(mesh('base-land', 'slot:grass'), mesh('sea', 'water')),
+  terrain: () => group(mesh('ground', 'look:terrain'), mesh('river', 'water')),
   breeding: () => group(mesh('breeding', 'slot:sandstone')),
   metal: () => group(mesh('metal', 'slot:stone-slabs')),
   scatter: () => {
@@ -140,7 +141,7 @@ afterEach(() => {
 });
 
 describe('stand-in pure logic', () => {
-  it('standinPlan puts breeding on every unbuilt building plot and metal only on habitat plots without scenery', () => {
+  it('standinPlan puts breeding on every unbuilt building plot and metal on every unbuilt habitat plot but Cloud Hill, at the plot height', () => {
     const plan = standinPlan(MANIFEST, LAYOUT);
     // Breeding, metal and the cloud gate have their own scenery.
     expect(plan.places).toHaveLength(10);
@@ -151,18 +152,21 @@ describe('stand-in pure logic', () => {
     expect(plan.places.find((p) => p.id === 'metal'), 'a built plot gets no stand-in').toBeUndefined();
     for (const [id, plot] of Object.entries(LAYOUT.buildings)) {
       if (id === 'breeding') continue;
-      expect(plan.places.find((p) => p.id === id), id).toEqual({ id, file: 'breeding', x: plot.x, z: plot.z, scale: plot.r / LAYOUT.buildings.breeding.r });
+      expect(plan.places.find((p) => p.id === id), id).toEqual({ id, file: 'breeding', x: plot.x, y: plot.y, z: plot.z, scale: plot.r / LAYOUT.buildings.breeding.r });
     }
     for (const [id, plot] of Object.entries(LAYOUT.habitats)) {
       if (id === 'metal' || id === 'gas') continue;
-      expect(plan.places.find((p) => p.id === id), id).toEqual({ id, file: 'metal', x: plot.x, z: plot.z, scale: plot.r / LAYOUT.habitats.metal.r });
+      expect(plan.places.find((p) => p.id === id), id).toEqual({ id, file: 'metal', x: plot.x, y: plot.y, z: plot.z, scale: plot.r / LAYOUT.habitats.metal.r });
     }
     // A plot whose own file ships later loses its stand-in.
     const withMarket = { ...MANIFEST, files: { ...MANIFEST.files, market: MANIFEST.files.breeding! } };
     expect(standinPlan(withMarket, LAYOUT).places.find((p) => p.id === 'market')).toBeUndefined();
-    expect(plan.places.find((p) => p.id === 'extractor')!.scale).toBeCloseTo(2.2 / 3.0, 10);
-    expect(plan.places.find((p) => p.id === 'quarry')!.scale).toBeCloseTo(5.0 / 4.6, 10);
-    expect(plan.scatterCopies).toBe(4);
+    // A copy is scaled by its plot's radius over its source plot's (breeding for buildings, metal for habitats).
+    expect(plan.places.find((p) => p.id === 'extractor')!.scale).toBeCloseTo(LAYOUT.buildings.extractor.r / LAYOUT.buildings.breeding.r, 10);
+    expect(plan.places.find((p) => p.id === 'quarry')!.scale).toBeCloseTo(LAYOUT.habitats.quarry.r / LAYOUT.habitats.metal.r, 10);
+    expect(plan.places.find((p) => p.id === 'noble')!.y).toBe(LAYOUT.habitats.noble.y);
+    // Only place files are copied: the plan has no ground or scatter copies (one terrain file covers the island).
+    expect(Object.keys(plan)).toEqual(['places']);
   });
 
   it('summarize is the mean of the last 120 frames', () => {
@@ -328,7 +332,7 @@ describe('stand-ins and the readout on the page', () => {
     const search = '?stats=1&tier=low';
     setUrl(search);
     const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search={search} /></>));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
+    await vi.waitFor(() => expect(named(r.scene, 'standin:metal')).toHaveLength(5));
     const gl = grabbed!;
     // As LabScreen's Canvas: shadows on, static shadow map (rendered only on request).
     gl.shadowMap.enabled = true;
@@ -365,7 +369,7 @@ describe('stand-ins and the readout on the page', () => {
     gl.info.render.triangles = 1200; // next steady frame
     await act(async () => { await r.advanceFrames(6, 0.1); });
     expect(window.__islandStats!.tris).toBe(1200);
-    // Every island file of the queue loaded: base, breeding, metal, scatter. (Read after several commits: the
+    // Every island file of the queue loaded: terrain, breeding, metal, scatter. (Read after several commits: the
     // last file's count reaches the probe one React commit after its scene appears.)
     const f = window.__islandStats!;
     expect([f.filesLoaded, f.filesTotal, f.filesFailed, f.texturesFailed]).toEqual([4, 4, 0, 0]);
@@ -377,7 +381,7 @@ describe('stand-ins and the readout on the page', () => {
     const search = '?stats=1&tier=high';
     setUrl(search);
     const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search={search} /></>));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
+    await vi.waitFor(() => expect(named(r.scene, 'standin:metal')).toHaveLength(5));
     const gl = grabbed!;
     gl.shadowMap.enabled = true;
     gl.shadowMap.autoUpdate = autoUpdate;
@@ -462,10 +466,13 @@ describe('stand-ins and the readout on the page', () => {
   it('the default page draws the stand-ins and no readout; standins=0 draws only the built files', async () => {
     setUrl('');
     const r = await ReactThreeTestRenderer.create(client()(<IslandView search="" />));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
+    await vi.waitFor(() => expect(named(r.scene, 'standin:metal')).toHaveLength(5));
     await act(async () => { await r.advanceFrames(10, 0.1); });
     expect(named(r.scene, 'standin:breeding')).toHaveLength(5);
     expect(named(r.scene, 'standin:metal')).toHaveLength(5);
+    // No ground or scatter copies: the terrain and the plants are drawn once.
+    expect(prefixed(r.scene, 'standin:ground')).toHaveLength(0);
+    expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(0);
     expect(window.__islandStats).toBeUndefined();
     await act(async () => { await r.unmount(); });
     setUrl('?standins=0');
@@ -478,7 +485,7 @@ describe('stand-ins and the readout on the page', () => {
 
   it('every plot keeps its click volume and sign with the stand-ins on', async () => {
     const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={1} standins onReady={() => {}} />));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
+    await vi.waitFor(() => expect(named(r.scene, 'standin:metal')).toHaveLength(5));
     for (const id of Object.keys(LAYOUT.buildings)) {
       expect(named(r.scene, `hit-${id}`), id).toHaveLength(1);
       expect(named(r.scene, `sign-${id}`), id).toHaveLength(1);
@@ -489,64 +496,54 @@ describe('stand-ins and the readout on the page', () => {
     expect(named(r.scene, 'standin-place-metal')).toHaveLength(0);
   });
 
-  it('with water=1 the detailed water is drawn once, never in the copies', async () => {
-    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={1} standins water onReady={() => {}} />));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
-    expect(named(r.scene, 'sea')).toHaveLength(1);
-    expect(((named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial).name).toBe('water');
-    expect(named(r.scene, 'standin:sea')).toHaveLength(0);
-    expect(named(r.scene, 'standin:base-land')).toHaveLength(3);
-  });
-
-  it('stand-in copies share geometry, materials and instance buffers, and follow the level', async () => {
+  it('stand-in copies share geometry, materials and instance buffers, and stand at their plot heights', async () => {
     const wrap = client();
     const onReady = vi.fn();
     const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} level={1} standins onReady={onReady} />));
-    await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
-    expect(onReady).toHaveBeenCalledTimes(1);
-    // The originals once each, plus copies: 5 breeding, 6 metal, 3 base, 3 scatter.
+    await vi.waitFor(() => expect(named(r.scene, 'standin:metal')).toHaveLength(5));
+    await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
+    // The originals once each, plus copies: 5 breeding, 5 metal (Cloud Hill has its own gate). The terrain, its river and the scatter are not copied.
     expect(named(r.scene, 'breeding')).toHaveLength(1);
     expect(named(r.scene, 'metal')).toHaveLength(1);
-    expect(named(r.scene, 'sea')).toHaveLength(1);
+    expect(named(r.scene, 'ground')).toHaveLength(1);
+    expect(named(r.scene, 'river')).toHaveLength(1);
     expect(named(r.scene, 'tuft-a')).toHaveLength(1);
     expect(named(r.scene, 'standin:breeding')).toHaveLength(5);
     expect(named(r.scene, 'standin:metal')).toHaveLength(5);
-    // The detailed water is off by default: the base copies carry no water, the one flat sea is not copied.
-    expect(named(r.scene, 'standin:sea')).toHaveLength(0);
-    expect(named(r.scene, 'standin:base-land')).toHaveLength(3);
+    expect(prefixed(r.scene, 'standin:ground')).toHaveLength(0);
+    expect(prefixed(r.scene, 'standin:river')).toHaveLength(0);
+    expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(0);
+    expect(prefixed(r.scene, 'standin-base')).toHaveLength(0);
+    expect(prefixed(r.scene, 'standin-scatter')).toHaveLength(0);
     // No second download: one cached scene per file.
     expect(scenes.size).toBe(4);
     expect(new Set(gltfUrls).size).toBe(4);
     const src = (n: string) => named(r.scene, n)[0] as Mesh;
-    for (const n of ['breeding', 'metal', 'base-land', 'tuft-a']) {
+    for (const n of ['breeding', 'metal']) {
       for (const c of named(r.scene, `standin:${n}`) as Mesh[]) {
         expect(c.geometry, n).toBe(src(n).geometry);
         expect(c.material, n).toBe(src(n).material);
       }
     }
-    const tufts = () => named(r.scene, 'standin:tuft-a') as InstancedMesh[];
-    for (const t of tufts()) {
-      expect(t.instanceMatrix).toBe((src('tuft-a') as InstancedMesh).instanceMatrix);
-      expect(t.count).toBe(200);
-    }
-    // Places at their plot, scaled by plot radius.
+    // Places at their plot and its ground height, scaled by plot radius.
     const extractor = named(r.scene, 'standin-place-extractor')[0]!;
-    expect([extractor.position.x, extractor.position.z]).toEqual([LAYOUT.buildings.extractor.x, LAYOUT.buildings.extractor.z]);
+    expect(extractor.position.toArray()).toEqual([LAYOUT.buildings.extractor.x, LAYOUT.buildings.extractor.y, LAYOUT.buildings.extractor.z]);
     expect(extractor.scale.x).toBeCloseTo(2.2 / 3.0, 10);
+    // A copy starts at its placement: the source scene's own plot position is not carried along.
+    for (const id of ['quarry', 'halogen'] as const) {
+      const copy = named(r.scene, `standin-place-${id}`)[0]!.children[0]!;
+      expect(copy.position.toArray(), id).toEqual([0, 0, 0]);
+    }
+    const noble = named(r.scene, 'standin-place-noble')[0]!;
+    expect(noble.position.toArray()).toEqual([LAYOUT.habitats.noble.x, LAYOUT.habitats.noble.y, LAYOUT.habitats.noble.z]);
+    expect(named(r.scene, 'standin-place-workshop')[0]!.position.y).toBe(LAYOUT.buildings.workshop.y);
     expect(named(r.scene, 'standin-place-breeding')).toHaveLength(0);
     expect(named(r.scene, 'standin-place-metal')).toHaveLength(0);
-    // Base and scatter copies turn 90, 180, 270 degrees around the island centre.
-    for (const key of ['base', 'scatter']) {
-      const turns = [1, 2, 3].map((k) => named(r.scene, `standin-${key}-${k}`)[0]!);
-      expect(turns.map((g) => g.rotation.y)).toEqual([Math.PI / 2, Math.PI, (3 * Math.PI) / 2]);
-      for (const g of turns) expect([g.position.x, g.position.z]).toEqual([LAYOUT.island.cx, LAYOUT.island.cz]);
-    }
-    // Each extra base copy sits lower than the one before, the real file on top: no coplanar ground.
-    expect(BASE_DROP).toBe(0.004);
-    expect([1, 2, 3].map((k) => named(r.scene, `standin-base-${k}`)[0]!.position.y)).toEqual([-0.004, -0.008, -0.012].map((y) => expect.closeTo(y, 10)));
-    expect([1, 2, 3].map((k) => named(r.scene, `standin-scatter-${k}`)[0]!.position.y)).toEqual([0, 0, 0]);
+    // The real scatter follows the level; the copies do not change.
+    expect((src('tuft-a') as InstancedMesh).count).toBe(200);
     await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} level={4} standins onReady={onReady} />)); });
-    for (const t of tufts()) expect(t.count).toBe(500);
+    expect((src('tuft-a') as InstancedMesh).count).toBe(500);
+    expect(named(r.scene, 'standin:metal')).toHaveLength(5);
     expect(scenes.size).toBe(4);
   });
 });

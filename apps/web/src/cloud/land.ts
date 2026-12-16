@@ -2,6 +2,11 @@ import { at, Batch, type Point, randomSequence, TAU } from './geometry';
 import { bridge, observatory, windmill } from './buildings';
 
 export const STATIONS: Point[] = [[-8.55, 0.98, -0.75], [0, 0.03, 2.67], [8.42, 1.37, -0.6]];
+/** The balloons: the near one rides up and down by `ride`, the far one hangs still. */
+export const BALLOONS: readonly { at: Point; scale: number; ride: number }[] = [
+  { at: [8.65, 0.65, 7.2], scale: 0.92, ride: 0.35 },
+  { at: [-6.7, 4.25, -10], scale: 0.48, ride: 0 },
+];
 const gold = '#f6bf50', timber = '#76462f';
 
 function lantern(b: Batch, p: Point) {

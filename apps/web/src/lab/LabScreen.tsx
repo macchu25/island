@@ -76,7 +76,8 @@ export function LabScreen() {
         shadows
         dpr={dpr}
         // near 1 (the closest zoom is 7 away) doubles depth precision for the island's 0.003-apart surfaces.
-        camera={{ position: [0, 30, 30], fov: 45, near: 1, far: 400 }}
+        // far 640: past the home island's fog end (574), so the sea fades out fully before it is cut.
+        camera={{ position: [0, 30, 30], fov: 45, near: 1, far: 640 }}
         gl={GL}
         onCreated={({ gl }) => {
           // Static scenery and a fixed sun: render the shadow map only when an asset loads.

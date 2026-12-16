@@ -25,7 +25,8 @@ const OPENS = [
   ['Bảng tuần hoàn', 'Bảng tuần hoàn'],
 ] as const;
 const LABELS = [...OPENS.map(([b]) => b), 'Đồi Mây', 'Cài đặt'];
-const BUILDINGS = ['breeding', 'extractor', 'codex', 'market', 'dock', 'workshop'];
+// The buildings of the home island's start view (its layout's `start` list); the dock and the workshop are outside it.
+const BUILDINGS = ['breeding', 'extractor', 'codex', 'market'];
 
 const banner = (page: Page) => page.getByRole('banner');
 const extractorOf = (page: Page) => page.getByTestId('extractor');
