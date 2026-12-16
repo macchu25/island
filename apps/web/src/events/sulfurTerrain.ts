@@ -167,7 +167,12 @@ function gantry(b:Batch,a:Point,c:Point) {
 
 function cableway(b:Batch, side:number) {
   for(const p of [cablePoint(side,0),cablePoint(side,1)]) {
+    // Anchor each pair of legs independently of the nearby rock scatter.
+    const height = p[1]-2.35;
+    b.column([p[0],(height-.9)/2,p[2]],1.02,.85,height+.9,slate[0]!,8);
+    b.box(at(p,0,-2.34,0),[1.46,.16,.66],steel);
     for(const s of [-1,1]) {
+      b.box(at(p,.53*s,-2.21,0),[.33,.14,.4],bronze);
       b.beam(at(p,.53*s,-2.32,0),at(p,.23*s,.15,0),.19,ink);
       b.beam(at(p,.35*s,-.53,0),at(p,-.42*s,-1.85,0),.11,bronze);
     }
@@ -177,6 +182,10 @@ function cableway(b:Batch, side:number) {
   const cable=(t:number)=>cablePoint(side,t);
   for(let i=0;i<14;i++) b.beam(cable(i/14),cable((i+1)/14),.054,ink);
 }
+
+// Turn before either hanger can reach the support braces.
+export const bucketOffsets = [.31,.69] as const;
+export const bucketTravel = .13;
 
 export function cablePoint(side:number,t:number):Point {
   return [side*(4.41+6.89*t),2.66+.2*t-.56*Math.sin(Math.PI*t),-5.91+4.22*t];
@@ -235,11 +244,17 @@ export function sulfurTerrain(b:Batch,melt:Batch) {
       const z=rand()*22-12;
       const x=10.68+rand()*4.4+.79*Math.cos(z*.78);
       const p:Point=[x*s,rand()*2.22+.5+.48*(x-12),z];
+      // Recess the tall ore outcrops behind the outer span and keep a low
+      // basalt shelf under the cars. Preserve the seed for the rest of the map.
+      if (x<12 && z> -4.5 && z< -.8) {
+        if (i%4===0) p[2]-=3.1;
+        else p[1]=Math.min(p[1],.67);
+      }
       basalt(b,rand,p,.69+rand()*1.12);
       if(i%4===0) sulfur(b,p,.75+rand()*.82,rand);
     }
     for(let i=0;i<20;i++) {
-      const p:Point=[s*(4.2+rand()*4.45),rand()*1.1-.3,-4.55-rand()*3.46];
+      const p:Point=[s*(4.2+rand()*4.45),rand()*1.1-.3,-6.16-rand()*2.5];
       basalt(b,rand,p,.48+rand()*.75);
       if(i%3===0) sulfur(b,p,.64+rand()*.57,rand);
     }

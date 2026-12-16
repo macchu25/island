@@ -1,4 +1,7 @@
 import { expect, it } from 'vitest';
+import { Box3, Triangle, Vector3 } from 'three';
+import { Batch } from '../src/cloud/geometry';
+import { bucketOffsets, bucketTravel, cablePoint, oreBucket, sulfurTerrain } from '../src/events/sulfurTerrain';
 import { advanceSulfur, bonus, ended, rain, shield, startSulfur, STATIONS } from '../src/events/sulfur';
 
 it('keeps distinct sources and destinations on the map, with the same twelve samples', () => {
@@ -42,4 +45,27 @@ it('caps the multiplier, finishes on the last shower and keeps all rescued sampl
   expect(bonus(r.streak)).toBe(2.5);
   expect(r).toMatchObject({counts:[7,4,1],gain:275,streak:6});
   expect(advanceSulfur(r)).toBe(r);
+});
+
+it('keeps the moving ore buckets clear of both cliffs, crystals and pylons', () => {
+  const terrain = new Batch();
+  sulfurTerrain(terrain,new Batch());
+  const vertices = terrain.finish().getAttribute('position');
+  const ore = oreBucket();
+  ore.computeBoundingBox();
+  // Allow for the swinging basket, excluding the wheel that rests on the cable.
+  const body = ore.boundingBox!.clone().expandByScalar(.075);
+  body.max.y = -.3;
+  const triangle = new Triangle();
+  for (const side of [-1,1]) for (const offset of bucketOffsets) {
+    const at = (step:number) => body.clone().translate(new Vector3(
+      ...cablePoint(side,offset+bucketTravel*(step/10-1))));
+    const path = Array.from({length:20},(_,i)=>at(i).union(at(i+1)));
+    const bounds = path.reduce((box,segment)=>box.union(segment),new Box3());
+    for (let i=0; i<vertices.count; i+=3) {
+      triangle.setFromAttributeAndIndices(vertices,i,i+1,i+2);
+      if (!bounds.intersectsTriangle(triangle)) continue;
+      expect(path.some(segment=>segment.intersectsTriangle(triangle)), 'cable '+side+', bucket '+offset).toBe(false);
+    }
+  }
 });

@@ -1,6 +1,6 @@
 import { Color, DoubleSide, Mesh, MeshBasicMaterial, MeshStandardMaterial, PointLight, type Scene } from 'three';
 import type { Batch } from '../cloud/geometry';
-import { cablePoint, canopy, decks, lamp, oreBucket, pilot, vent } from './sulfurTerrain';
+import { bucketOffsets, bucketTravel, cablePoint, canopy, decks, lamp, oreBucket, pilot, vent } from './sulfurTerrain';
 
 // Share the flow shader between the deep channels, the crater and the cascades.
 // World-space coordinates keep the melt continuous at the foot of the cone.
@@ -65,7 +65,7 @@ export function sulfurScene(scene:Scene, ground:MeshStandardMaterial,
   const roof = canopy();
   const coating = new MeshStandardMaterial({vertexColors:true,side:DoubleSide});
   const bucket = oreBucket();
-  const cars = [-1,1].flatMap(side=>[.29,.71].map(offset=>{
+  const cars = [-1,1].flatMap(side=>bucketOffsets.map(offset=>{
     const car = new Mesh(bucket,coating);
     scene.add(car);
     return {side,offset,car};
@@ -83,7 +83,7 @@ export function sulfurScene(scene:Scene, ground:MeshStandardMaterial,
     update(delta:number) {
       for(const {side,offset,car} of cars) {
         const angle = seconds.value*.51+side*1.12;
-        car.position.set(...cablePoint(side,offset+.17*Math.sin(angle)));
+        car.position.set(...cablePoint(side,offset+bucketTravel*Math.sin(angle)));
         car.rotation.z = .055*Math.sin(angle*3.3+offset);
       }
       roofs.forEach((piece,i)=>{

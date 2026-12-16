@@ -67,4 +67,5 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - [x] Dùng chuột hoặc phím 1–5 để đặt hai mái. Bấm lại để thu mái và chuyển sang trạm khác. Có thể bấm Đón mưa khi đã đặt đủ mái hoặc đợi hết giờ.
 - [x] Mỗi lượt có 7 mẫu SO₂, 4 mẫu H₂S và 1 mẫu H₂SO₄. Hai trạm được bảo vệ đúng sẽ tăng hệ số cho đợt sau thêm 0,5 đến tối đa 2,5. Nếu che đúng một trạm, mẫu ở đó vẫn tính điểm nhưng chuỗi bị ngắt.
 - [x] Lưu kỷ lục theo người chơi trong trình duyệt. Đã kiểm tra TypeScript, 11 bài kiểm tra logic và 3 luồng Chromium. Đã xem ảnh 1280 × 720 và 1680 × 800, thử che sai, đổi mái, hết giờ, chơi lại, giảm chuyển động và thoát bằng Esc.
+- [x] Sửa gàu quặng xuyên vách đá và tinh thể trên hai tuyến cáp. Dời quặng ra sau cáp, chỉnh điểm quay đầu và thêm bệ chân trụ. Đã kiểm tra va chạm dọc đường chạy của cả 4 gàu và xem ảnh hai đầu mỗi tuyến trong Chromium.
 - [ ] Lịch thi tháng, bảng xếp hạng và cấp thẻ mùa trên máy chủ.
