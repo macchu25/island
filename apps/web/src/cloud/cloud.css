@@ -21,6 +21,7 @@
 .cloud-levels { top: 22px; right: 24px; gap: 10px; }
 .cloud-wood h1, .cloud-wood strong { font-size: 19px; font-weight: 750; line-height: 1.25; }
 .cloud-wood p { color: #f9e2b8; font-size: 14px; margin-top: 2px; }
+.cloud-atmosphere-hint { display: block; max-width: 300px; color: #ffe4a5; font-size: 11px; line-height: 1.25; margin-top: 3px; white-space: normal; }
 .cloud-wood button {
   min-width: 46px;
   height: 46px;

@@ -1,7 +1,7 @@
 export const LEVELS = [
-  { name: 'Đồi Mây', sky: 'Nắng sớm', altitude: '850 m', id: 'h2', rare: 'Hydrollo Nắng Mai', tint: '#ffce57', goal: [1, 0, 3], start: [0, 3, 1], turnLimit: 12, rareChance: 0.10 },
-  { name: 'Đảo Sấm Sét', sky: 'Giông chiều', altitude: '1.650 m', id: 'n2', rare: 'Nitrolo Chớp Tím', tint: '#df9bff', goal: [0, 3, 2], start: [3, 1, 0], turnLimit: 10, rareChance: 0.20 },
-  { name: 'Vùng Cực Quang', sky: 'Đêm cực quang', altitude: '2.800 m', id: 'o2', rare: 'Oxybree Ánh Sao', tint: '#58ffd6', goal: [3, 2, 0], start: [1, 0, 2], turnLimit: 8, rareChance: 0.35 },
+  { name: 'Đồi Mây', sky: 'Nắng sớm', altitude: '850 m', id: 'h2', rare: 'Hydrollo Nắng Mai', tint: '#ffce57', goal: [1, 0, 3], start: [0, 3, 1], turnLimit: 12, rareChance: 0.10, weather: 'clear', atmosphereIds: ['hydrogen-peroxide', 'isoprene'] },
+  { name: 'Đảo Sấm Sét', sky: 'Giông chiều', altitude: '1.650 m', id: 'n2', rare: 'Nitrolo Chớp Tím', tint: '#df9bff', goal: [0, 3, 2], start: [3, 1, 0], turnLimit: 10, rareChance: 0.20, weather: 'storm', atmosphereIds: ['nitrogen-dioxide', 'ozone'] },
+  { name: 'Vùng Cực Quang', sky: 'Đêm cực quang', altitude: '2.800 m', id: 'o2', rare: 'Oxybree Ánh Sao', tint: '#58ffd6', goal: [3, 2, 0], start: [1, 0, 2], turnLimit: 8, rareChance: 0.35, weather: 'night', atmosphereIds: ['xenon', 'nitrogen-pentoxide', 'nitric-acid-trihydrate'] },
 ] as const;
 
 export type Wind = { level: number; vanes: readonly number[]; collected: number; turnsLeft: number };
@@ -33,4 +33,8 @@ export function rotate(w: Wind, i: number): Wind {
 export function collect(w: Wind): Wind {
   if (!aligned(w) || visited(w)) return w;
   return { ...w, collected: w.level + 1 };
+}
+
+export function rollRareEncounter(chance: number, random = Math.random) {
+  return random() < Math.max(0, Math.min(1, chance));
 }

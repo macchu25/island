@@ -14,7 +14,8 @@ import { balloon, HUB, sails } from './buildings';
 import { type Point, TAU } from './geometry';
 import { landscape, STATIONS } from './land';
 import { Falls, Sky } from './Sky';
-import { aligned, atLevel, collect, initialWind, LEVELS, rotate, unlocked, visited, type Wind } from './wind';
+import { ATMOSPHERE_ENTRIES, entryById, type AtmosphereEntry } from './atmosphere';
+import { aligned, atLevel, collect, initialWind, LEVELS, rollRareEncounter, rotate, unlocked, visited, type Wind } from './wind';
 import './cloud.css';
 
 export function createWindStore(player?: string) {
@@ -32,9 +33,10 @@ export function createWindStore(player?: string) {
     }
   } catch { /* private session */ }
   return create<{
-    wind: Wind; tickets: readonly number[]; turn(i: number): void; catchRare(): void; travel(i: number): void;
+    wind: Wind; tickets: readonly number[]; bonus: AtmosphereEntry | null; huntResult: 'hit' | 'miss' | null;
+    turn(i: number): void; catchRare(): void; huntAgain(): void; travel(i: number): void;
   }>((set) => ({
-    wind: initialWind(count), tickets: savedTickets,
+    wind: initialWind(count), tickets: savedTickets, bonus: null, huntResult: null,
     turn: i => set(({ wind }) => ({ wind: rotate(wind, i) })),
     catchRare: () => set(({ wind }) => {
       const next = collect(wind);
@@ -45,6 +47,15 @@ export function createWindStore(player?: string) {
         } catch { /* Keep the session playable. */ }
       }
       return { wind: next };
+    }),
+    huntAgain: () => set(({ wind, tickets }) => {
+      if (!visited(wind) || tickets[wind.level] === 0) return { wind, tickets, bonus: null, huntResult: 'miss' as const };
+      const nextTickets = tickets.map((count, index) => index === wind.level ? count - 1 : count);
+      try { if (ticketKey) localStorage.setItem(ticketKey, JSON.stringify(nextTickets)); } catch { /* Keep the session playable. */ }
+      if (!rollRareEncounter(LEVELS[wind.level]!.rareChance)) return { wind, tickets: nextTickets, bonus: null, huntResult: 'miss' as const };
+      const candidates = ATMOSPHERE_ENTRIES.filter(entry => entry.cloudLayer === LEVELS[wind.level]!.id && entry.rarity !== 'common');
+      const bonus = candidates[Math.floor(Math.random() * candidates.length)] ?? null;
+      return { wind, tickets: nextTickets, bonus, huntResult: bonus ? 'hit' as const : 'miss' as const };
     }),
     travel: i => set(({ wind, tickets }) => {
       if (!unlocked(wind.collected, i) || tickets[i] === 0) return { wind, tickets };
@@ -60,9 +71,10 @@ const directions = ['↑', '→', '↓', '←'];
 const words = ['lên', 'phải', 'xuống', 'trái'];
 
 export function CloudHud({ useWind }: Props) {
-  const { wind, tickets, turn, travel, catchRare } = useWind();
+  const { wind, tickets, bonus, huntResult, turn, travel, catchRare, huntAgain } = useWind();
   const { level, vanes, collected } = wind;
   const stage = LEVELS[level]!;
+  const atmosphere = stage.atmosphereIds.map(entryById).filter(Boolean);
   const fly = useUi(s => s.fly);
   const busy = useUi(s => !!s.flight || s.panel !== 'none');
   const back = useRef<HTMLButtonElement>(null);
@@ -81,7 +93,7 @@ export function CloudHud({ useWind }: Props) {
       <button ref={back} aria-label="Về đảo" onClick={() => fly('home')} title="Về đảo (Esc)">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
       </button>
-      <div><h1>{stage.name}</h1><p>{stage.sky} · {stage.altitude}</p></div>
+      <div><h1>{stage.name}</h1><p>{stage.sky} · {stage.altitude}</p><small className="cloud-atmosphere-hint">{atmosphere[0]?.formula} · {atmosphere[0]?.clue}</small></div>
     </div>
     <nav className="cloud-levels cloud-wood" aria-label="Tầng mây">
       {LEVELS.map(({ name, id, rare }, i) => <button key={id} disabled={!unlocked(collected, i)}
@@ -93,11 +105,11 @@ export function CloudHud({ useWind }: Props) {
       </button>)}
     </nav>
     <section className="cloud-task cloud-wood" aria-label="Trạm gió">
-      <div className="cloud-resource" aria-label={'Vé ' + stage.name}><strong>Vé {tickets[level]}</strong><small> · {wind.turnsLeft} lượt xoay</small></div>
+      <div className="cloud-resource" aria-label={'Vé ' + stage.name}><strong>Vé {tickets[level] ?? 0}</strong><small> · {wind.turnsLeft} lượt xoay</small></div>
       {aligned(wind) ? <>
-        <div role="status"><strong>{stage.rare}</strong><p>{visited(wind) ? 'Đã sưu tầm · ' + collected + '/3' : 'Quái hiếm đã xuất hiện trên đài gió!'}</p></div>
+        <div role="status"><strong>{bonus ? bonus.vietnameseName : stage.rare}</strong><p>{visited(wind) ? (bonus ? bonus.formula + ' · đã ghi vào sổ' : huntResult === 'miss' ? 'Gió đã tan, chưa gặp chất hiếm.' : 'Đã sưu tầm · ' + collected + '/3') : 'Quái hiếm đã xuất hiện trên đài gió!'}</p></div>
         {!visited(wind) ? <button className="cloud-cta" onClick={catchRare}>Thu phục</button> :
-          level < 2 && <button className="cloud-cta" onClick={() => travel(level + 1)}>Đến {LEVELS[level + 1]!.name}</button>}
+          <>{(tickets[level] ?? 0) > 0 && <button className="cloud-cta" onClick={huntAgain}>Săn chất hiếm · {Math.round(stage.rareChance * 100)}%</button>}{level < 2 && <button className="cloud-cta" onClick={() => travel(level + 1)}>Đến {LEVELS[level + 1]!.name}</button>}</>}
       </> : <>
         <div>
           <strong>Chỉnh hướng gió</strong>

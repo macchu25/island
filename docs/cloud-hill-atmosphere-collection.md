@@ -79,12 +79,12 @@ Phân biệt rõ chất khí, hợp chất, gốc tự do, ion và tinh thể tr
 - [x] Thêm dữ liệu ban đầu cho Xe, OCS, CH₃I, HNO₃·3H₂O, H₂O₂, NO₂, N₂O₅ và O₃.
 - [x] Thêm vé theo từng tầng và giới hạn lượt xoay cho mỗi lượt chơi. Luật hiện tại là 12 / 10 / 8 lượt.
 - [x] Tăng độ hiếm theo tầng ở dữ liệu cấu hình với 10% / 20% / 35%.
-- [ ] Nối mục chất vào quái và điều kiện xuất hiện theo thời tiết.
-- [ ] Áp dụng tỉ lệ gặp quái hiếm 10% / 20% / 35% vào lượt săn thực tế.
+- [x] Nối mỗi tầng mây với nhóm chất và điều kiện thời tiết tương ứng. HUD đã hiện chất đại diện và gợi ý săn.
+- [x] Áp dụng tỉ lệ gặp quái hiếm 10% / 20% / 35% vào lượt săn chất hiếm bổ sung sau khi thu phục quái tầng.
 - [ ] Thêm giao diện Sổ Khí Quyển với mục đã mở và mục khóa.
 - [ ] Lưu bộ sưu tập vào tài khoản máy chủ.
 - [ ] Nối cửa hàng vé với Xu trong game.
 - [ ] Tích hợp nạp tiền thật qua hệ thống thanh toán sau khi có backend kinh tế riêng.
-- [ ] Bổ sung các chất còn lại trong danh sách 34 ứng viên.
+- [x] Bổ sung đủ 34 chất trong registry khí quyển.
 - [ ] Viết test cho điều kiện, tỉ lệ và trạng thái sưu tập.
 
