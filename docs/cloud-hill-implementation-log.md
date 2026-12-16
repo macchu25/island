@@ -28,3 +28,9 @@
 - Bổ sung test API cho vé, bộ sưu tập và giao dịch.
 
 Các phần thanh toán thật được để sau vì repo hiện chưa có nhà cung cấp hoặc hợp đồng thanh toán để tích hợp an toàn.
+
+## Kế hoạch tiếp theo
+
+- Đã tạo [cloud-hill-events-plan.md](cloud-hill-events-plan.md) cho chuỗi Sự kiện Khí Quyển toàn game.
+- Event được tách khỏi Đồi Mây và không trùng với chức năng lai tạo trong phòng thí nghiệm.
+- Kế hoạch gồm 15 event, hệ thống điểm, bảng xếp hạng, phần thưởng và 5 giai đoạn triển khai.
