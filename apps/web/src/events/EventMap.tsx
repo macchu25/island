@@ -9,7 +9,6 @@ export function EventMap({ index }: { index: number }) {
   const renderer = useRef<WebGLRenderer | null>(null);
   useLayoutEffect(() => {
     const gl = new WebGLRenderer({ canvas: canvas.current!, antialias: true });
-    gl.setSize(1600, 800, false);
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = PCFShadowMap;
     renderer.current = gl;
@@ -26,7 +25,7 @@ export function EventMap({ index }: { index: number }) {
     sun.shadow.normalBias = .035;
     sun.shadow.bias = -.0002;
     const rng = randomSequence(421);
-    const plane = new PlaneGeometry(27, 22, 88, 72).toNonIndexed();
+    const plane = new PlaneGeometry(52, 48, 168, 156).toNonIndexed();
     const pos = plane.getAttribute('position');
     const colors: number[] = [];
     const [, , water, , glint] = maps[index]!;
@@ -36,7 +35,7 @@ export function EventMap({ index }: { index: number }) {
       const wave = Math.sin(z*2 + Math.sin(x*.7)) + Math.cos(x*1.1+z*.86);
       const value = lava ? Math.max(0, 1 - Math.abs(wave)*4) : .06 + .04*wave;
       const tint = new Color(water).lerp(new Color(glint), value + rng()*.054)
-        .multiplyScalar((.68 + rng()*.22) * (1.18 - (x*x+z*z)*.0029));
+        .multiplyScalar((.68 + rng()*.22) * Math.max(.48, 1.18 - (x*x+z*z)*.0029));
       for (let k=0;k<3;k++) colors.push(tint.r,tint.g,tint.b);
     }
     plane.setAttribute('color', new Float32BufferAttribute(colors,3));
@@ -52,8 +51,28 @@ export function EventMap({ index }: { index: number }) {
     const camera = new OrthographicCamera(-12,12,6,-6,.1,90);
     camera.position.set(0,20,20);
     camera.lookAt(0,0,0);
-    renderer.current!.render(scene,camera);
+    const gl = renderer.current!;
+    const surface = gl.domElement;
+    function draw() {
+      const { clientWidth: width, clientHeight: height } = surface;
+      if (!width || !height) return;
+      // Project the DOM hit areas with the same scale as the orthographic camera.
+      const unit = Math.min(width / 24, height / 13);
+      surface.parentElement!.style.setProperty('--map-unit', unit + 'px');
+      camera.left = -width / (2 * unit);
+      camera.right = -camera.left;
+      camera.top = height / (2 * unit);
+      camera.bottom = -camera.top;
+      camera.updateProjectionMatrix();
+      gl.setPixelRatio(Math.min(window.devicePixelRatio, Math.sqrt(3200000 / (width * height))));
+      gl.setSize(width, height, false);
+      gl.render(scene, camera);
+    }
+    const observer = new ResizeObserver(draw);
+    observer.observe(surface);
+    draw();
     return () => {
+      observer.disconnect();
       sun.shadow.dispose();
       plane.dispose();
       sea.material.dispose();

@@ -16,7 +16,9 @@ test('practice hail from home, score and close', async ({ page }) => {
   await expect(picker.locator('option')).toHaveCount(15);
   for (let i = 1; i <= 15; i++) {
     await picker.selectOption(String(i % 15));
-    await expect(dialog.locator('canvas')).toBeVisible();
+    const canvas = dialog.locator('canvas');
+    await expect(canvas).toBeVisible();
+    expect(await canvas.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
     if (process.env.HAIL_SHOTS) await dialog.screenshot({ path: '.superpowers/map-' + i + '.png' });
   }
   await dialog.getByText('Bắt đầu luyện tập').click();

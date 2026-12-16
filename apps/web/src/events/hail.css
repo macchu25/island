@@ -4,19 +4,32 @@
   box-shadow: inset 0 2px #fff8d6, 0 3px #49290f; border-radius: 16px; padding: 9px 20px;
 }
 .hail-launch { position: absolute; pointer-events: auto; top: 22px; left: 50%; transform: translateX(-50%); }
-.hail { margin: auto; pointer-events: auto; width: min(1060px, 94vw, 130vh); max-height: 94vh; overflow: auto;
-  border-radius: 26px; border: 3px solid #edbb68; color: #f3fcff; padding: 20px;
-  background: radial-gradient(ellipse at 50% 30%,#287399,#112b50 66%,#101f39); box-shadow: 0 18px 60px #00152ca8; }
-.hail::backdrop { background: #081d3b99; backdrop-filter: blur(5px); }
-.hail header, .hail-score { display: flex; align-items: center; justify-content: space-between; }
-.hail h2 { font-size: 25px; font-weight: 800; }
+.hail {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  pointer-events: auto; margin: 0; padding: 0; border: 0; overflow: hidden;
+  background: #18365a; color: #fff5d9;
+}
+.hail header, .hail footer, .hail-score, .hail-time { position: absolute; z-index: 1; }
+.hail header { inset: 22px 24px auto; display: flex; align-items: start; justify-content: space-between; pointer-events: none; }
+.hail header > *, .hail footer, .hail-score {
+  pointer-events: auto; border: 2px solid #f2c56a; border-radius: 23px;
+  background: linear-gradient(#704627,#472913); box-shadow: inset 0 0 0 2px #3b210e, 0 5px 14px #18243952;
+  padding: 12px 20px;
+}
+.hail header div { display: grid; grid-template-columns: auto 1fr; column-gap: 12px; padding-left: 10px; }
+.hail header button {
+  grid-row: span 2; border-radius: 50%; background: #ffefc6; color: #542e13;
+  border: 2px solid #edb964; font-size: 26px; width: 48px; height: 48px;
+}
+.hail h2 { font-size: 20px; font-weight: 800; line-height: 1.2; }
 .hail small, .hail-score b { color: #ffe193; letter-spacing: .07em; }
-.hail header button { border-radius: 50%; background: #102c49; border: 1px solid #82bedc; font-size: 24px; width: 40px; }
-.hail-score { margin-top: 10px; }
-.hail select { background: #143555; border: 1px solid #88bcce; padding: 9px; border-radius: 12px; max-width: 40%; }
-.hail-field { position: relative; aspect-ratio: 2; margin: 10px 0; overflow: hidden; border-radius: 16px; }
-.hail-field canvas { width: 100%; height: 100%; }
-.hail-field button { position: absolute; width: 10%; height: 14%; transform: translate(-50%,-50%); display: grid;
+.hail select { color: #fff2cd; font-weight: 700; cursor: pointer; }
+.hail option { background: #492811; }
+.hail-score, .hail footer { display: flex; align-items: center; gap: 18px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.hail-score { top: 22px; }
+.hail-field { position: absolute; inset: 0; overflow: hidden; }
+.hail-field canvas { width: 100%; height: 100%; display: block; }
+.hail-field button { position: absolute; width: calc(2.4 * var(--map-unit)); height: calc(1.68 * var(--map-unit)); transform: translate(-50%,-50%); display: grid;
   place-items: center; align-content: center; border-radius: 50%; color: white; text-shadow: 0 1px 3px #123; }
 .hail-field button:disabled { cursor: default; opacity: 1; }
 .hail-field button:enabled:hover { outline: 3px solid white; background: #285f8855; }
@@ -26,12 +39,14 @@
 .hail-field [data-lit=true] i { opacity: 1; }
 .hail-field [data-rare=true] { background: #704288; border-color: #ffd081; }
 .hail-field [data-rare=true] i { filter: hue-rotate(85deg); }
-.hail-time { height: 4px; background: #75f9ed; transform-origin: left; animation: hail-drain linear forwards; }
+.hail-time { inset: 0 0 auto; height: 6px; background: #75f9ed; transform-origin: left; animation: hail-drain linear forwards; }
 @keyframes hail-drain { to { transform: scaleX(0); } }
-.hail footer { text-align: center; margin-top: 16px; }
-.hail footer p { font-size: 14px; color: #b6daeb; margin: 5px 0; }
-.hail footer button { margin-top: 10px; }
-.hail footer strong + button { margin-left: 20px; }
+.hail footer { bottom: 22px; }
+.hail footer p { font-size: 14px; color: #ffe3ad; margin: 3px 0; }
+@media (max-width: 960px) {
+  .hail-score { top: 110px; }
+  .hail footer { white-space: normal; width: max-content; max-width: 96%; }
+}
 .hail-field button[data-lit=true] { box-shadow: 0 0 16px #bff; }
 .hail-field button[data-rare=true] { box-shadow: 0 0 18px #ffc457; }
 .event-air { position:absolute; inset:0; pointer-events:none; overflow:hidden; box-shadow: inset 0 0 40px #06143c66; }
