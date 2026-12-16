@@ -44,6 +44,19 @@
 .cloud-task { left: 50%; transform: translateX(-50%); bottom: 22px; gap: 21px; padding: 13px 20px; white-space: nowrap; }
 .cloud-resource { position: absolute; right: 16px; top: -30px; padding: 5px 11px; border-radius: 10px 10px 0 0; background: #392315; color: #ffe9a7; border: 1px solid #b67e3d; font-size: 13px; }
 .cloud-resource small { color: #f7d8a0; }
+.cloud-journal-button { position: fixed; left: 24px; bottom: 22px; z-index: 7; padding: 9px 13px; color: #fff0bd; border: 1px solid #ba7b38; border-radius: 12px; font-weight: 800; pointer-events: auto; }
+.cloud-journal-button b { margin-left: 7px; color: #a8ffe8; }
+.cloud-journal { position: fixed; z-index: 10; left: 24px; bottom: 70px; width: min(410px, calc(100vw - 48px)); max-height: min(62vh, 520px); padding: 14px; overflow: auto; border: 1px solid #db9b4a; border-radius: 16px; pointer-events: auto; }
+.cloud-journal-title { display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+.cloud-journal-title button { border: 0; color: #ffe8af; background: transparent; font-size: 24px; cursor: pointer; }
+.cloud-journal > p { color: #f9dfaa; font-size: 12px; }
+.cloud-journal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cloud-journal-card { min-height: 86px; padding: 9px; border: 1px solid #97663f; border-radius: 10px; background: #2a1a188f; color: #d1b887; }
+.cloud-journal-card.known { border-color: #54d9c1; color: #fff2bb; background: #204b548c; }
+.cloud-journal-card strong, .cloud-journal-card span, .cloud-journal-card small { display: block; }
+.cloud-journal-card strong { font-size: 17px; color: #a8ffe8; }
+.cloud-journal-card span { font-weight: 700; font-size: 12px; }
+.cloud-journal-card small { margin-top: 4px; font-size: 10px; line-height: 1.25; }
 .cloud-discovery { position: fixed; z-index: 8; left: 50%; top: 50%; width: min(390px, calc(100vw - 36px)); padding: 18px 22px 16px; transform: translate(-50%, -50%) rotateX(78deg) scale(.72); transform-origin: center; overflow: hidden; border: 2px solid #ffe38a; border-radius: 20px; color: #fff6d1; background: linear-gradient(145deg, #5b2c69 0%, #221c4c 58%, #0d5264 100%); box-shadow: 0 20px 70px #07142dbd, inset 0 0 0 2px #b66ee06b; animation: cloud-card-flip 720ms cubic-bezier(.2,.84,.27,1.2) both; pointer-events: none; }
 .cloud-discovery-shine { position: absolute; inset: -45% -25%; background: linear-gradient(105deg, transparent 38%, #fff9c955 48%, #fff 52%, transparent 61%); transform: translateX(-65%) rotate(12deg); animation: cloud-card-shine 1.4s 260ms ease-out both; }
 .cloud-discovery-top, .cloud-discovery-foot, .cloud-discovery h2, .cloud-discovery p, .cloud-discovery small, .cloud-discovery-formula { position: relative; }

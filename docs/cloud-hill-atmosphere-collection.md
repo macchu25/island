@@ -81,7 +81,8 @@ Phân biệt rõ chất khí, hợp chất, gốc tự do, ion và tinh thể tr
 - [x] Tăng độ hiếm theo tầng ở dữ liệu cấu hình với 10% / 20% / 35%.
 - [x] Nối mỗi tầng mây với nhóm chất và điều kiện thời tiết tương ứng. HUD đã hiện chất đại diện và gợi ý săn.
 - [x] Áp dụng tỉ lệ gặp quái hiếm 10% / 20% / 35% vào lượt săn chất hiếm bổ sung sau khi thu phục quái tầng.
-- [ ] Thêm giao diện Sổ Khí Quyển với mục đã mở và mục khóa.
+- [x] Thêm giao diện Sổ Khí Quyển với mục đã mở và mục khóa.
+- [x] Lưu bộ sưu tập trong phiên trình duyệt theo người chơi để không mất khi quay lại Đồi Mây.
 - [ ] Lưu bộ sưu tập vào tài khoản máy chủ.
 - [ ] Nối cửa hàng vé với Xu trong game.
 - [ ] Tích hợp nạp tiền thật qua hệ thống thanh toán sau khi có backend kinh tế riêng.

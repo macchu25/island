@@ -24,6 +24,7 @@ export function createWindStore(player?: string) {
   const ticketKey = player ? 'chemimon.cloud.tickets.v1.' + player : null;
   let count = null;
   let savedTickets = [3, 3, 3];
+  let savedCollection: string[] = [];
   try { if (key) count = localStorage.getItem(key); } catch { /* private session */ }
   try {
     const raw = ticketKey ? localStorage.getItem(ticketKey) : null;
@@ -32,11 +33,16 @@ export function createWindStore(player?: string) {
       if (Array.isArray(parsed) && parsed.length === LEVELS.length && parsed.every(n => Number.isInteger(n) && n >= 0 && n <= 9)) savedTickets = parsed;
     }
   } catch { /* private session */ }
+  try {
+    const raw = player ? localStorage.getItem('chemimon.cloud.collection.v1.' + player) : null;
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed) && parsed.every(id => typeof id === 'string')) savedCollection = parsed;
+  } catch { /* private session */ }
   return create<{
-    wind: Wind; tickets: readonly number[]; bonus: AtmosphereEntry | null; huntResult: 'hit' | 'miss' | null;
+    wind: Wind; tickets: readonly number[]; collection: readonly string[]; bonus: AtmosphereEntry | null; huntResult: 'hit' | 'miss' | null;
     turn(i: number): void; catchRare(): void; huntAgain(): void; travel(i: number): void;
   }>((set) => ({
-    wind: initialWind(count), tickets: savedTickets, bonus: null, huntResult: null,
+    wind: initialWind(count), tickets: savedTickets, collection: savedCollection, bonus: null, huntResult: null,
     turn: i => set(({ wind }) => ({ wind: rotate(wind, i) })),
     catchRare: () => set(({ wind }) => {
       const next = collect(wind);
@@ -48,14 +54,16 @@ export function createWindStore(player?: string) {
       }
       return { wind: next };
     }),
-    huntAgain: () => set(({ wind, tickets }) => {
+    huntAgain: () => set(({ wind, tickets, collection }) => {
       if (!visited(wind) || tickets[wind.level] === 0) return { wind, tickets, bonus: null, huntResult: 'miss' as const };
       const nextTickets = tickets.map((count, index) => index === wind.level ? count - 1 : count);
       try { if (ticketKey) localStorage.setItem(ticketKey, JSON.stringify(nextTickets)); } catch { /* Keep the session playable. */ }
       if (!rollRareEncounter(LEVELS[wind.level]!.rareChance)) return { wind, tickets: nextTickets, bonus: null, huntResult: 'miss' as const };
       const candidates = ATMOSPHERE_ENTRIES.filter(entry => entry.cloudLayer === LEVELS[wind.level]!.id && entry.rarity !== 'common');
       const bonus = candidates[Math.floor(Math.random() * candidates.length)] ?? null;
-      return { wind, tickets: nextTickets, bonus, huntResult: bonus ? 'hit' as const : 'miss' as const };
+      const nextCollection = bonus && !collection.includes(bonus.id) ? [...collection, bonus.id] : collection;
+      try { if (ticketKey) localStorage.setItem('chemimon.cloud.collection.v1.' + player, JSON.stringify(nextCollection)); } catch { /* Keep the session playable. */ }
+      return { wind, tickets: nextTickets, collection: nextCollection, bonus, huntResult: bonus ? 'hit' as const : 'miss' as const };
     }),
     travel: i => set(({ wind, tickets }) => {
       if (!unlocked(wind.collected, i) || tickets[i] === 0) return { wind, tickets };
@@ -71,7 +79,8 @@ const directions = ['↑', '→', '↓', '←'];
 const words = ['lên', 'phải', 'xuống', 'trái'];
 
 export function CloudHud({ useWind }: Props) {
-  const { wind, tickets, bonus, huntResult, turn, travel, catchRare, huntAgain } = useWind();
+  const { wind, tickets, collection, bonus, huntResult, turn, travel, catchRare, huntAgain } = useWind();
+  const [journalOpen, setJournalOpen] = useState(false);
   const { level, vanes, collected } = wind;
   const stage = LEVELS[level]!;
   const atmosphere = stage.atmosphereIds.map(entryById).filter(Boolean);
@@ -89,6 +98,15 @@ export function CloudHud({ useWind }: Props) {
   }, [busy, fly]);
 
   return <div className="map-ui cloud-ui" data-testid="cloud-hud">
+    <button className="cloud-journal-button cloud-wood" onClick={() => setJournalOpen(open => !open)}>Sổ khí quyển <b>{collection.length}/34</b></button>
+    {journalOpen && <aside className="cloud-journal cloud-wood" aria-label="Sổ khí quyển">
+      <div className="cloud-journal-title"><strong>Sổ khí quyển</strong><button aria-label="Đóng sổ khí quyển" onClick={() => setJournalOpen(false)}>×</button></div>
+      <p>Những chất gặp trong các tầng mây.</p>
+      <div className="cloud-journal-grid">{ATMOSPHERE_ENTRIES.map(entry => {
+        const known = collection.includes(entry.id);
+        return <div key={entry.id} className={known ? 'cloud-journal-card known' : 'cloud-journal-card'}><strong>{known ? entry.formula : '???'}</strong><span>{known ? entry.vietnameseName : 'Chưa khám phá'}</span><small>{known ? entry.practicalUse : entry.clue}</small></div>;
+      })}</div>
+    </aside>}
     {bonus && <article key={bonus.id} className="cloud-discovery" role="status" aria-label={'Đã săn được ' + bonus.vietnameseName}>
       <div className="cloud-discovery-shine" />
       <div className="cloud-discovery-top"><span>SỔ KHÍ QUYỂN</span><b>CỰC HIẾM</b></div>
