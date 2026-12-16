@@ -108,4 +108,24 @@ describe('the ground material of the mining island', () => {
     // Two programs: the mining island's shader is not the home island's.
     expect(meadow.customProgramCacheKey()).not.toBe(plain.customProgramCacheKey());
   });
+
+  it('maps the home island\'s rock from three sides, so a cliff shows no drawn-out streaks', () => {
+    const compile = (m: MeshStandardMaterial) => {
+      const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <begin_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <normal_fragment_maps>' };
+      m.onBeforeCompile(shader as never, null as never);
+      return shader;
+    };
+    const plain = compile(terrainMaterial());
+    const home = compile(terrainMaterial({ meadow: true }));
+    expect(plain.fragmentShader).not.toContain('cliff');
+    expect(plain.vertexShader).not.toContain('vGroundN');
+    expect(home.vertexShader).toContain('vGroundN = mat3( modelMatrix ) * normal;');
+    // Colour and relief: one lookup per side each, all inside a branch that needs rock in the file's weights.
+    for (const map of ['tRock', 'nRock']) for (const side of ['cliffX', 'cliffY', 'cliffZ']) expect(home.fragmentShader).toContain(`${side}( ${map}, cliffP )`);
+    expect(home.fragmentShader).toContain('if ( vSplat.x > 0.004 ) {');
+    // The line between grass and rock also changes with height; the noise from above alone is gone.
+    expect(home.fragmentShader).toContain('vGround + vGroundY * vec2(');
+    expect(home.fragmentShader.match(/float wobble =/g)).toHaveLength(1);
+    expect(home.fragmentShader.match(/wRock = clamp\( wRock \* \( 1.0 - 0.75 \* cliffMoss \)/g)).toHaveLength(1);
+  });
 });

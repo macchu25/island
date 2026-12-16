@@ -11,8 +11,8 @@ The terrain recipe loads this file (it is not run on its own) and calls:
   avenue_lamp(env, x, z, y, yaw), path_marker(env, x, z, y, yaw), gate_arch(env, x, z, y, yaw),
   pergola(env, x, z, y, yaw), fork_planter(env, x, z, y, yaw), signpost(env, x, z, y, yaw), bench(env, x, z, y, yaw)
 
-Kinds of bridge: 'arch' (stone, two round arches on a pier with cutwaters), 'covered' (timber, slate gable roof,
-lattice sides) and 'suspension' (stone gate towers, brass chains, a sagging plank deck).
+Kinds of bridge: 'arch' (stone, two round arches on a pier with cutwaters), 'humpback' (open timber, a curved deck on
+bowed beams between stone piers) and 'suspension' (stone gate towers, rope cables, a sagging plank deck).
 
 Gorge versions (round 5): when bp['depth'] (the deck ends' height above the river's water) is GORGE or more, the
 bridge crosses a gorge level from rim to rim (set e0 = e1 = the road's height on the rims):
@@ -20,7 +20,7 @@ bridge crosses a gorge level from rim to rim (set e0 = e1 = the road's height on
                 down to the rock, abutment blocks where the gorge walls meet the rims, a nearly level deck
   'suspension'  gate towers on the rims (found from env.height, so the two may stand at different distances), the
                 deck hanging free between them with a slight sag (GORGE_SAG), chains anchored behind the towers
-  'covered'     has no gorge version: it raises when bp['depth'] >= GORGE.
+  'humpback'    has no gorge version: it raises when bp['depth'] >= GORGE.
 
 `bp` is a crossing of plan_bridges(): x, z (centre), tx, tz (unit direction along the deck), half (half length),
 e0, e1 (deck end heights at a = -half and a = +half, the ground there + 0.05), and optional depth (see above).
@@ -30,9 +30,10 @@ e0, e1 (deck end heights at a = -half and a = +half, the ground there + 0.05), a
   G          the report group of every part (the recipe's woodwork node: 'pier')
   height     (x, z) -> ground height, the ground dug under the bridges included
   river_at   (x, z) -> (distance to the river's centre line, water surface there, half width there)
+  free       (x, z) -> True where a wing wall may stand: off the plots, the roads, the water and other bridges
   glows      a list: every lantern appends dict(kind='lantern', x, y, z) in three.js axes (y up)
   put        (kind, x, z, y, yaw, scale) -> a scatter copy, or None to skip them. Kinds used: flowers_w, flowers_y,
-             flowers_p (covered bridge boxes, pergola, planter), bush_a, bush_b (pergola), broad_a (planter tree)
+             flowers_p (humpback bridge boxes, pergola, planter), bush_a, bush_b (pergola), broad_a (planter tree)
 
 Axes: x, z are three.js ground axes; a vertex is written as Blender (x, -z, height). Along a bridge, `a` runs along
 (tx, tz) from -half to +half and `b` runs across it, positive towards (-tz, tx).
@@ -47,7 +48,7 @@ from mathutils import Vector
 
 KINDS = {
     'arch': dict(clear=2.48, reach=2.1, tris=3500, gorge=True),
-    'covered': dict(clear=2.44, reach=1.75, tris=3200, gorge=False),
+    'humpback': dict(clear=2.3, reach=1.75, tris=3200, gorge=False),
     'suspension': dict(clear=2.36, reach=1.75, tris=3500, gorge=True),
 }
 GORGE = 2.0             # bp['depth'] from this up: the gorge version
@@ -71,7 +72,7 @@ def _smooth(e0, e1, x):
 
 
 ARCH_RISE = 0.75        # the stone bridge's hump (at most 0.22 x its half length)
-COVER_RISE = 0.3
+HUMP_RISE = 0.62
 SUSP_LIFT, SUSP_SAG = 0.32, 0.14
 
 
@@ -95,8 +96,8 @@ def deck_top(kind, bp):
     if kind == 'arch':
         rise = min(ARCH_RISE, 0.22 * half)
         return lambda a: _chord(bp, a) + rise * (1 - (a / half) ** 2)
-    if kind == 'covered':
-        return lambda a: _chord(bp, a) + COVER_RISE * (1 - (a / half) ** 2)
+    if kind == 'humpback':
+        return lambda a: _chord(bp, a) + HUMP_RISE * (1 - (a / half) ** 2)
     if kind == 'suspension':
         at = tower_at(bp)
 
@@ -167,12 +168,42 @@ def hexa(env, pts, mkey, name='part'):
     return _solid(env, name, pts, faces, mkey)
 
 
-def beam(env, F, a0, a1, b, h0, h1, w, t, mkey, name='beam'):
-    """A beam along the bridge from (a0, b, h0) to (a1, b, h1) (its centre line), w across, t tall."""
+BOARDS = 5               # boards side by side in one tile of the timber texture, their grain along v
+
+
+def board_uv(o):
+    """UVs for a piece of timber cut from one board: the grain runs along o['grain'] (a world direction), and every
+    side shows the inside of a single board (a box projection would draw the joints of several boards across it)."""
+    ax = Vector(o['grain']).normalized()
+    me, tile = o.data, o.get('tile', 0.0) or 1.0
+    if not me.uv_layers:
+        me.uv_layers.new(name='UVMap')
+    uv = me.uv_layers.active.data
+    c = sum((v.co for v in me.vertices), Vector()) / len(me.vertices)
+    key = abs(math.sin(c.x * 12.9898 + c.y * 78.233 + c.z * 37.7)) * 43758.5453
+    board, shift = int(key) % BOARDS, key % 1.0
+    for p in me.polygons:
+        end = abs(p.normal.dot(ax)) > 0.7                     # the sawn end: any direction across the piece
+        along = (Vector((0.0, 0.0, 1.0)) if abs(p.normal.z) < 0.7 else Vector((1.0, 0.0, 0.0))) if end else ax
+        perp = p.normal.cross(along).normalized()
+        q = [(me.vertices[me.loops[li].vertex_index].co - c) for li in p.loop_indices]
+        t = [v.dot(perp) for v in q]
+        lo, span = min(t), (max(t) - min(t)) or 1.0
+        width = min(0.84, span / tile * BOARDS)
+        for li, v, tt in zip(p.loop_indices, q, t):
+            uv[li].uv = ((board + 0.08 + width * (tt - lo) / span) / BOARDS, v.dot(along) / tile * 0.9 + shift)
+
+
+def beam(env, F, a0, a1, b, h0, h1, w, t, mkey, name='beam', grain=None):
+    """A beam along the bridge from (a0, b, h0) to (a1, b, h1) (its centre line), w across, t tall. `grain`: 'a' along
+    the bridge, 'b' across it (board_uv); None is the plain box projection."""
     p = []
     for hh in (-t / 2, t / 2):
         p += [F.P(a0, b - w / 2, h0 + hh), F.P(a1, b - w / 2, h1 + hh), F.P(a1, b + w / 2, h1 + hh), F.P(a0, b + w / 2, h0 + hh)]
-    return hexa(env, p, mkey, name)
+    o = hexa(env, p, mkey, name)
+    if grain:
+        o['grain'] = list((F.P(a1, b, h1) - F.P(a0, b, h0)) if grain == 'a' else (F.P(a0, b + 1.0, h0) - F.P(a0, b, h0)))
+    return o
 
 
 def rail(env, F, a0, a1, b0, b1, h0, h1, t, mkey, name='rail'):
@@ -205,6 +236,40 @@ def lantern(env, x, z, y, hang=0.0, size=1.0):
     if hang:
         C.box((x, -z, y + 0.3 * s + hang / 2), (0.03, 0.03, hang), 'iron', G)
     env.glows.append(dict(kind='lantern', x=round(x, 4), y=round(y, 4), z=round(z, 4)))
+
+
+def wing(env, F, a0, b0, h0, sgn, sb, length, splay, thick=0.34):
+    """A low wall that carries a bridge's end into the land: from (a0, b0) outward along the road's line turned `splay`
+    degrees away from it, its top falling from h0 into the grass, a coping on it. Stops where the ground is not free,
+    rises over h0 or drops more than 1.5 below it.
+    Returns its length (0 when there is no room)."""
+    c, t = math.cos(math.radians(splay)), math.sin(math.radians(splay))
+    at = lambda q, w: F.xz(a0 + sgn * (c * q - t * w), b0 + sb * (t * q + c * w))
+    reach, q = 0.0, 0.3
+    while q <= length + 1e-6:
+        ground = env.height(*at(q, thick / 2))
+        if not (env.free(*at(q, 0.0)) and env.free(*at(q, thick))) or not h0 - 1.5 < ground < h0 - 0.05:
+            break
+        reach = q
+        q += 0.1
+    if reach < 0.5:
+        return 0.0
+    k = max(2, int(math.ceil(reach / 0.45)))
+    low = lambda q: min(env.height(*at(q, w)) for w in (-0.1, thick / 2, thick + 0.1))
+    high = lambda q: max(env.height(*at(q, w)) for w in (0.0, thick))
+    end = high(reach) + 0.2
+    tops = [max(h0 + (min(h0, end) - h0) * _smooth(0.0, 1.0, i / k), high(reach * i / k) + 0.15) for i in range(k + 1)]   # never under the bank
+    for i in range(k):
+        q0, q1 = reach * i / k, reach * (i + 1) / k
+        for lo0, lo1, hi, w0, w1, mkey in ((low(q0) - 0.35, low(q1) - 0.35, 0.0, 0.0, thick, 'rim'), (None, None, 0.09, -0.05, thick + 0.05, 'coping')):
+            base = (lo0, lo1) if lo0 is not None else (tops[i] - 0.01, tops[i + 1] - 0.01)
+            pts = []
+            for hs in (base, (tops[i] + hi, tops[i + 1] + hi)):
+                for q, w, h in ((q0, w0, hs[0]), (q1, w0, hs[1]), (q1, w1, hs[1]), (q0, w1, hs[0])):
+                    x, z = at(q, w)
+                    pts.append(Vector((x, -z, h)))
+            hexa(env, pts, mkey, 'wing')
+    return reach
 
 
 def _record(F, bp, top, clear, under, ends_ground, **counts):
@@ -264,28 +329,26 @@ def _arch_deck(env, F, top, half, deck_a):
     cob = [(a, top(a)) for a in deck_a] + [(a, top(a) - ARCH_CO - 0.03) for a in reversed(deck_a)]
     clear = ARCH_W - 2 * PARA_T
     side_prism(env, F, cob, -clear / 2 - 0.01, clear / 2 + 0.01, 'cobble', 'arch_deck')
-    # string course, parapets and their coping
+    # parapets and their coping
     for sgn in (-1, 1):
         b_in, b_out = sgn * (ARCH_W / 2 - PARA_T), sgn * ARCH_W / 2
         inner = [a for a in deck_a if abs(a) <= half - 0.18]
         par = [(a, top(a) + PARA_H) for a in inner] + [(a, top(a) - 0.12) for a in reversed(inner)]
         side_prism(env, F, par, b_in, b_out, 'rim', 'arch_parapet')
         cope = [(a, top(a) + PARA_H + 0.07) for a in inner] + [(a, top(a) + PARA_H - 0.01) for a in reversed(inner)]
-        side_prism(env, F, cope, b_in - sgn * 0.04, b_out + sgn * 0.05, 'slabs', 'arch_coping')
-        band = [(a, top(a) - ARCH_CO + 0.0) for a in deck_a] + [(a, top(a) - ARCH_CO - 0.12) for a in reversed(deck_a)]
-        side_prism(env, F, band, b_out - sgn * 0.02, b_out + sgn * 0.07, 'slabs', 'arch_course')
+        side_prism(env, F, cope, b_in - sgn * 0.04, b_out + sgn * 0.05, 'coping', 'arch_coping')
     # newel posts at the four ends, two lanterns on the parapets at the middle
     posts = 0
     for a in (-half + 0.18, half - 0.18):
         for sgn in (-1, 1):
             b = sgn * (ARCH_W / 2 - PARA_T / 2)
             post(env, F, a, b, top(a) - 0.2, top(a) + PARA_H + 0.28, 0.4, 'rim')
-            post(env, F, a, b, top(a) + PARA_H + 0.28, top(a) + PARA_H + 0.36, 0.48, 'slabs')
+            post(env, F, a, b, top(a) + PARA_H + 0.28, top(a) + PARA_H + 0.36, 0.48, 'coping')
             posts += 1
     for sgn in (-1, 1):
         b = sgn * (ARCH_W / 2 - PARA_T / 2)
         h = top(0) + PARA_H + 0.07
-        post(env, F, 0.0, b, h, h + 0.12, 0.34, 'slabs')
+        post(env, F, 0.0, b, h, h + 0.12, 0.34, 'coping')
         post(env, F, 0.0, b, h + 0.12, h + 0.62, 0.07, 'iron')
         x, z = F.xz(0.0, b)
         lantern(env, x, z, h + 0.82)
@@ -331,7 +394,7 @@ def _arch(env, n, bp):
         tip = F.P(0.0, sgn * ARCH_W / 2, hs + 0.42)
         verts = pts + [tip]
         faces = [(0, 1, 2, 3), (0, 4, 1), (1, 4, 2), (2, 4, 3), (3, 4, 0)]
-        _solid(env, 'arch_cap', verts, faces, 'slabs')
+        _solid(env, 'arch_cap', verts, faces, 'coping')
     # lowest span over the water: the arches' undersides away from the pier and abutments
     under = 9.0
     for pts in arches:
@@ -344,9 +407,9 @@ def _arch(env, n, bp):
     return top, clear, rec
 
 
-# ---------------------------------------------------------------- the covered timber bridge
+# ---------------------------------------------------------------- the open timber bridge
 
-COV_W, COV_POST, EAVE, RIDGE, OVERHANG = 2.6, 0.16, 2.2, 0.75, 0.25
+HUMP_W, HUMP_POST, HUMP_RAIL = 2.6, 0.12, 0.92
 PLANK = 0.06
 
 
@@ -361,95 +424,93 @@ def _planks(env, F, top, half, pitch, gap, width, name):
             a0 = -half
         if i == count - 1:
             a1 = half
-        beam(env, F, a0, a1, 0.0, top(a0) - PLANK / 2, top(a1) - PLANK / 2, width, PLANK, 'timber', name)
+        beam(env, F, a0, a1, 0.0, top(a0) - PLANK / 2, top(a1) - PLANK / 2, width, PLANK, 'timber', name, grain='b')
     return count
 
 
-def _covered(env, n, bp):
+def _humpback(env, n, bp):
+    """An open timber footbridge: a curved plank deck on two bowed beams with braces from the abutments, a handrail
+    that follows the curve, four stone piers (two with lanterns) and wing walls into the banks."""
     F = Frame(bp['x'], bp['z'], bp['tx'], bp['tz'])
-    half, top = bp['half'], deck_top('covered', bp)
-    C = env.C
-    near = 1 if bp['tx'] >= 0 else -1                    # the side facing the game camera (+z): +b when tx > 0
-    L = half - 0.25
-    bays = 4
+    half, top = bp['half'], deck_top('humpback', bp)
+    side = HUMP_W / 2
+    planks = _planks(env, F, top, half, 0.29, 0.025, HUMP_W + 0.12, 'hump_plank')
+    # two deep bowed beams and a light middle one, in short pieces that follow the curve
+    segs = [-half + 2 * half * i / 14 for i in range(15)]
+    for b, w, t in ((-side + 0.06, 0.18, 0.34), (side - 0.06, 0.18, 0.34), (0.0, 0.14, 0.16)):
+        for a0, a1 in zip(segs, segs[1:]):
+            beam(env, F, a0, a1, b, top(a0) - PLANK - t / 2, top(a1) - PLANK - t / 2, w, t, 'timber_dark', 'hump_beam', grain='a')
+    # a curb along each edge of the deck, and the bowed braces under the beams
+    w_lo, w_hi = _water_span(env, F, half)
+    for sgn in (-1, 1):
+        for a0, a1 in zip(segs, segs[1:]):
+            beam(env, F, a0, a1, sgn * (side - 0.03), top(a0) + 0.05, top(a1) + 0.05, 0.12, 0.1, 'timber_dark', 'hump_curb', grain='a')
+        for end in (-1, 1):
+            foot = end * (half - 0.62)
+            for i in range(5):
+                q0, q1 = i / 5, (i + 1) / 5
+                a0, a1 = foot * (1 - 0.72 * q0), foot * (1 - 0.72 * q1)
+                drop = lambda q: 0.62 * (1 - q) ** 1.7 + 0.1
+                beam(env, F, a0, a1, sgn * (side - 0.06), top(a0) - PLANK - 0.3 - drop(q0), top(a1) - PLANK - 0.3 - drop(q1), 0.14, 0.16, 'timber_dark', 'hump_brace', grain='a')
+    # posts, balusters, the curved handrail and a middle rail
+    L = half - 0.34
+    bays = 6
     stations = [-L + 2 * L * k / bays for k in range(bays + 1)]
-    side = COV_W / 2
-    eave = lambda a: _chord(bp, a) + COVER_RISE + EAVE       # a straight eave line along the chord
-    # planks across, on three stringers and two edge beams
-    planks = _planks(env, F, top, half, 0.29, 0.025, COV_W + 0.1, 'cov_plank')
-    edges = (-half, *stations[1:-1], half)
-    for b, (w, t) in ((-side, (0.16, 0.28)), (side, (0.16, 0.28)), (0.0, (0.12, 0.16))):
-        for a0, a1 in zip(edges, edges[1:]):
-            beam(env, F, a0, a1, b, top(a0) - PLANK - t / 2, top(a1) - PLANK - t / 2, w, t, 'timber_dark', 'cov_stringer')
-    # posts, top plates, tie beams
     posts = 0
-    for a in stations:
-        for sgn in (-1, 1):
-            post(env, F, a, sgn * side, top(a) - PLANK, eave(a), COV_POST, 'timber_dark')
+    for sgn in (-1, 1):
+        b = sgn * (side - 0.06)
+        for a in stations:
+            post(env, F, a, b, top(a) - PLANK - 0.2, top(a) + HUMP_RAIL, HUMP_POST, 'timber_dark')
             posts += 1
-        rail(env, F, a, a, -side - 0.15, side + 0.15, eave(a) - 0.06, eave(a) - 0.06, 0.12, 'timber_dark', 'cov_tie')
-    for sgn in (-1, 1):
-        beam(env, F, -L - 0.1, L + 0.1, sgn * side, eave(-L) + 0.04, eave(L) + 0.04, 0.16, 0.14, 'timber_dark', 'cov_plate')
-    # lattice sides: a low one on the camera's side (the deck shows over it), a taller one on the far side
-    for sgn in (-1, 1):
-        tall = 0.55 if sgn == near else 0.95
-        b = sgn * side
         for a0, a1 in zip(stations, stations[1:]):
-            p0, p1 = a0 + COV_POST / 2, a1 - COV_POST / 2
-            beam(env, F, p0, p1, b, top(p0) + tall, top(p1) + tall, 0.09, 0.08, 'timber', 'cov_rail')
-            for q0, q1 in ((p0, p1), (p1, p0)):
-                rail(env, F, q0, q1, b, b, top(q0) + 0.04, top(q1) + tall - 0.04, 0.05, 'timber', 'cov_lattice')
-    # flower boxes on the outside of the rails, filled with flowers from the scatter
+            for k in (1, 2, 3):
+                a = a0 + (a1 - a0) * k / 4
+                post(env, F, a, b, top(a) + 0.08, top(a) + HUMP_RAIL - 0.02, 0.045, 'timber')
+            am = (a0 + a1) / 2
+            for q0, q1 in ((a0, am), (am, a1)):
+                beam(env, F, q0, q1, b, top(q0) + HUMP_RAIL + 0.03, top(q1) + HUMP_RAIL + 0.03, 0.17, 0.08, 'timber', 'hump_rail', grain='a')
+    # flower boxes outside the two middle bays of each side
     boxes = 0
     for sgn in (-1, 1):
-        tall = 0.55 if sgn == near else 0.95
-        for a0, a1 in zip(stations, stations[1:]):
-            am = (a0 + a1) / 2
-            b = sgn * (side + 0.17)
-            h = top(am) + tall - 0.06
-            post(env, F, am, b, h - 0.2, h, 0.85, 'timber_dark', d=0.24)
+        for k in (2, 3):
+            am = (stations[k] + stations[k + 1]) / 2
+            b = sgn * (side + 0.12)
+            h = top(am) + 0.5
+            post(env, F, am, b, h - 0.2, h, 0.72, 'timber_dark', d=0.22)
             boxes += 1
             if env.put:
-                for k, (da, kind) in enumerate(((-0.26, 'flowers_p'), (0.0, 'flowers_y'), (0.26, 'flowers_w'))):
+                for j, (da, kind) in enumerate(((-0.22, 'flowers_p'), (0.0, 'flowers_y'), (0.22, 'flowers_w'))):
                     x, z = F.xz(am + da, b)
-                    env.put(kind, x, z, h, (k * 2.1 + sgn) % 6.28, 0.55)
-    # the slate gable roof: two slabs, a ridge cap, boarded gables
-    a0, a1 = -half - OVERHANG + 0.1, half + OVERHANG - 0.1
+                    env.put(kind, x, z, h - 0.02, (j * 2.1 + sgn) % 6.28, 1.0)
+    # stone: an abutment under each end, a threshold across the road, four piers with caps, wing walls into the banks
     for sgn in (-1, 1):
-        bo = sgn * (side + OVERHANG)
-        pts = []
-        for hh in (0.0, 0.1):
-            pts += [F.P(a0, 0.0, eave(a0) + RIDGE + 0.2 + hh), F.P(a1, 0.0, eave(a1) + RIDGE + 0.2 + hh),
-                    F.P(a1, bo, eave(a1) + 0.12 + hh), F.P(a0, bo, eave(a0) + 0.12 + hh)]
-        hexa(env, pts, 'slate', 'cov_roof')
-    beam(env, F, a0, a1, 0.0, eave(a0) + RIDGE + 0.33, eave(a1) + RIDGE + 0.33, 0.2, 0.1, 'timber_dark', 'cov_ridge')
-    for a in (-L, L):
-        h = eave(a)
-        verts = [F.P(a - 0.03, -side - 0.05, h), F.P(a - 0.03, side + 0.05, h), F.P(a - 0.03, 0.0, h + RIDGE + 0.1),
-                 F.P(a + 0.03, -side - 0.05, h), F.P(a + 0.03, side + 0.05, h), F.P(a + 0.03, 0.0, h + RIDGE + 0.1)]
-        _solid(env, 'cov_gable', verts, [(0, 1, 2), (5, 4, 3), (0, 3, 4, 1), (1, 4, 5, 2), (2, 5, 3, 0)], 'timber')
-    # two warm lanterns hanging from the inner tie beams, on the camera's side: they show under the eave
-    for a in (stations[1], stations[-2]):
-        x, z = F.xz(a, near * (side - 0.45))
-        lantern(env, x, z, eave(a) - 0.8, hang=0.45)
-    # stone footings on both banks
-    for sgn in (-1, 1):
-        a = sgn * (half - 0.55)
-        low = min(env.height(*F.xz(a + d, 0.0)) for d in (-0.4, 0.0, 0.4)) - 0.4
-        high = top(a) - PLANK - 0.01                        # a stone sill right under the planks
-        if high - low < 0.25:
-            raise RuntimeError('covered bridge %d: no room for a footing (%.2f)' % (n, high - low))
-        post(env, F, a, 0.0, low, high, 0.8, 'rock', d=COV_W + 0.4)
+        a = sgn * (half - 0.42)
+        low = min(env.height(*F.xz(a + d, b)) for d in (-0.4, 0.0, 0.4) for b in (-side, 0.0, side)) - 0.4
+        post(env, F, a, 0.0, low, top(a) - PLANK - 0.02, 0.76, 'rim', d=HUMP_W + 0.5)
+        a = sgn * (half + 0.16)
+        g = max(env.height(*F.xz(a + d, b)) for d in (-0.15, 0.15) for b in (-0.8, 0.0, 0.8))
+        h = max(top(sgn * half) - 0.01, g + 0.04)
+        post(env, F, a, 0.0, h - 0.4, h, 0.4, 'coping', d=HUMP_W + 0.1)
+        for sb in (-1, 1):
+            a, b = sgn * (half - 0.12), sb * (side + 0.16)
+            low = min(env.height(*F.xz(a + d, b + e)) for d in (-0.25, 0.25) for e in (-0.25, 0.25)) - 0.35
+            h1 = top(sgn * half) + HUMP_RAIL + 0.18
+            post(env, F, a, b, low, h1, 0.46, 'rim')
+            post(env, F, a, b, h1, h1 + 0.09, 0.58, 'coping')
+            post(env, F, a, b, h1 + 0.09, h1 + 0.15, 0.4, 'coping')
+            if sb == sgn:                                   # a lantern at one corner of each end
+                x, z = F.xz(a, b)
+                lantern(env, x, z, h1 + 0.33)
+            wing(env, F, sgn * (half + 0.08), b - sb * 0.1, h1 - 0.5, sgn, sb, 1.5, 42)
     under = 9.0
-    w_lo, w_hi = _water_span(env, F, half)
     k = w_lo
     while k <= w_hi:
-        under = min(under, top(k) - PLANK - 0.28 - env.river_at(*F.xz(k, 0.0))[1])
+        under = min(under, top(k) - PLANK - 0.34 - env.river_at(*F.xz(k, 0.0))[1])
         k += 0.1
     ends = (env.height(*F.xz(-half, 0.0)), env.height(*F.xz(half, 0.0)))
-    clear = 2 * (side - COV_POST / 2)
+    clear = 2 * (side - 0.06 - HUMP_POST / 2)
     rec = _record(F, bp, top, clear, under, ends, planks=planks, posts=posts, footings=2, boxes=boxes)
-    _check('covered', n, rec)
+    _check('humpback', n, rec)
     return top, clear, rec
 
 
@@ -482,14 +543,14 @@ def _suspension(env, n, bp):
             b = sb * SUS_TOWER_B
             post(env, F, a, b, g, top(a) + 0.4, SUS_TOWER_W + 0.12, 'rim')        # a wider foot course
             post(env, F, a, b, top(a) + 0.4, h1, SUS_TOWER_W, 'rim')
-            post(env, F, a, b, h1, h1 + 0.08, SUS_TOWER_W + 0.1, 'slabs')
-            pyramid(env, F, a, b, h1 + 0.08, SUS_TOWER_W + 0.02, 0.38, 'brass')
+            post(env, F, a, b, h1, h1 + 0.08, SUS_TOWER_W + 0.1, 'coping')
+            pyramid(env, F, a, b, h1 + 0.08, SUS_TOWER_W + 0.06, 0.26, 'slate')
             saddle[(sgn, sb)] = h1 - 0.3
         post(env, F, a, 0.0, h1 - 0.62, h1 - 0.22, 0.34, 'rim', d=2 * SUS_TOWER_B - SUS_TOWER_W)
-        post(env, F, a, 0.0, h1 - 0.22, h1 - 0.14, 0.42, 'slabs', d=2 * SUS_TOWER_B - SUS_TOWER_W + 0.1)
+        post(env, F, a, 0.0, h1 - 0.22, h1 - 0.14, 0.42, 'coping', d=2 * SUS_TOWER_B - SUS_TOWER_W + 0.1)
         x, z = F.xz(a, 0.0)
         lantern(env, x, z, h1 - 1.05, hang=0.12)
-    # brass chains: a curve between the towers, back stays down to anchor blocks, hangers to the deck
+    # rope cables: a curve between the towers, back stays down to anchor blocks, hangers to the deck
     hangers = 0
     for sb in (-1, 1):
         b = sb * SUS_TOWER_B
@@ -502,7 +563,7 @@ def _suspension(env, n, bp):
             h = (h0 + h1) / 2 + (h1 - h0) * s / 2 - ((h0 + h1) / 2 - low) * (1 - s * s)
             pts.append(F.P(a, b, h))
             nrm.append((0, 0, 1))
-        env.C.sweep(pts, nrm, 0.11, 0.11, 'brass', env.G, name='sus_chain')
+        env.C.sweep(pts, nrm, 0.1, 0.1, 'rope', env.G, name='sus_chain')
         for i in range(1, 16):                               # a hanger to the end of a needle beam under the deck
             a = -at + 2 * at * i / 16
             post(env, F, a, b, top(a) - PLANK - 0.14, pts[i].z, 0.035, 'iron')
@@ -515,7 +576,7 @@ def _suspension(env, n, bp):
             post(env, F, a_end, b, g - 0.3, g + 0.32, 0.5, 'rim')
             hs = saddle[(sgn, sb)]
             back = [F.P(sgn * at + sgn * (a_end - sgn * at) * i / 6, b, hs + (g + 0.3 - hs) * (i / 6) ** 1.15) for i in range(7)]
-            env.C.sweep(back, [(0, 0, 1)] * 7, 0.09, 0.09, 'brass', env.G, name='sus_stay')
+            env.C.sweep(back, [(0, 0, 1)] * 7, 0.08, 0.08, 'rope', env.G, name='sus_stay')
     under = 9.0
     w_lo, w_hi = _water_span(env, F, half)
     k = w_lo
@@ -585,7 +646,7 @@ def _arch_gorge(env, n, bp):
     ring = arc + list(reversed(_arc(s0 - GORGE_RING, s1 + GORGE_RING, hs, rise + GORGE_RING, 16)))
     side_prism(env, F, ring, -ARCH_W / 2 - 0.04, ARCH_W / 2 + 0.04, 'shore', 'arch_ring')
     clear, posts = _arch_deck(env, F, top, half, deck_a)
-    # the piers the arch springs from, standing on the gorge floor, with an impost slab and a pilaster up the spandrel
+    # the piers the arch springs from, standing on the gorge floor, with a pilaster up the spandrel
     footings = 0
     for sgn, s in ((-1, s0), (1, s1)):
         p0, p1 = sorted((s + sgn * 0.05, s - sgn * 0.9))
@@ -594,27 +655,14 @@ def _arch_gorge(env, n, bp):
             plan_prism(env, F, [(p0, -ARCH_W / 2 - 0.22), (p1, -ARCH_W / 2 - 0.22), (p1, ARCH_W / 2 + 0.22), (p0, ARCH_W / 2 + 0.22)],
                        low, hs + 0.05, 'rim', 'arch_pier')
             footings += 1
-        q0, q1 = sorted((s + sgn * 0.1, s - sgn * 0.95))
-        plan_prism(env, F, [(q0, -ARCH_W / 2 - 0.28), (q1, -ARCH_W / 2 - 0.28), (q1, ARCH_W / 2 + 0.28), (q0, ARCH_W / 2 + 0.28)],
-                   hs + 0.05, hs + 0.17, 'slabs', 'arch_impost')
         r0, r1 = sorted((s - sgn * 0.3, s - sgn * 0.85))
         h_top = min(top(r0), top(r1)) - ARCH_CO - 0.12
         plan_prism(env, F, [(r0, -ARCH_W / 2 - 0.1), (r1, -ARCH_W / 2 - 0.1), (r1, ARCH_W / 2 + 0.1), (r0, ARCH_W / 2 + 0.1)],
-                   hs + 0.17, h_top, 'rim', 'arch_pilaster')
-    # abutments: dressed blocks where the gorge's walls meet the rims, set into the rock
+                   hs + 0.04, h_top, 'rim', 'arch_pilaster')
+    # wing walls from the four end posts into the rims, so the parapets do not stop dead in the grass
     for sgn in (-1, 1):
-        r = _rim(env, F, top, half, sgn, bs, 0.45)
-        b0, b1 = sorted((sgn * max(0.0, r - 0.8), sgn * min(half, r + 0.5)))
-        if b1 - b0 < 0.4:
-            continue
-        low = min(g(b0), g((b0 + b1) / 2), g(b1)) - 0.3
-        h1 = min(top(b0), top(b1)) - ARCH_CO - 0.14
-        if h1 - low < 0.3:
-            continue
-        rect = lambda w: [(b0, -w), (b1, -w), (b1, w), (b0, w)]
-        plan_prism(env, F, rect(ARCH_W / 2 + 0.4), low, h1, 'shore', 'arch_abutment')
-        plan_prism(env, F, rect(ARCH_W / 2 + 0.46), h1, h1 + 0.08, 'slabs', 'arch_abutment_cap')
-        footings += 1
+        for sb in (-1, 1):
+            footings += wing(env, F, sgn * (half - 0.02), sb * (ARCH_W / 2 - 0.2), top(sgn * half) + PARA_H + 0.1, sgn, sb, 2.2, 38) > 0
     under = min(h - env.river_at(*F.xz(a, 0.0))[1] for a, h in arc if w_lo <= a <= w_hi)
     ends = (env.height(*F.xz(-half, 0.0)), env.height(*F.xz(half, 0.0)))
     rec = _record(F, bp, top, clear, under, ends, posts=posts, piles=0, footings=footings)
@@ -651,14 +699,14 @@ def _suspension_gorge(env, n, bp):
             b = sb * SUS_TOWER_B
             post(env, F, a, b, g, top(a) + 0.4, SUS_TOWER_W + 0.12, 'rim')
             post(env, F, a, b, top(a) + 0.4, h1, SUS_TOWER_W, 'rim')
-            post(env, F, a, b, h1, h1 + 0.08, SUS_TOWER_W + 0.1, 'slabs')
-            pyramid(env, F, a, b, h1 + 0.08, SUS_TOWER_W + 0.02, 0.38, 'brass')
+            post(env, F, a, b, h1, h1 + 0.08, SUS_TOWER_W + 0.1, 'coping')
+            pyramid(env, F, a, b, h1 + 0.08, SUS_TOWER_W + 0.06, 0.26, 'slate')
             saddle[(sgn, sb)] = h1 - 0.3
         post(env, F, a, 0.0, h1 - 0.62, h1 - 0.22, 0.34, 'rim', d=2 * SUS_TOWER_B - SUS_TOWER_W)
-        post(env, F, a, 0.0, h1 - 0.22, h1 - 0.14, 0.42, 'slabs', d=2 * SUS_TOWER_B - SUS_TOWER_W + 0.1)
+        post(env, F, a, 0.0, h1 - 0.22, h1 - 0.14, 0.42, 'coping', d=2 * SUS_TOWER_B - SUS_TOWER_W + 0.1)
         x, z = F.xz(a, 0.0)
         lantern(env, x, z, h1 - 1.05, hang=0.12)
-    # brass chains from tower to tower (a parabola whose lowest point is 0.35 over the deck's middle), hangers down to
+    # rope cables from tower to tower (a parabola whose lowest point is 0.35 over the deck's middle), hangers down to
     # needle beams under the deck, back stays to anchor blocks on the road behind each tower
     hangers = 0
     a_l, a_r = at[-1], at[1]
@@ -671,7 +719,7 @@ def _suspension_gorge(env, n, bp):
             u = i / 16
             a = a_l + (a_r - a_l) * u
             pts.append(F.P(a, b, h0 + (h1 - h0) * u - sag * 4 * u * (1 - u)))
-        env.C.sweep(pts, [(0, 0, 1)] * 17, 0.11, 0.11, 'brass', env.G, name='sus_chain')
+        env.C.sweep(pts, [(0, 0, 1)] * 17, 0.1, 0.1, 'rope', env.G, name='sus_chain')
         for i in range(1, 16):
             a = a_l + (a_r - a_l) * i / 16
             if pts[i].z - top(a) < 0.25:
@@ -686,7 +734,10 @@ def _suspension_gorge(env, n, bp):
             post(env, F, a_end, b, g - 0.3, g + 0.32, 0.5, 'rim')
             hs = saddle[(sgn, sb)]
             back = [F.P(at[sgn] + (a_end - at[sgn]) * i / 6, b, hs + (g + 0.3 - hs) * (i / 6) ** 1.15) for i in range(7)]
-            env.C.sweep(back, [(0, 0, 1)] * 7, 0.09, 0.09, 'brass', env.G, name='sus_stay')
+            env.C.sweep(back, [(0, 0, 1)] * 7, 0.08, 0.08, 'rope', env.G, name='sus_stay')
+    for sgn in (-1, 1):                                      # low walls from the towers out along the rims
+        for sb in (-1, 1):
+            wing(env, F, at[sgn] - sgn * 0.15, sb * (SUS_TOWER_B + 0.15), top(at[sgn]) + 0.62, sgn, sb, 1.9, 72)
     under = 9.0
     w_lo, w_hi = _water_span(env, F, half)
     k = w_lo
@@ -701,7 +752,7 @@ def _suspension_gorge(env, n, bp):
     return top, SUS_DECK - 0.04, rec
 
 
-BUILDERS = dict(arch=_arch, covered=_covered, suspension=_suspension)
+BUILDERS = dict(arch=_arch, humpback=_humpback, suspension=_suspension)
 GORGE_BUILDERS = dict(arch=_arch_gorge, suspension=_suspension_gorge)
 
 
@@ -729,7 +780,7 @@ def avenue_lamp(env, x, z, y, yaw):
     from each end, a finial."""
     F = yaw_frame(x, z, yaw)
     post(env, F, 0.0, 0.0, y - 0.1, y + 0.42, 0.5, 'rim')
-    post(env, F, 0.0, 0.0, y + 0.42, y + 0.5, 0.58, 'slabs')
+    post(env, F, 0.0, 0.0, y + 0.42, y + 0.5, 0.58, 'coping')
     env.C.cyl((x, -z, y + 1.6), 0.07, 2.2, 'iron', env.G, verts=8, r_top=0.05)
     env.C.cyl((x, -z, y + 0.62), 0.12, 0.24, 'iron', env.G, verts=8, r_top=0.08)
     rail(env, F, -0.62, 0.62, 0.0, 0.0, y + 2.62, y + 2.62, 0.07, 'iron', 'lamp_arm')
@@ -745,8 +796,8 @@ def path_marker(env, x, z, y, yaw):
     F = yaw_frame(x, z, yaw)
     post(env, F, 0.0, 0.0, y - 0.08, y + 0.06, 0.36, 'rim')
     post(env, F, 0.0, 0.0, y + 0.06, y + 0.5, 0.26, 'rim')
-    pyramid(env, F, 0.0, 0.0, y + 0.5, 0.3, 0.14, 'slabs')
-    post(env, F, 0.0, 0.0, y + 0.2, y + 0.25, 0.3, 'slabs')         # a dressed band round its middle
+    pyramid(env, F, 0.0, 0.0, y + 0.5, 0.3, 0.14, 'coping')
+    post(env, F, 0.0, 0.0, y + 0.2, y + 0.25, 0.3, 'coping')         # a dressed band round its middle
     lx, lz = F.xz(0.12, 0.0)
     env.C.box((lx, -lz, y + 0.36), (0.1, 0.1, 0.12), 'lamp', env.G, rot=(0, 0, F.yaw))
     hx, hz = F.xz(0.14, 0.0)
@@ -767,13 +818,13 @@ def gate_arch(env, x, z, y, yaw):
         a = sgn * (half + pw / 2)
         post(env, F, a, 0.0, y - 0.1, y + 0.22, pw + 0.12, 'rim', d=deep + 0.12)
         post(env, F, a, 0.0, y + 0.22, y + spring, pw, 'rim', d=deep)
-        post(env, F, a, 0.0, y + spring, y + spring + 0.08, pw + 0.08, 'slabs', d=deep + 0.08)
+        post(env, F, a, 0.0, y + spring, y + spring + 0.08, pw + 0.08, 'coping', d=deep + 0.08)
     inner = _arc(-half, half, y + spring + 0.08, half * 0.92, 10)
     outer = _arc(-half - pw, half + pw, y + spring + 0.08, half * 0.92 + 0.38, 10)
     ring = inner + list(reversed(outer))
     side_prism(env, F, ring, -deep / 2, deep / 2, 'rim', 'gate_ring')
     top = y + spring + 0.08 + half * 0.92 + 0.38
-    post(env, F, 0.0, 0.0, top - 0.32, top + 0.06, 0.3, 'slabs', d=deep + 0.06)
+    post(env, F, 0.0, 0.0, top - 0.32, top + 0.06, 0.3, 'coping', d=deep + 0.06)
     lantern(env, x, z, top - 0.75, hang=0.18, size=0.85)
     return half + pw + 0.1
 
@@ -815,7 +866,7 @@ def fork_planter(env, x, z, y, yaw):
     scatter copy through env.put)."""
     C, G = env.C, env.G
     C.cyl((x, -z, y + 0.18), 1.05, 0.5, 'rim', G, verts=14, smooth=False)
-    C.cyl((x, -z, y + 0.47), 1.16, 0.08, 'slabs', G, verts=14, smooth=False)
+    C.cyl((x, -z, y + 0.47), 1.16, 0.08, 'coping', G, verts=14, smooth=False)
     C.cyl((x, -z, y + 0.5), 0.86, 0.04, 'earth', G, verts=12, smooth=False)
     F = yaw_frame(x, z, yaw)
     for k in range(4):                                       # four stone foot blocks round the base

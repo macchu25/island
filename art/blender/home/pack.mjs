@@ -70,6 +70,7 @@ function measure(doc, file, allowed) {
 }
 
 /** Every vertex (world space) of the primitives whose material passes `want`. */
+/** Every vertex [x, y, z, u, v] (world space; u, v only when the file has them) of the materials `want` accepts. */
 function vertices(doc, want) {
   const out = [];
   for (const node of doc.getRoot().listNodes()) {
@@ -79,12 +80,15 @@ function vertices(doc, want) {
     for (const prim of mesh.listPrimitives()) {
       if (!want(prim.getMaterial()?.getName() ?? '')) continue;
       const pos = prim.getAttribute('POSITION');
-      for (let i = 0, p = []; i < pos.getCount(); i++) {
+      const uv = prim.getAttribute('TEXCOORD_0');
+      for (let i = 0, p = [], t = []; i < pos.getCount(); i++) {
         pos.getElement(i, p);
+        if (uv) uv.getElement(i, t);
         out.push([
           m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
           m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
           m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14],
+          ...(uv ? t.slice(0, 2) : []),
         ]);
       }
     }
@@ -171,6 +175,7 @@ async function packTerrain(info) {
   const water = vertices(doc, (m) => m === 'water');
   const samples = info.river; // [x, level, z, half], source first
   const levels = samples.map(() => []);
+  const along = samples.map(() => []); // the flow coordinate (v) of each sample's moving water
   // The waterfall above the source (one mesh with the river): every water vertex above the source's level in the
   // fall's corridor is the fall, and is left out of the river's levels. Its last row lies on the source's level.
   const fall = info.fall;
@@ -201,7 +206,10 @@ async function packTerrain(info) {
         bi = i;
       }
     });
-    if (bi >= 0 && best <= samples[bi][3] + 0.3) levels[bi].push(v[1]);
+    if (bi >= 0 && best <= samples[bi][3] + 0.3) {
+      levels[bi].push(v[1]);
+      if (v[3] >= 0 && v[3] <= 1) along[bi].push(v[4]);
+    }
   }
   if (fallVerts < 20) fail(`${file}: only ${fallVerts} waterfall vertices above the source`);
   const used = levels.map((ys, i) => [i, ys]).filter(([, ys]) => ys.length);
@@ -213,6 +221,23 @@ async function packTerrain(info) {
     if (top - low > 0.01) fail(`${file}: the water at river sample ${i} is not level (${low.toFixed(3)}..${top.toFixed(3)})`);
     if (top > prev + RIVER_TOL) fail(`${file}: the river rises from ${prev.toFixed(3)} to ${top.toFixed(3)} at sample ${i}`);
     prev = top;
+  }
+  // The water runs downhill: the scene moves the pattern towards larger v (flow.ts), so v grows from the source to the
+  // mouth, and down the waterfall's face.
+  const mean = (a) => a.reduce((sum, n) => sum + n, 0) / a.length;
+  const flow = along.map((vs, i) => [i, vs]).filter(([, vs]) => vs.length).map(([i, vs]) => [i, mean(vs)]);
+  if (flow.length < samples.length * 0.8) fail(`${file}: only ${flow.length} of ${samples.length} river samples have a flow coordinate`);
+  for (let k = 1; k < flow.length; k++) {
+    if (flow[k][1] <= flow[k - 1][1]) fail(`${file}: the river would run uphill: its flow coordinate falls from ${flow[k - 1][1].toFixed(2)} to ${flow[k][1].toFixed(2)} at sample ${flow[k][0]}`);
+  }
+  const face = water.filter((v) => inCorridor(fall, v) && v[3] >= 0 && v[3] <= 1).sort((a, b) => b[1] - a[1]);
+  const part = Math.floor(face.length / 4);
+  if (part < 2 || mean(face.slice(0, part).map((v) => v[4])) >= mean(face.slice(-part).map((v) => v[4]))) fail(`${file}: the waterfall would run upwards`);
+  // ... and the lowest paddles of every wheel move with it: its yaw is the flow at the nearest river sample.
+  for (const w of Array.isArray(info.wheels) ? info.wheels : []) {
+    const i = samples.reduce((b, s, k) => (Math.hypot(s[0] - w.x, s[2] - w.z) < Math.hypot(samples[b][0] - w.x, samples[b][2] - w.z) ? k : b), 0);
+    const [a, b] = [samples[Math.max(i - 1, 0)], samples[Math.min(i + 1, samples.length - 1)]];
+    if (Math.cos(w.yaw) * (b[0] - a[0]) - Math.sin(w.yaw) * (b[2] - a[2]) <= 0) fail(`${file}: the wheel at (${w.x}, ${w.z}) turns against the river`);
   }
   const river = { top: Math.round(Math.max(...used[0][1]) * 100) / 100, mouth: Math.round(Math.min(...used[used.length - 1][1]) * 100) / 100 };
 

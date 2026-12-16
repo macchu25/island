@@ -1,6 +1,9 @@
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { MeshoptDecoder } from 'meshoptimizer';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The shipped ground of the home island (apps/web/public/assets/island-c), written by art/blender/home/terrain.py
@@ -154,5 +157,51 @@ describe('shipped home island ground (island-c)', () => {
     expect(tg.meshes.reduce((n, m) => n + m.primitives.length, 0)).toBe(manifest.terrain.drawCalls);
     const sg = gltf('scatter.glb');
     expect(sg.extensionsUsed).toContain('EXT_mesh_gpu_instancing');
+  });
+});
+
+describe('the shipped river runs downhill', () => {
+  // [x, y, z, v] of the moving water (u in 0..1; still water has u = 2). The scene moves the pattern towards larger v.
+  const water: [number, number, number, number][] = [];
+  beforeAll(async () => {
+    await MeshoptDecoder.ready;
+    const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+    const doc = await io.read(join(DIR, manifest.terrain.file));
+    for (const node of doc.getRoot().listNodes()) {
+      const m = node.getWorldMatrix();
+      for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+        if (prim.getMaterial()?.getName() !== manifest.terrain.water?.river) continue;
+        const pos = prim.getAttribute('POSITION')!;
+        const uv = prim.getAttribute('TEXCOORD_0')!;
+        for (let i = 0; i < pos.getCount(); i++) {
+          const [px, py, pz] = pos.getElement(i, [0, 0, 0]) as V3;
+          const [u, v] = uv.getElement(i, [0, 0]) as [number, number];
+          if (u < -0.01 || u > 1.01) continue;
+          const at = (r: number) => m[r]! * px + m[r + 4]! * py + m[r + 8]! * pz + m[r + 12]!;
+          water.push([at(0), at(1), at(2), v]);
+        }
+      }
+    }
+    water.sort((a, b) => a[3] - b[3]);
+  });
+
+  it('the surface falls as the flow coordinate grows, from the waterfall to the sea', () => {
+    expect(water.length).toBeGreaterThan(500);
+    const n = 24;
+    const mean = (k: number) => {
+      const part = water.slice(Math.floor((k * water.length) / n), Math.floor(((k + 1) * water.length) / n));
+      return part.reduce((sum, p) => sum + p[1], 0) / part.length;
+    };
+    for (let k = 1; k < n; k++) expect(mean(k), `part ${k} of ${n}`).toBeLessThanOrEqual(mean(k - 1) + 0.05);
+    expect(mean(0) - mean(n - 1)).toBeGreaterThan(15);
+  });
+
+  it('the lowest paddles of every wheel move with the water', () => {
+    for (const w of manifest.terrain.wheels ?? []) {
+      const near = water.filter(([x, y, z]) => Math.hypot(x - w.x, z - w.z) < 4 && Math.abs(y - w.water) < 0.3);
+      expect(near.length, `water at the wheel (${w.x}, ${w.z})`).toBeGreaterThan(4);
+      const [a, b] = [near[0]!, near[near.length - 1]!];
+      expect(Math.cos(w.yaw) * (b[0] - a[0]) - Math.sin(w.yaw) * (b[2] - a[2]), `wheel at (${w.x}, ${w.z})`).toBeGreaterThan(0);
+    }
   });
 });
