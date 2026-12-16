@@ -7,7 +7,7 @@ export function islandVariant(search: string): 'classic' | 'c' {
 
 /**
  * Stand-ins (on by default): until every plot is modelled, each unbuilt building plot shows the breeding place file,
- * each unbuilt habitat plot the metal place file, and the base and scatter are repeated around the island.
+ * unbuilt habitats except Cloud Hill use the metal place file, and the base and scatter are repeated around the island.
  * `standins=0` shows only the files that are really built (the corner).
  */
 export function standinsEnabled(search: string): boolean {

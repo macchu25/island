@@ -2,8 +2,9 @@ import { create } from 'zustand';
 import { rememberScene, storedScene } from '../mining/variant';
 
 export type Panel = 'none' | 'codex' | 'table' | 'monster' | 'breeding' | 'market' | 'expedition' | 'workshop' | 'labs' | 'mine';
-/** The island on screen: the home island, or the mining island (only one is mounted at a time). */
-export type SceneId = 'home' | 'mining';
+type Port = 'home' | 'mining';
+type Flight = 'home' | 'cloud';
+export type SceneId = Port | Flight;
 /** HUD widgets a building on the island can point at (the breeding building opens its own panel instead). */
 export type HudTarget = 'extractor';
 /** How long a HUD widget pulses after its building is clicked. */
@@ -26,7 +27,11 @@ interface UiState {
   /** The mine whose card is open (panel 'mine'). */
   mineId: string | null;
   /** While the ship transition runs: where it goes. The scene itself changes at `arrive`. */
-  sailing: SceneId | null;
+  sailing: Port | null;
+  flight: Flight | null;
+  fly(to: Flight): void;
+  crossClouds(): void;
+  finishFlight(): void;
   /** A mine the camera should fly to; a new key on every request. */
   /** A camera move asked of the mining island: `zoom` comes close to the mine, without it the camera only pans. */
   focus: { placeId: string; key: number; zoom: boolean } | null;
@@ -37,7 +42,7 @@ interface UiState {
   closeAll(): void;
   pulseHud(target: HudTarget): void;
   /** Start the ship transition to another island. Ignored when already there or already sailing. Closes any panel. */
-  sail(to: SceneId): void;
+  sail(to: Port): void;
   /** Mid-transition: the destination island becomes the scene (and is remembered for a reload of this tab). */
   arrive(): void;
   /** The transition is over. */
@@ -61,6 +66,12 @@ export const useUi = create<UiState>((set) => ({
   scene: startScene(),
   mineId: null,
   sailing: null,
+  flight: null,
+  fly: (to) => set((s) =>
+    s.flight || s.sailing || s.scene === 'mining' || s.scene === to || s.panel !== 'none'
+      ? s : { flight: to, hoverPlace: null, pulse: null }),
+  crossClouds: () => set((s) => s.flight ? { scene: s.flight } : s),
+  finishFlight: () => set({ flight: null }),
   focus: null,
   // The monster detail is a card over the panel it was opened from (the Codex, the periodic table or the island).
   open: (panel, id) => set((s) => ({
@@ -73,7 +84,7 @@ export const useUi = create<UiState>((set) => ({
   // A change of player also goes back to the home island: the next player must not start where the last one was.
   closeAll: () => {
     rememberScene('home');
-    set({ panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null, scene: 'home', sailing: null, focus: null });
+    set({ panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null, scene: 'home', sailing: null, flight: null, hoverPlace: null, focus: null });
   },
   pulseHud: (target) => {
     // A second click restarts the pulse instead of being cut short by the first timer.
@@ -81,7 +92,7 @@ export const useUi = create<UiState>((set) => ({
     set({ pulse: target });
     pulseTimer = setTimeout(() => set({ pulse: null }), HUD_PULSE_MS);
   },
-  sail: (to) => set((s) => (s.sailing || s.scene === to ? s : { sailing: to, panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null })),
+  sail: (to) => set((s) => (s.flight || s.scene === 'cloud' || s.sailing || s.scene === to ? s : { sailing: to, panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null })),
   arrive: () => set((s) => {
     if (!s.sailing) return s;
     rememberScene(s.sailing);

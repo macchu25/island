@@ -9,8 +9,8 @@ import { LEVELS, type Level } from './quality';
 /*
  * Stand-ins (default; `standins=0` turns them off): only the corner of island C is modelled so far, so until the
  * other plots are built the finished corner's content stands in for them. Every building plot without its own
- * file gets a copy of the breeding file, every habitat plot without one a copy of the metal file (scaled by plot
- * radius), and the corner's base and scatter are repeated at 90 degree turns around the island centre. The scene
+ * file gets a copy of the breeding file, each unbuilt habitat gets a copy of the metal file (scaled by plot
+ * radius) except Cloud Hill, and the corner's base and scatter are repeated at 90 degree turns around the island centre. The scene
  * then draws about as many triangles as a finished island. The copies overlap each other (ground on ground); each
  * extra base copy sits BASE_DROP lower than the one before, so the real file is always on top and coplanar ground,
  * paths and shore never z-fight. The detailed water is never copied (one flat sea is drawn once).
@@ -30,15 +30,15 @@ export interface StandinPlace { id: string; file: StandinFile; x: number; z: num
 export const BASE_COPIES = 4;
 
 /**
- * Every building plot without its own file gets `breeding`, every habitat plot without one `metal`, scaled by plot
- * radius over the source plot radius. A plot whose file exists (the source plots today) gets no stand-in.
+ * Use the breeding file for missing buildings and the metal file for missing habitats.
+ * The cloud gate has its own model in Terrain.
  */
 export function standinPlan(manifest: IslandCManifest, layout: IslandLayout): { places: StandinPlace[]; scatterCopies: number } {
   const places: StandinPlace[] = [];
   const add = (file: StandinFile, plots: Record<string, { x: number; z: number; r: number }>) => {
     const source = plots[file];
     if (!manifest.files[file] || !source) return;
-    for (const [id, p] of Object.entries(plots)) if (!manifest.files[id]) places.push({ id, file, x: p.x, z: p.z, scale: p.r / source.r });
+    for (const [id, p] of Object.entries(plots)) if (id !== 'gas' && !manifest.files[id]) places.push({ id, file, x: p.x, z: p.z, scale: p.r / source.r });
   };
   add('breeding', layout.buildings);
   add('metal', layout.habitats);

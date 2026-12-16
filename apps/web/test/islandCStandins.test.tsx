@@ -140,12 +140,13 @@ afterEach(() => {
 });
 
 describe('stand-in pure logic', () => {
-  it('standinPlan puts breeding on every unbuilt building plot and metal on every unbuilt habitat plot', () => {
+  it('standinPlan puts breeding on every unbuilt building plot and metal only on habitat plots without scenery', () => {
     const plan = standinPlan(MANIFEST, LAYOUT);
-    // 13 plots, 2 of them built (breeding, metal): 11 stand-ins.
-    expect(plan.places).toHaveLength(11);
+    // Breeding, metal and the cloud gate have their own scenery.
+    expect(plan.places).toHaveLength(10);
+    expect(plan.places.find(p => p.id === 'gas')).toBeUndefined();
     expect(plan.places.filter((p) => p.file === 'breeding')).toHaveLength(5);
-    expect(plan.places.filter((p) => p.file === 'metal')).toHaveLength(6);
+    expect(plan.places.filter((p) => p.file === 'metal')).toHaveLength(5);
     expect(plan.places.find((p) => p.id === 'breeding'), 'a built plot gets no stand-in').toBeUndefined();
     expect(plan.places.find((p) => p.id === 'metal'), 'a built plot gets no stand-in').toBeUndefined();
     for (const [id, plot] of Object.entries(LAYOUT.buildings)) {
@@ -153,7 +154,7 @@ describe('stand-in pure logic', () => {
       expect(plan.places.find((p) => p.id === id), id).toEqual({ id, file: 'breeding', x: plot.x, z: plot.z, scale: plot.r / LAYOUT.buildings.breeding.r });
     }
     for (const [id, plot] of Object.entries(LAYOUT.habitats)) {
-      if (id === 'metal') continue;
+      if (id === 'metal' || id === 'gas') continue;
       expect(plan.places.find((p) => p.id === id), id).toEqual({ id, file: 'metal', x: plot.x, z: plot.z, scale: plot.r / LAYOUT.habitats.metal.r });
     }
     // A plot whose own file ships later loses its stand-in.
@@ -464,7 +465,7 @@ describe('stand-ins and the readout on the page', () => {
     await vi.waitFor(() => expect(prefixed(r.scene, 'standin:tuft-a')).toHaveLength(3));
     await act(async () => { await r.advanceFrames(10, 0.1); });
     expect(named(r.scene, 'standin:breeding')).toHaveLength(5);
-    expect(named(r.scene, 'standin:metal')).toHaveLength(6);
+    expect(named(r.scene, 'standin:metal')).toHaveLength(5);
     expect(window.__islandStats).toBeUndefined();
     await act(async () => { await r.unmount(); });
     setUrl('?standins=0');
@@ -509,7 +510,7 @@ describe('stand-ins and the readout on the page', () => {
     expect(named(r.scene, 'sea')).toHaveLength(1);
     expect(named(r.scene, 'tuft-a')).toHaveLength(1);
     expect(named(r.scene, 'standin:breeding')).toHaveLength(5);
-    expect(named(r.scene, 'standin:metal')).toHaveLength(6);
+    expect(named(r.scene, 'standin:metal')).toHaveLength(5);
     // The detailed water is off by default: the base copies carry no water, the one flat sea is not copied.
     expect(named(r.scene, 'standin:sea')).toHaveLength(0);
     expect(named(r.scene, 'standin:base-land')).toHaveLength(3);

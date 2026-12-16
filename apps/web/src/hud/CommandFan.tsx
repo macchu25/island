@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type CSSProperties, type FocusEvent, type KeyboardEvent } from 'react';
 import { useUi, type Panel } from '../state/ui';
-import { BookIcon, BreedIcon, CloseIcon, FlaskIcon, GearIcon, MarketIcon, ShipIcon, SlidersIcon, TableIcon } from './icons';
+import { BookIcon, BreedIcon, CloseIcon, CloudIcon, FlaskIcon, GearIcon, MarketIcon, ShipIcon, SlidersIcon, TableIcon } from './icons';
 import { useReadyCounts, type ReadyCounts } from './useReadyCounts';
 
 /** The rooms the fan opens, in the order the top bar had them. Each label is the button's accessible name. */
@@ -24,8 +24,7 @@ function Pip({ id, n, className = '' }: { id: string; n: number; className?: str
 }
 
 /**
- * The command button, bottom right, and the bar of 8 buttons it opens in one horizontal row to its left: the 7 rooms
- * and "Cài đặt", left to right, each with its label on a plate under it.
+ * The command button opens the rooms, Cloud Hill (from home) and settings in a row to its left.
  * Closed: a round button with the flask and a pulsing ring (still under reduced motion), and the total of the ready
  * pips. Open: an X; the items slide out one after another (transform and opacity only).
  * Clicking outside, Escape, or choosing an item closes it. Focus goes to the first item on open and back to the command
@@ -34,6 +33,8 @@ function Pip({ id, n, className = '' }: { id: string; n: number; className?: str
  */
 export function CommandFan({ onSettings, onOpenChange }: { onSettings(): void; onOpenChange?(open: boolean): void }) {
   const openPanel = useUi((s) => s.open);
+  const home = useUi((s) => s.scene === 'home');
+  const fly = useUi((s) => s.fly);
   const counts = useReadyCounts();
   const total = counts.breeding + counts.workshop + counts.expedition;
   const [open, setOpen] = useState(false);
@@ -94,6 +95,7 @@ export function CommandFan({ onSettings, onOpenChange }: { onSettings(): void; o
 
   const entries = [
     ...NAV.map(({ panel, label, Icon, pip }) => ({ key: panel, label, Icon, count: pip ? counts[pip] : 0, quiet: false, act: () => openPanel(panel) })),
+    ...(home ? [{ key: 'cloud', label: 'Đồi Mây', Icon: CloudIcon, count: 0, quiet: false, act: () => fly('cloud') }] : []),
     { key: 'settings', label: SETTINGS_LABEL, Icon: SlidersIcon, count: 0, quiet: true, act: onSettings },
   ];
 

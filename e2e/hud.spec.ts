@@ -7,7 +7,7 @@ import { gameUrl, menuButton, openFromMenu } from './helpers/game';
 import { islandProbe, openIsland, type Probe } from './probe';
 
 /**
- * The island HUD in style 4: the player plate (initials, name, Xu), the command button and its fan of 8 buttons, the
+ * The island HUD in style 4: the player plate (initials, name, Xu), the command button and its fan of 9 buttons, the
  * extractor tile, the quest panel and the running lists. Desktop only (the owner dropped phones). Real data for a fresh player, mocked running sessions, workshop jobs and
  * expedition trips for the rows (the harvest and the collects are mocked, so no real discovery is claimed).
  * Assertion tests guard behaviour and layout; the @shots tests write test-results/rooms/hud-*.png for people to look at.
@@ -24,7 +24,7 @@ const OPENS = [
   ['Codex', 'Codex'],
   ['Bảng tuần hoàn', 'Bảng tuần hoàn'],
 ] as const;
-const LABELS = [...OPENS.map(([b]) => b), 'Cài đặt'];
+const LABELS = [...OPENS.map(([b]) => b), 'Đồi Mây', 'Cài đặt'];
 const BUILDINGS = ['breeding', 'extractor', 'codex', 'market', 'dock', 'workshop'];
 
 const banner = (page: Page) => page.getByRole('banner');
@@ -122,7 +122,7 @@ async function dragFrom(page: Page, x: number, y: number) {
 }
 
 for (const size of [DESKTOP, WIDE]) {
-  test(`HUD at ${size.name}: no game name, the player plate top left; the command button opens and closes the bar of 8; pips; the island keeps the pointer around it`, async ({ page }) => {
+  test(`HUD at ${size.name}: no game name, the player plate top left; the command button opens and closes the bar of 9; pips; the island keeps the pointer around it`, async ({ page }) => {
     const brd = await mockBreeding(page);
     brd.sessions = sessionsMix;
     await newPlayer(page, size, 'hudfan');
@@ -152,7 +152,7 @@ for (const size of [DESKTOP, WIDE]) {
     await expect(fan.getByRole('button', { name: 'Lai tạo', exact: true })).toBeFocused();
     await expect(fan.getByRole('button', { name: 'Lai tạo', exact: true })).toHaveAccessibleDescription('1');
     await expect(fan.getByRole('button', { name: 'Xưởng', exact: true })).toHaveAccessibleDescription('');
-    // The 8 items, in order, each a 48 px target or more, on screen, and no item or label plate overlaps another item's.
+    // The 9 items, in order, each a 48 px target or more, on screen, and no item or label plate overlaps another item's.
     const buttons = await fan.getByRole('button').all();
     expect(await Promise.all(buttons.map((b) => b.evaluate((e) => e.querySelector('.hud-fan-label')!.textContent)))).toEqual(LABELS);
     const rects: { name: string; button: Box; label: Box }[] = [];

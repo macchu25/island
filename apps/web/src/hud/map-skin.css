@@ -470,6 +470,7 @@
 .map-ui .hud-fan-item[data-room='workshop'] { --tile-hi: #fff1e0; --tile-lo: #f0c48e; --tile-ink: #8a4b12; }
 .map-ui .hud-fan-item[data-room='labs'] { --tile-hi: #f1ebfb; --tile-lo: #c7b5ea; --tile-ink: #55339a; }
 .map-ui .hud-fan-item[data-room='codex'] { --tile-hi: #fbf3e3; --tile-lo: #e3c99a; --tile-ink: #6b4520; }
+.map-ui .hud-fan-item[data-room='cloud'] { --tile-hi: #f3fcff; --tile-lo: #90d9f8; --tile-ink: #15446a; }
 .map-ui .hud-fan-item[data-room='table'] { --tile-hi: #e6f7f5; --tile-lo: #a6dcd5; --tile-ink: #1d6b63; }
 .map-ui .hud-fan-item[data-room='settings'] { --tile-hi: #f3f1ee; --tile-lo: #cfc8be; --tile-ink: #4d4740; }
 

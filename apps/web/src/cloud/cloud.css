@@ -1,0 +1,57 @@
+.cloud-ui {
+  position: absolute;
+  inset: 0;
+  color: var(--fg);
+  user-select: none;
+  font-family: var(--map-font);
+}
+.cloud-wood {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  pointer-events: auto;
+  padding: 10px 15px;
+  border-radius: 22px;
+  border: 3px solid transparent;
+  background: var(--map-wood) padding-box, var(--map-brass) border-box;
+  box-shadow: var(--map-shadow), inset 0 0 0 2px #462511, inset 0 3px rgb(255 224 144 / .25);
+}
+.cloud-head { left: 24px; top: 22px; padding-right: 24px; }
+.cloud-levels { top: 22px; right: 24px; gap: 10px; }
+.cloud-wood h1, .cloud-wood strong { font-size: 19px; font-weight: 750; line-height: 1.25; }
+.cloud-wood p { color: #f9e2b8; font-size: 14px; margin-top: 2px; }
+.cloud-wood button {
+  min-width: 46px;
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--map-parch);
+  color: var(--map-ink);
+  border-radius: 50%;
+  border: 2px solid var(--map-edge);
+  box-shadow: 0 2px 0 #352014, inset 0 -3px 0 #ad6d3138;
+  cursor: pointer;
+  position: relative;
+}
+.cloud-wood button:hover:enabled { filter: brightness(1.1); transform: translateY(-1px); }
+.cloud-wood button:focus-visible { outline: 3px solid #fff5bb; outline-offset: 4px; }
+.cloud-wood button:disabled { background: #392315; color: #e6bf85; border-color: #986a3c; cursor: default; }
+.cloud-levels button[aria-current] { border-color: #fff4b7; background: linear-gradient(#96d7f0,#fff5d0); outline: 2px solid #e39b32; }
+.cloud-levels b { position: absolute; right: -2px; bottom: -3px; background: #357149; color: #fff; border-radius: 50%; width: 18px; font-size: 12px; }
+.cloud-task { left: 50%; transform: translateX(-50%); bottom: 22px; gap: 21px; padding: 13px 20px; white-space: nowrap; }
+.cloud-resource { position: absolute; right: 16px; top: -30px; padding: 5px 11px; border-radius: 10px 10px 0 0; background: #392315; color: #ffe9a7; border: 1px solid #b67e3d; font-size: 13px; }
+.cloud-resource small { color: #f7d8a0; }
+.cloud-dials { display: flex; gap: 9px; }
+.cloud-dials button { width: 68px; border-radius: 15px; gap: 6px; font-weight: 800; }
+.cloud-dials span { font-size: 26px; line-height: 1; margin-top: -3px; }
+.cloud-dials small { color: #fff7dd; font-size: 17px; line-height: 25px; width: 24px; height: 25px; background: #725236; border-radius: 7px; }
+.cloud-dials button[data-correct=true] { background: #bdeaa0; border-color: #88c867; color: #193f29; }
+.cloud-dials button[data-correct=true] small { background: #307046; }
+.cloud-wood .cloud-cta { padding: 0 20px; background: var(--map-xu-face); border-radius: 14px; font-weight: 700; }
+.cloud-reset { font-size: 22px; }
+@media (max-height: 690px) {
+  .cloud-head, .cloud-levels { top: 10px; }
+  .cloud-task { bottom: 10px; }
+}
