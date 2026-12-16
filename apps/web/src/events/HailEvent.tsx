@@ -4,6 +4,7 @@ import { maps, floes } from './maps';
 import { EventMap } from './EventMap';
 import './hail.css';
 import { StormField, StormHUD, useStorm } from './StormEvent';
+import { SulfurField, SulfurHUD, useSulfur } from './SulfurEvent';
 
 const instructions = {
   scan: 'Ghi nhớ vị trí ba lõi sáng',
@@ -16,6 +17,7 @@ const instructions = {
 export function HailEvent({ player }: { player: string }) {
   const [index, select] = useState(0);
   const storm = useStorm(player);
+  const sulfur = useSulfur(player);
   const [opened, show] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [round, setRound] = useState<Round>();
@@ -58,26 +60,37 @@ export function HailEvent({ player }: { player: string }) {
     dialog.current?.showModal();
   }
 
+  function switchMap(id:number) {
+    select(id);
+    setRound(undefined);
+    storm.reset();
+    sulfur.reset();
+  }
+
+  const record = [best,storm.best,sulfur.best][index];
+
   return <>
     <div className="event-launchers" role="group" aria-label="Luyện tập sự kiện">
       <button className="hail-launch" onClick={() => openMap(0)}>❄ Mưa đá</button>
       <button className="hail-launch" onClick={() => openMap(1)}>⚡ Siêu bão điện</button>
+      <button className="hail-launch" onClick={() => openMap(2)}>🌋 Mưa lưu huỳnh</button>
     </div>
-    <dialog ref={dialog} className="hail" data-winter={index === 0} data-storm={index === 1}
-      aria-labelledby="hail-title" onClose={() => { show(false); select(0); setRound(undefined); storm.reset(); }}>
+    <dialog ref={dialog} className="hail" data-winter={index === 0} data-storm={index === 1} data-sulfur={index === 2}
+      aria-labelledby="hail-title" onClose={() => { show(false); switchMap(0); }}>
       <header><div>
         <button aria-label="Về đảo" title="Về đảo (Esc)" onClick={() => dialog.current?.close()}>←</button>
-        <small>{index > 1 ? 'XEM TRƯỚC' : 'Kỷ lục · ' + (index===1 ? storm.best : best)}</small>
+        <small>{record===undefined ? 'XEM TRƯỚC' : 'Kỷ lục · ' + record}</small>
         <h2 id="hail-title">{maps[index]![0]}</h2></div>
-        <select aria-label="Bản đồ sự kiện" value={index} disabled={(!!round && !finished) || storm.active}
-          onChange={e => { select(Number(e.target.value)); setRound(undefined); storm.reset(); }}>
+        <select aria-label="Bản đồ sự kiện" value={index} disabled={(!!round && !finished) || storm.active || sulfur.active}
+          onChange={e => switchMap(Number(e.target.value))}>
           {maps.map(([name], i) => <option key={name} value={i}>{i === index ? 'Chọn sự kiện · ' + maps.length : name}</option>)}
         </select>
       </header>
       {round && <div className="hail-score"><span>Đợt {round.wave}/{WAVES}</span><b>{round.score} điểm</b><span>Chuỗi {round.streak}</span></div>}
       <div className="hail-field">
-        {opened && <EventMap index={index} />}
+        {opened && <EventMap index={index} covered={index===2 ? sulfur.covered : undefined} />}
         {index === 1 && <StormField {...storm} />}
+        {index === 2 && <SulfurField {...sulfur} />}
         {index === 0 && Array.from({ length: SITES }, (_, i) => {
           const targets = round?.targets ?? [2, 4, 9];
           const hit = round?.hits.includes(i);
@@ -94,7 +107,8 @@ export function HailEvent({ player }: { player: string }) {
         })}
       </div>
       {active && <div key={phase} className="hail-time" style={{ animationDuration: duration + 'ms' }} />}
-      {index === 1 ? <StormHUD {...storm} /> : index ? <footer><strong>{maps[index]![1]}</strong>
+      {index === 2 ? <SulfurHUD {...sulfur} /> :
+        index === 1 ? <StormHUD {...storm} /> : index ? <footer><strong>{maps[index]![1]}</strong>
         <button onClick={() => select((index + 1) % maps.length)}>Bản đồ tiếp theo →</button></footer> :
       <footer aria-live="polite">
         <div><strong>{round ? instructions[round.phase] : 'Ghi nhớ 3 lõi sáng, rồi tìm lại trong 5 giây.'}</strong>

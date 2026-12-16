@@ -8,9 +8,12 @@
   display:flex; gap:8px; white-space:nowrap;
 }
 .hail-launch:hover { filter: brightness(1.08); }
-@media (max-width: 1050px) {
-  .event-launchers { left: 42%; }
+@media (max-width: 1280px) {
+  .event-launchers { left: calc(50% - 68px); }
   .hail-launch { padding-inline: 10px; }
+}
+@media (max-width: 1040px) {
+  .event-launchers { flex-wrap:wrap; justify-content:center; max-width:320px; }
 }
 .hail {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;

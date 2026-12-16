@@ -47,7 +47,7 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 - [x] Dựng 15 cảnh 3D theo danh sách sự kiện. Có thể chọn bản đồ từ cửa sổ Mưa đá trên đảo chính trước khi bắt đầu lượt.
 - [x] Đặt 12 điểm bấm lên các tảng băng theo phép chiếu của camera. Đã xem ảnh 15 cảnh và kiểm tra bằng Chromium qua đợt hai.
-- [ ] Bổ sung cơ chế tương tác riêng cho 13 cảnh còn ở chế độ xem trước.
+- [ ] Bổ sung cơ chế tương tác riêng cho 12 cảnh còn ở chế độ xem trước.
 
 ## Bản luyện tập Siêu Bão Điện
 
@@ -58,3 +58,13 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - [x] Bấm sớm, chọn nhầm hoặc để mẫu tan sẽ ngắt chuỗi. Kỷ lục lưu theo người chơi trên trình duyệt.
 - [x] TypeScript và 7 bài kiểm tra logic của hai bản luyện tập đều đạt. Chromium đã chạy cả hai luồng, gồm đủ 9 đợt Siêu Bão Điện với chuột và bàn phím, chơi lại và trở về đảo. Đã xem ảnh ở 1280 × 720 và 1680 × 800.
 - [ ] Lượt thi chính thức, điểm xác nhận trên máy chủ và thẻ chất độc quyền.
+
+## Bản luyện tập Mưa Lưu Huỳnh
+
+- [x] Vào từ nút Mưa lưu huỳnh trên đảo chính hoặc chọn trong danh sách 15 bản đồ.
+- [x] Dựng miệng núi lửa, các dòng nham thạch, cáp chở quặng, đường ray và 5 trạm lấy mẫu. Mái chắn mở và thu ngay trên mô hình trạm.
+- [x] Mỗi lượt có 6 đợt. Hai đợt đầu mưa rơi thẳng. Bốn đợt sau gió đẩy mưa sang trái hoặc phải một trạm. Thời gian chuẩn bị giảm từ 8,5 xuống 4,5 giây.
+- [x] Dùng chuột hoặc phím 1–5 để đặt hai mái. Bấm lại để thu mái và chuyển sang trạm khác. Có thể bấm Đón mưa khi đã đặt đủ mái hoặc đợi hết giờ.
+- [x] Mỗi lượt có 7 mẫu SO₂, 4 mẫu H₂S và 1 mẫu H₂SO₄. Hai trạm được bảo vệ đúng sẽ tăng hệ số cho đợt sau thêm 0,5 đến tối đa 2,5. Nếu che đúng một trạm, mẫu ở đó vẫn tính điểm nhưng chuỗi bị ngắt.
+- [x] Lưu kỷ lục theo người chơi trong trình duyệt. Đã kiểm tra TypeScript, 11 bài kiểm tra logic và 3 luồng Chromium. Đã xem ảnh 1280 × 720 và 1680 × 800, thử che sai, đổi mái, hết giờ, chơi lại, giảm chuyển động và thoát bằng Esc.
+- [ ] Lịch thi tháng, bảng xếp hạng và cấp thẻ mùa trên máy chủ.

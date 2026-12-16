@@ -1,5 +1,6 @@
 import { winterLake } from './winterLake';
 import { stormCoast } from './stormCoast';
+import { sulfurTerrain } from './sulfurTerrain';
 import { details } from './details';
 import { Batch, randomSequence, TAU, type Point } from '../cloud/geometry';
 
@@ -26,7 +27,7 @@ export const floes: Point[] = Array.from({ length: 12 }, (_, i) =>
   [(i % 4 - 1.5) * 3.18 + (i < 4 ? -.45 : i < 8 ? .4 : 0), .38,
     -2.65 + Math.floor(i / 4) * 3.15 + (i % 2 ? .26 : -.12)]);
 
-export function terrain(index: number) {
+export function terrain(index: number, melt = new Batch()) {
   const [, , , land, light] = maps[index]!;
   const b = new Batch();
   const random = randomSequence(782 + index);
@@ -94,9 +95,10 @@ export function terrain(index: number) {
     winterLake(b, floes);
   } else if(index===1) {
     stormCoast(b);
-  } else if(index===2 || index===11) {
-    if(index===2) volcano(0,-1,4.5);
-    else for(const x of [-6,0,6]) volcano(x,Math.abs(x)-3,3.2);
+  } else if(index===2) {
+    sulfurTerrain(b,melt);
+  } else if(index===11) {
+    for(const x of [-6,0,6]) volcano(x,Math.abs(x)-3,3.2);
     for(let i=0;i<18;i++) {
       const a=i*TAU/18;
       isle(9*Math.sin(a),6*Math.cos(a),.75+random()*.7);

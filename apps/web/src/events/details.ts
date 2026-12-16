@@ -99,15 +99,15 @@ export function details(b: Batch, index: number, glow: string) {
       if(i<2) for(const d of [-.13,.13]) b.beam([x,.04,z+d],[x+5,.04,z+d],.1,brass);
     }
   }
-  if(index===2 || index===11) {
+  if(index===11) {
     for(let i=0;i<115;i++) {
       const a=rand()*TAU,r=5.2+rand()*6;
       const p=polar(0,-.54,0,r,a);
       b.rock(p,[.15+rand()*.7,rand()*.8,.52],i%4?slate:'#b94724',a);
     }
     for(const s of [-1,1]) {
-      const x = s * (index === 11 ? 10 : 7);
-      const z = index === 11 ? -1 : 3;
+      const x = s * 10;
+      const z = -1;
       b.column([x,-.1,z],2,1.76,1.1,slate,8);
       shrine(x,z,.54);
       path([x,.56,z+1],[x-s*2,.24,z+5]);

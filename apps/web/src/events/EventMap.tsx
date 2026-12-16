@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef } from 'react';
 import { PlaneGeometry, Float32BufferAttribute, PCFShadowMap, Color, DoubleSide, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial,
   OrthographicCamera, Scene, WebGLRenderer } from 'three';
-import { randomSequence } from '../cloud/geometry';
+import { Batch, randomSequence } from '../cloud/geometry';
+import { sulfurScene } from './sulfurScene';
 import { maps, terrain } from './maps';
 import { stormSea } from './stormSea';
 import { glass, light } from './stormCoast';
 
-export function EventMap({ index }: { index: number }) {
+export function EventMap({ index, covered }: { index: number; covered?: readonly number[] }) {
+  const setRoofs = useRef<((ids:readonly number[])=>void) | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<WebGLRenderer | null>(null);
   useLayoutEffect(() => {
@@ -21,7 +23,16 @@ export function EventMap({ index }: { index: number }) {
     scene.background = new Color(maps[index]![2]);
     const winter = index === 0;
     const storm = index === 1;
+    const sulfur = index === 2;
+    const procedural = storm || sulfur;
     const sun = new DirectionalLight('#fff1df', 2.55);
+    if (sulfur) {
+      sun.color.set('#ffe2bd');
+      sun.intensity = 2.14;
+      const bounce = new DirectionalLight('#ff7543',1.45);
+      bounce.position.set(1,3,-6);
+      scene.add(bounce);
+    }
     if (winter) {
       sun.color.set('#ffdbc2');
       sun.intensity = 1.84;
@@ -40,12 +51,12 @@ export function EventMap({ index }: { index: number }) {
     sun.shadow.normalBias = .035;
     sun.shadow.bias = -.0002;
     const rng = randomSequence(421);
-    const plane = storm ? new PlaneGeometry(52,48) : new PlaneGeometry(52, 48, 168, 156).toNonIndexed();
+    const plane = procedural ? new PlaneGeometry(52,48) : new PlaneGeometry(52, 48, 168, 156).toNonIndexed();
     const pos = plane.getAttribute('position');
     const colors: number[] = [];
     const [, , water, , glint] = maps[index]!;
-    const lava = index === 2 || index === 11;
-    for (let i=0; !storm && i<pos.count; i+=3) {
+    const lava = index === 11;
+    for (let i=0; !procedural && i<pos.count; i+=3) {
       const x = pos.getX(i), z = pos.getY(i);
       const wave = Math.sin(z*2 + Math.sin(x*.7)) + Math.cos(x*1.1+z*.86);
       const value = lava ? Math.max(0, 1 - Math.abs(wave)*4) : .06 + .04*wave;
@@ -60,8 +71,8 @@ export function EventMap({ index }: { index: number }) {
         colors.push(tint.r,tint.g,tint.b);
       }
     }
-    if (!storm) plane.setAttribute('color', new Float32BufferAttribute(colors,3));
-    const sea = new Mesh(plane,new MeshStandardMaterial({vertexColors:!storm}));
+    if (!procedural) plane.setAttribute('color', new Float32BufferAttribute(colors,3));
+    const sea = new Mesh(plane,new MeshStandardMaterial({vertexColors:!procedural}));
     const seconds = { value: 0 };
     if (storm) stormSea(sea.material,seconds);
     if (winter) {
@@ -90,10 +101,17 @@ export function EventMap({ index }: { index: number }) {
     sea.rotation.x = -Math.PI/2;
     sea.position.y = winter ? -.14 : -.6;
     sea.receiveShadow = true;
-    scene.add(sea);
     sun.position.set(-6, 9, winter ? 2 : 4);
     if (storm) sun.position.set(-4, 6, -7);
-    const mesh = new Mesh(terrain(index), new MeshStandardMaterial({ vertexColors: true, side: DoubleSide }));
+    const melt = new Batch();
+    const mesh = new Mesh(terrain(index,melt), new MeshStandardMaterial({ vertexColors: true, side: DoubleSide }));
+    const basin = sulfur ? sulfurScene(scene,mesh.material,melt,seconds) : null;
+    if (basin) {
+      const pool = new Mesh(plane,basin.lava);
+      pool.rotation.copy(sea.rotation);
+      pool.position.copy(sea.position);
+      scene.add(pool);
+    } else scene.add(sea);
     if (storm) {
       // The glass and lamp tints are unique to the coast. Let these glow even in the shadow pass.
       mesh.material.onBeforeCompile = shader => {
@@ -135,11 +153,21 @@ export function EventMap({ index }: { index: number }) {
     observer.observe(surface);
     draw();
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let initial = true;
+    if (basin) setRoofs.current = ids => {
+      basin.setRoofs(ids);
+      if (initial || motion.matches) {
+        basin.update(100);
+        gl.render(scene,camera);
+      }
+      initial=false;
+    };
     let frame = 0;
     let last = 0;
     function animate(now: number) {
       if (now - last >= 1000 / 24) {
         seconds.value = now / 1000;
+        basin?.update(now-last);
         gl.render(scene, camera);
         last = now;
       }
@@ -147,7 +175,8 @@ export function EventMap({ index }: { index: number }) {
     }
     function updateMotion() {
       cancelAnimationFrame(frame);
-      if ((winter || storm) && !motion.matches && !document.hidden) frame = requestAnimationFrame(animate);
+      if (basin && motion.matches) { basin.update(100); gl.render(scene,camera); }
+      if ((winter || procedural) && !motion.matches && !document.hidden) frame = requestAnimationFrame(animate);
     }
     motion.addEventListener('change', updateMotion);
     document.addEventListener('visibilitychange', updateMotion);
@@ -158,12 +187,15 @@ export function EventMap({ index }: { index: number }) {
       cancelAnimationFrame(frame);
       observer.disconnect();
       sun.shadow.dispose();
+      setRoofs.current = null;
+      basin?.dispose();
       plane.dispose();
       sea.material.dispose();
       mesh.geometry.dispose();
       mesh.material.dispose();
     };
   }, [index]);
+  useLayoutEffect(() => { setRoofs.current?.(covered ?? []); }, [index,covered]);
   return <>
     <canvas ref={canvas} aria-label={maps[index]![0]} />
     <div aria-hidden="true" className="event-air" data-zone={index}>

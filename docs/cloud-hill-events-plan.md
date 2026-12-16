@@ -89,7 +89,8 @@ Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm k�
 
 ### Giai đoạn 3 — Event môi trường đặc biệt
 
-- [ ] Mưa Lưu Huỳnh.
+- [x] Mưa Lưu Huỳnh có bản luyện tập 6 đợt bảo vệ trạm trên đảo chính.
+- [ ] Mưa Lưu Huỳnh có lịch thi tháng, lượt thi và thẻ mẫu do máy chủ cấp.
 - [ ] Gió Biển Sâu.
 - [ ] Sương Iodine.
 - [ ] Mây Tầng Bình Lưu.
