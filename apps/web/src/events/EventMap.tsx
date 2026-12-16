@@ -20,7 +20,7 @@ export function EventMap({ index, covered, aim }: { index: number; covered?: rea
     return () => { gl.dispose(); renderer.current = null; };
   }, []);
   useLayoutEffect(() => {
-    if (index===3) return mountAurora(renderer.current!,aim ?? {x:.62,active:false});
+    if (index===3) return mountAurora(renderer.current!,aim ?? {x:.5,y:.3,active:false});
     const scene = new Scene();
     scene.background = new Color(maps[index]![2]);
     const winter = index === 0;

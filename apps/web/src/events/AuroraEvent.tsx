@@ -9,7 +9,7 @@ export function useAurora(player:string) {
   const [best,setBest]=useState(()=>{
     try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; }
   });
-  const [aim]=useState(()=>({x:.5,active:false}));
+  const [aim]=useState(()=>({x:.5,y:.3,active:false}));
   const finished=!!run && complete(run);
   const active=!!run && !finished;
 
@@ -96,6 +96,7 @@ export function AuroraField({run,aim,setRun}:Game) {
         const dx=(aim.x-x)*width;
         const assist=Math.min(1,Math.abs(dx)/(radius*2.5));
         const focusY=y+(bandY(aim.x,t)-y)*assist;
+        aim.y=focusY;
         const aligned=moved && inFocus(dx,(focusY-y)*height,radius);
         place(target.current!,x,y);
         place(crosshair.current!,aim.x,focusY);

@@ -78,4 +78,6 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - [x] Có 7 lượt quét. Mục tiêu di chuyển nhanh dần, vòng ngắm hẹp dần và thời gian giảm từ 9,2 xuống 6,08 giây. Chế độ giảm chuyển động giữ nền trời tĩnh và giảm tốc độ mục tiêu.
 - [x] Mỗi ván có 4 tín hiệu O, 2 tín hiệu N₂* và 1 tín hiệu N₂⁺ với điểm cơ bản lần lượt là 1, 10 và 100. Cứ hai lần quét thành công liên tiếp, hệ số cho lượt sau tăng 0,5 đến tối đa 2,5. Kỷ lục lưu theo người chơi trên trình duyệt.
 - [x] TypeScript, 17 bài kiểm tra logic và 4 luồng Chromium của nhóm sự kiện đều đạt. Đã xem ảnh 1280 × 720 và 1680 × 800, kiểm tra vòng ngắm, mất tín hiệu, chơi lại, thoát bằng Esc và mở lại kỷ lục từ danh sách bản đồ.
+- [x] Chuyển kính ra sàn gỗ, đặt trục xoay trên hai gối đỡ, giới hạn tốc độ quay và giảm tốc khi đến điểm ngắm. Kính không tự phát sáng. Thêm bậc cửa và đèn có giá treo ở hai lối vào, thay dây bóng bằng năm đèn trên trụ cầu.
+- [x] Đã sửa điểm vướng mái hiên phát hiện ở 174°. Kiểm tra khoảng hở ở 91 góc từ 0° đến 180°, xem ảnh ngắm trái, phải và thẳng lên. TypeScript, 20 bài kiểm tra của nhóm sự kiện và hai lượt kiểm tra Chromium cho đài thiên văn đều đạt.
 - [ ] Lịch thi theo mùa, xếp hạng và cấp thẻ mẫu trên máy chủ.
