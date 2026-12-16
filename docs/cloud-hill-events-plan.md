@@ -7,16 +7,22 @@ Tạo các event toàn game để người chơi săn những chất độc quy�
 ## Quy tắc chung
 
 - Mỗi event có bản đồ và thời tiết riêng.
-- Chất độc quyền chỉ xuất hiện trong event tương ứng.
+- Mỗi sự kiện cấp thẻ mẫu riêng theo nguồn gốc và mùa. Một chất có thể xuất hiện trong nhiều sự kiện với các thẻ khác nhau.
 - Event không tạo trực tiếp công thức lai tạo.
 - Mỗi lượt có thời gian, năng lượng và số lần dùng thiết bị giới hạn.
 - Người chơi có thể nhận phần thưởng mốc cá nhân dù không vào bảng xếp hạng.
 - Điểm được chốt khi event kết thúc. Kết quả hòa phân định bằng thời gian hoàn thành.
 - Dữ liệu sự kiện, bảng xếp hạng và phần thưởng phải do server xác nhận.
 
+## Đối chiếu với lai tạo
+
+Trong danh mục chính, H₂O, CO và HCl đã có trong đầu ra của reactions.yaml. He và Ne cũng có trong chemicals.yaml. Giữ nguyên các đường sở hữu hiện có. Ví dụ người chơi có H₂O từ lai tạo vẫn cần hoàn thành Mưa Đá để lấy thẻ mẫu băng của mùa đó. Các chất đã có trong Sổ Khí Quyển cũng dùng quy tắc này.
+
+Ghi riêng độ hiếm trong game, nguồn tự nhiên và cách tạo mẫu. Khí hiếm nguyên tố được tách từ nguồn có sẵn. Băng là trạng thái rắn của nước. N₂* là trạng thái kích thích, N₂⁺ là ion. Màu của biến thể O₃ là thuộc tính mỹ thuật. Với mẫu sulfate cần xác định thành phần trước khi cấp mã chất.
+
 ## Danh sách event
 
-| Mã | Event | Chất độc quyền | Luật chính | Chu kỳ |
+| Mã | Event | Mẫu cho thẻ độc quyền | Luật chính | Chu kỳ |
 |---|---|---|---|---|
 | hail-global | Mưa Đá Toàn Cầu | H₂O tinh thể, H₂O₂ | Phá lõi băng trước khi tan, tránh vùng cảnh báo | Hàng tuần |
 | super-storm | Siêu Bão Điện | NO, NO₂, O₃ | Thu mẫu sau tia sét, giữ chuỗi không bị đánh trúng | Hàng tuần |
@@ -73,9 +79,11 @@ Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm k�
 
 ### Giai đoạn 2 — Ba event đầu
 
-- [ ] Mưa Đá Toàn Cầu.
+- [x] Mưa Đá Toàn Cầu có bản luyện tập trên đảo chính.
+- [ ] Mưa Đá Toàn Cầu có lượt thi chính thức và thẻ mẫu do máy chủ cấp.
 - [ ] Siêu Bão Điện.
 - [ ] Rừng Hô Hấp.
+- [ ] Mưa Carbon và Bình Minh Ozone.
 - [ ] Thẻ chất và quái độc quyền cho ba event.
 
 ### Giai đoạn 3 — Event môi trường đặc biệt
@@ -84,11 +92,13 @@ Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm k�
 - [ ] Gió Biển Sâu.
 - [ ] Sương Iodine.
 - [ ] Mây Tầng Bình Lưu.
+- [ ] Tuần Lễ Khí Hiếm.
 
 ### Giai đoạn 4 — Event mùa và huyền thoại
 
 - [ ] Đêm Cực Quang Đỏ.
 - [ ] Đêm Không Trăng.
+- [ ] Mùa Tảo Nở Hoa.
 - [ ] Vụ Phun Trào Trên Mây.
 - [ ] Săn Chất Cực Hiếm.
 

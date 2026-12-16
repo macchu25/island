@@ -25,6 +25,7 @@ import { MarketPanel } from '../market/MarketPanel';
 import { LabsPanel } from '../labs/LabsPanel';
 import { SettingsPanel } from '../settings/SettingsPanel';
 import { useCloudFlight } from '../cloud/flight';
+import { HailEvent } from '../events/HailEvent';
 
 // One object for the Canvas lifetime; island C sets its own tone mapping while mounted and restores this one.
 const GL = { toneMapping: NeutralToneMapping };
@@ -94,6 +95,7 @@ export function LabScreen() {
         <PauseBehindRooms />
       </Canvas>
       <div inert={flight.busy} className="absolute inset-0 pointer-events-none">
+        {player && scene === 'home' && panel === 'none' && !settings && <HailEvent key={player} player={player} />}
         {clouds && wind ? <clouds.CloudHud useWind={wind} /> : <Hud room={room} onCollected={setResult} onSettings={openSettings} />}
       </div>
       {flight.veil}

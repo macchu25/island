@@ -34,3 +34,11 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - Đã tạo [cloud-hill-events-plan.md](cloud-hill-events-plan.md) cho chuỗi Sự kiện Khí Quyển toàn game.
 - Event được tách khỏi Đồi Mây và không trùng với chức năng lai tạo trong phòng thí nghiệm.
 - Kế hoạch gồm 15 event, hệ thống điểm, bảng xếp hạng, phần thưởng và 5 giai đoạn triển khai.
+
+## Bản luyện tập Mưa Đá Toàn Cầu
+
+- Nhánh codex/atmosphere-events tách từ 3807db9. Đã đối chiếu sản phẩm lai tạo và chuyển phần độc quyền sang thẻ có nguồn gốc sự kiện.
+- Đảo chính mở bảng 12 ô. Mỗi đợt hiện ba lõi trong 2,2 giây rồi cho 5 giây để chọn. Sau mỗi ba mẫu đúng liên tiếp, hệ số tăng 0,5 đến tối đa 2,5. Điểm từng mẫu làm tròn xuống.
+- Kỷ lục sau sáu đợt lưu theo người chơi trong trình duyệt. Lượt luyện tập miễn phí, điểm chỉ có giá trị tại máy.
+- Đã kiểm tra TypeScript, 8 bài kiểm tra logic và dữ liệu, cùng một luồng Chromium từ đảo chính qua đợt hai và đóng bằng Esc.
+- Tiếp theo là lịch sự kiện, xác nhận lượt thi, xếp hạng và cấp thẻ phía máy chủ.
