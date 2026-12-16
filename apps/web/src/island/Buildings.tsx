@@ -164,6 +164,7 @@ function DockSign({ label, position }: { label: string; position: [number, numbe
   return <Sign name="sign-dock" place="dock" text={dockLabel(label, readyCount(trips ?? [], now))} hang="below" position={position} />;
 }
 
+/** Everything of a building (model, sign, click volume, running marker) stands at its plot's ground height. */
 function Building({ id, running, model }: { id: BuildingId; running: boolean; model?: BuildingModel }) {
   const plot = LAYOUT.buildings[id];
   const open = useUi((s) => s.open);
@@ -191,7 +192,7 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
       <group scale={1.5}><BreedingMachine running={running} /></group>
     ) : id === 'extractor' ? <FallbackExtractor /> : id === 'codex' ? <FallbackCodex /> : id === 'dock' ? <FallbackDock /> : id === 'workshop' ? <FallbackWorkshop /> : <FallbackMarket />;
   return (
-    <group name={`building-${id}`} position={[plot.x, 0, plot.z]}>
+    <group name={`building-${id}`} position={[plot.x, plot.y, plot.z]}>
       {model ? model(id, onTop) : <IslandAsset assetKey={id} fallback={fallback} onTop={onTop} />}
       {id === 'breeding' && running && <RunningGlow r={plot.r} />}
       {/* Hangs below the front edge of the plot, like the habitat boards: never collides with a tall roof. */}

@@ -7,6 +7,8 @@ export interface Placed {
   monster: MonsterDef;
   habitat: HabitatId;
   x: number;
+  /** Height of the floor the monster stands on: its plot's ground height plus FLOOR_Y. */
+  y: number;
   z: number;
   /** Rotation about Y: towards the start camera plus a small per-monster variation. */
   yaw: number;
@@ -21,11 +23,14 @@ export interface Placed {
  * Bounded by slot spacing: islandFootprint.test checks the real model widths never overlap at this scale.
  */
 export const MONSTER_ISLAND_SCALE = 1.3;
-/** Height of the habitat floors in island.glb; monsters stand on it. */
+/** Height of a habitat floor above its plot's ground height (`y` in the layout); monsters stand on it. */
 export const FLOOR_Y = 0.025;
 
-/** Ground point the monsters turn towards: below the start camera, in front of the island. */
-export const FACE_POINT = { x: LAYOUT.island.cx, z: LAYOUT.island.cz + 30 } as const;
+/**
+ * Ground point the monsters turn towards: in front of the island's front shore (z 25.5) by 4, about below the start
+ * camera (z 29 on 16:9).
+ */
+export const FACE_POINT = { x: LAYOUT.island.cx, z: LAYOUT.island.cz + LAYOUT.island.rz + 4 } as const;
 /** Largest yaw variation either side of facing the camera, radians (about 14 degrees). */
 export const YAW_JITTER = 0.25;
 
@@ -52,7 +57,8 @@ export function placeOwned(catalog: Catalog, inventory: readonly { chemicalId: s
   const out: Placed[] = [];
   for (const habitat of HABITAT_IDS) {
     const members = habitatMembers(catalog.chemicals, habitat);
-    const slots = habitatSlots(LAYOUT.habitats[habitat], members.length);
+    const plot = LAYOUT.habitats[habitat];
+    const slots = habitatSlots(plot, members.length);
     members.forEach((id, i) => {
       const count = owned.get(id);
       const monster = byChem.get(id);
@@ -61,7 +67,7 @@ export function placeOwned(catalog: Catalog, inventory: readonly { chemicalId: s
       const h = hash01(id);
       const yaw = Math.atan2(FACE_POINT.x - slot.x, FACE_POINT.z - slot.z) + (h * 2 - 1) * YAW_JITTER;
       const formula = chemById.get(id)?.formula;
-      out.push({ monster, habitat, x: slot.x, z: slot.z, yaw, phase: hash01(`${id}#phase`) * 10, count, label: formula ? formatFormula(formula) : undefined });
+      out.push({ monster, habitat, x: slot.x, y: plot.y + FLOOR_Y, z: slot.z, yaw, phase: hash01(`${id}#phase`) * 10, count, label: formula ? formatFormula(formula) : undefined });
     });
   }
   return out;

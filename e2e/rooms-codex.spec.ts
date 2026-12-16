@@ -4,7 +4,7 @@ import {
   motionSettled, newPlayer, openRoom, reopenRoom, roomDialog, shoot, shotTimeouts, type CodexMock, type Size,
 } from './helpers/rooms';
 import { menuButton } from './helpers/game';
-import { islandProbe, openIsland, type Probe } from './probe';
+import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
 
 /**
  * The archive: Codex and Bảng tuần hoàn as rooms, and the monster detail as a modal card over them or over the island.
@@ -207,6 +207,8 @@ test('the detail over the island from a monster click, and over the Codex: its o
   await newPlayer(page, DESKTOP, 'cdxi');
   await openIsland(page, 6);
   const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
+  // The gas habitat (Đồi mây) is on the hill at the back, outside the start view: zoom out to it first.
+  await bringIntoView(page, 'island-monster-h2', 0.5 * scale);
   const pt = await pointAt(page, 'island-monster-h2', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   const detail = detailOf(page);
@@ -281,6 +283,8 @@ test('archive at 1280x720: Codex fresh, mixed and compounds, the table, the deta
   await page.keyboard.press('Escape');
   await openIsland(page, 6);
   const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
+  // The gas habitat (Đồi mây) is on the hill at the back, outside the start view: zoom out to it first.
+  await bringIntoView(page, 'island-monster-o2', 0.5 * scale);
   const pt = await pointAt(page, 'island-monster-o2', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   await shootDetail(page, 'codex-1280x720-island-detail');
@@ -305,6 +309,8 @@ test('archive at 390x844: also the detail over the island', SHOTS, async ({ page
   await page.keyboard.press('Escape');
   await openIsland(page, 6);
   const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
+  // The gas habitat (Đồi mây) is on the hill at the back, outside the start view: zoom out to it first.
+  await bringIntoView(page, 'island-monster-o2', 0.5 * scale);
   const pt = await pointAt(page, 'island-monster-o2', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   await shootDetail(page, 'codex-390x844-island-detail');

@@ -15,6 +15,14 @@ import { meshopt } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 const DIR = resolve(process.argv[2] ?? 'apps/web/public/assets/island-c');
+
+// The game folder's manifest is version 2 and is written by art/blender/home/pack.mjs (pnpm home:pack): the ground
+// is terrain.glb, not the corner's base.glb. Packing the corner export into that folder would overwrite it with a
+// version 1 manifest that the game refuses. The corner recipe still packs into any other folder (its viewer).
+if (existsSync(join(DIR, 'terrain.glb'))) {
+  console.error(`island-c:pack: ${DIR} holds the home terrain (manifest version 2, written by pnpm home:pack). Refusing to overwrite it with the corner files; pack the corner export into another folder.`);
+  process.exit(1);
+}
 const SLOTS = ['cobblestone', 'stone-slabs', 'grass', 'rock', 'brick', 'sandstone', 'brass', 'timber', 'plaster', 'slate-roof'];
 const PLACES = ['breeding', 'metal'];
 const BUDGET = {

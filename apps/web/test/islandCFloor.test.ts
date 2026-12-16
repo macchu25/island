@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { LAYOUT } from '../src/island/layout';
 
-// Floor contract (design 4): a habitat floor is flat with its top at y = 0.025; inside 0.8 x r of the plot centre
+// Floor contract (design 4): a habitat floor is flat with its top at y = 0.025 in the file's own space (the scene puts
+// the file at its plot's ground height `y`, so the floor is at y + 0.025 in the world); inside 0.8 x r of the plot centre
 // nothing is taller than 0.1 above it. Checked on the shipped, meshopt-compressed place file of the metal habitat.
 const FILE = join(__dirname, '../public/assets/island-c/metal.glb');
 const FLOOR_TOP = 0.025;

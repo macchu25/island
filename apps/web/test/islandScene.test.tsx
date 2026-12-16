@@ -60,10 +60,13 @@ describe('IslandMonsters', () => {
       const g = byName(r.scene, `island-monster-${c.id}`)[0]!.instance;
       const hab = LAYOUT.habitats[habitatFor(c)];
       expect(Math.hypot(g.position.x - hab.x, g.position.z - hab.z), c.id).toBeLessThan(hab.r);
-      expect(g.position.y).toBe(FLOOR_Y);
+      // On the plot's floor: its ground height plus FLOOR_Y (the gas plateau, the highest habitat).
+      expect(g.position.y).toBe(hab.y + FLOOR_Y);
       expect(g.scale.x).toBe(MONSTER_ISLAND_SCALE);
     }
     expect(new Set([...rendered.values()].map((v) => v.phase)).size).toBe(46);
+    const gas = catalog.chemicals.find((c) => habitatFor(c) === 'gas')!;
+    expect(byName(r.scene, `island-monster-${gas.id}`)[0]!.instance.position.y).toBeCloseTo(LAYOUT.habitats.gas.y + FLOOR_Y, 10);
   });
 
   it('clicking a monster opens its detail panel; a drag that ends on it does not', async () => {
@@ -84,7 +87,7 @@ describe('Buildings', () => {
     const r = await renderBuildings();
     for (const id of ['breeding', 'extractor', 'codex', 'market', 'dock', 'workshop'] as const) {
       const g = byName(r.scene, `building-${id}`)[0]!.instance;
-      expect([g.position.x, g.position.z]).toEqual([LAYOUT.buildings[id].x, LAYOUT.buildings[id].z]);
+      expect(g.position.toArray()).toEqual([LAYOUT.buildings[id].x, LAYOUT.buildings[id].y, LAYOUT.buildings[id].z]);
       expect(g.getObjectByName(`sign-${id}`)).toBeTruthy();
     }
     expect(byName(r.scene, 'breeding-machine')).toHaveLength(1);

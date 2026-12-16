@@ -13,8 +13,11 @@ import {
   type LightShadow,
   type Vector3,
 } from 'three';
+import { miningShadowMap } from '../../mining/frame';
+import { groundHeight } from '../../mining/manifest';
 import { Buildings } from '../Buildings';
-import type { NdcRect } from '../camera';
+import { HOME_FRAME, type CameraFrame, type NdcRect } from '../camera';
+import { smoothGround } from '../ground';
 import { useRoomOpen } from '../../ui/roomPresence';
 import { E2EProbe, e2eProbeEnabled } from '../E2EProbe';
 import { IslandControls } from '../IslandControls';
@@ -22,7 +25,7 @@ import { IslandMonsters } from '../IslandMonsters';
 import type { BuildingId } from '../layout';
 import { Terrain } from '../Terrain';
 import { Glow, type GlowPoint } from './Glow';
-import { dirFrom, ENV_INTENSITY, FILL, FOG, HEMI, ISLAND_CENTRE, lin, MONSTER_FILL, SKY, SUN, TONE } from './look';
+import { dirFrom, ENV_INTENSITY, FILL, FOG, HEMI, HOME_FOG, HOME_SHADOW_BOX, ISLAND_CENTRE, lin, MONSTER_FILL, SKY, SUN, TONE, type ShadowBox } from './look';
 import { useIslandCManifest, type IslandCManifest } from './manifest';
 import { ModuleLoader, ModulePlace, Modules, plotOf, type FileCounts, type ModuleKey } from './Modules';
 import { StandinCopies } from './Standins';
@@ -32,6 +35,7 @@ import { publishLevelInUse } from './qualityPref';
 import { useLevelStages } from './stages';
 import { IslandStatsProbe } from './StatsOverlay';
 import { useIslandReady, useQuality } from './useQuality';
+import { Wheels } from './Wheels';
 
 /** Sunset gradient by view elevation (the viewer's sky shader), with a warm halo around the sun. */
 function skyMaterial(strength: number): ShaderMaterial {
@@ -69,12 +73,13 @@ function skyMaterial(strength: number): ShaderMaterial {
 }
 
 /**
- * Sky dome, fog, AgX tone mapping and the sky as environment, all restored when variant C unmounts.
+ * Sky dome, fog, AgX tone mapping and the sky as environment, all restored when variant C unmounts. `fog` is the
+ * fog's colour factor and distances (default FOG, the mining island's; the home island passes HOME_FOG).
  * `generation` counts restored WebGL contexts: the PMREM environment is a render target that three.js does not
  * refill after a restore (it would sample as black), so each new generation builds it again (new texture, so the
  * water's own envMap follows it too).
  */
-export function Atmosphere({ generation = 0 }: { generation?: number }) {
+export function Atmosphere({ generation = 0, fog = FOG }: { generation?: number; fog?: { factor: number; near: number; far: number } }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const sky = useMemo(() => {
@@ -96,13 +101,13 @@ export function Atmosphere({ generation = 0 }: { generation?: number }) {
     const prev = { toneMapping: gl.toneMapping, exposure: gl.toneMappingExposure, fog: scene.fog };
     gl.toneMapping = TONE.mapping;
     gl.toneMappingExposure = TONE.exposure;
-    scene.fog = new Fog(lin(SKY.horizon).multiplyScalar(FOG.factor), FOG.near, FOG.far);
+    scene.fog = new Fog(lin(SKY.horizon).multiplyScalar(fog.factor), fog.near, fog.far);
     return () => {
       gl.toneMapping = prev.toneMapping;
       gl.toneMappingExposure = prev.exposure;
       scene.fog = prev.fog;
     };
-  }, [gl, scene]);
+  }, [gl, scene, fog]);
   useLayoutEffect(() => {
     const prev = { env: scene.environment, envI: scene.environmentIntensity };
     let dispose = () => {};
@@ -132,15 +137,7 @@ export function Atmosphere({ generation = 0 }: { generation?: number }) {
   return <primitive object={sky} />;
 }
 
-/** The sun's shadow camera box, in light space around the island centre. */
-export interface ShadowBox {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  near: number;
-  far: number;
-}
+export type { ShadowBox } from './look';
 
 /**
  * A new shadow map size: the old render target (and its depth texture, as three.js's WebGLShadowMap does) is disposed
@@ -172,11 +169,12 @@ export function resizeShadowMap(shadow: LightShadow, size: number): boolean {
  * `centre` and `box` are the island the sun serves (default: home): the light aims at the centre and the shadow
  * camera box must cover that island. `mapSize` replaces the level's own map size (an island with a larger box).
  */
-export function SunLight({ level, generation = 0, centre = ISLAND_CENTRE, box = SUN.box, mapSize }: { level: Level; generation?: number; centre?: Vector3; box?: ShadowBox; mapSize?: number }) {
+export function SunLight({ level, generation = 0, centre = ISLAND_CENTRE, box = HOME_SHADOW_BOX, mapSize }: { level: Level; generation?: number; centre?: Vector3; box?: ShadowBox; mapSize?: number }) {
   const gl = useThree((s) => s.gl);
   const [light, setLight] = useState<DirectionalLight | null>(null);
   const target = useMemo(() => new Object3D(), []);
-  const position = useMemo(() => centre.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), SUN.distance).toArray(), [centre]);
+  const distance = box.distance ?? SUN.distance;
+  const position = useMemo(() => centre.clone().addScaledVector(dirFrom(SUN.azimuth, SUN.elevation), distance).toArray(), [centre, distance]);
   const color = useMemo(() => lin(SUN.color), []);
   const size = mapSize ?? LEVELS[level].shadowMap;
   useLayoutEffect(() => {
@@ -236,24 +234,40 @@ export function FillLights({ centre = ISLAND_CENTRE }: { centre?: Vector3 }) {
   );
 }
 
-/** Glow points of the files that loaded, in world space (place files are plot-centred). */
+/**
+ * Glow points of the files that loaded, in world space. The terrain's are in island space, with their light pools on
+ * the ground under them (the height grid); a place file's are plot-centred at the plot's ground height.
+ */
 export function glowPoints(manifest: IslandCManifest, loaded: ReadonlySet<ModuleKey>): GlowPoint[] {
   const out: GlowPoint[] = [];
+  if (loaded.has('terrain')) {
+    const ground = groundHeight(manifest.terrain.heights);
+    for (const g of manifest.terrain.glows) out.push({ kind: g.kind, x: g.x, y: g.y, z: g.z, groundY: ground(g.x, g.z) });
+  }
   for (const [key, f] of Object.entries(manifest.files)) {
-    if (!loaded.has(key)) continue;
-    const p = key === 'base' ? { x: 0, z: 0 } : plotOf(key);
-    if (!p) continue;
-    for (const g of f.glows) out.push({ kind: g.kind, x: g.x + p.x, y: g.y, z: g.z + p.z });
+    const p = plotOf(key);
+    if (!loaded.has(key) || !p) continue;
+    for (const g of f.glows) out.push({ kind: g.kind, x: g.x + p.x, y: g.y + p.y, z: g.z + p.z, groundY: p.y });
   }
   return out;
 }
 
 /**
+ * The home frame with the terrain's ground heights: the camera's target rests on a smoothed copy of the height grid
+ * (TARGET_SMOOTH_WIDTH wide, so the view glides over a wall), and the camera stays above the exact land.
+ */
+export function homeFrame(manifest: IslandCManifest): CameraFrame {
+  return { ...HOME_FRAME, groundY: smoothGround(manifest.terrain.heights), landY: groundHeight(manifest.terrain.heights) };
+}
+
+/**
  * Everything of island C that depends on the quality level: lights, shadow, files, glow, terrain group and
- * buildings. `level` comes from the caller so it can be driven directly; it sets the texture set. `sceneLevel`
+ * buildings, and the water wheels (Wheels.tsx, after the terrain). `level` comes from the caller so it can be driven directly; it sets the texture set. `sceneLevel`
  * (scatter share, glow pools) and `shadowLevel` (shadow map size) default to `level`; IslandCScene feeds them from
- * the stages of a level change (stages.ts). `standins` adds the stand-in copies on the plots that have no file yet
- * (Standins.tsx). `onTextures`: see ModuleLoader.
+ * the stages of a level change (stages.ts). The shadow map is twice the level's size (at most 4096 and what the GPU
+ * takes, as on the mining island): the home box (HOME_SHADOW_BOX, fitted to the island) is about 112 x 64, so a 4096
+ * map gives 37 and 64 texels a unit across and up the light. `standins` adds the stand-in copies on the plots that have no file yet (Standins.tsx).
+ * `onTextures`: see ModuleLoader.
  */
 export function IslandCWorld({
   manifest,
@@ -266,15 +280,12 @@ export function IslandCWorld({
   onFiles,
   onTextures,
   generation = 0,
-  water = false,
 }: {
   manifest: IslandCManifest;
   level: Level;
   sceneLevel?: Level;
   shadowLevel?: Level;
   generation?: number;
-  /** The detailed water (`water=1`); off by default: one flat sea instead. */
-  water?: boolean;
   running?: boolean;
   standins?: boolean;
   onReady?: () => void;
@@ -296,9 +307,11 @@ export function IslandCWorld({
   }, []);
   const points = useMemo(() => glowPoints(manifest, loaded), [manifest, loaded]);
   const model = useCallback((id: BuildingId, onTop: (top: number) => void) => <ModulePlace id={id} onTop={onTop} />, []);
+  const gl = useThree((s) => s.gl);
+  const mapSize = miningShadowMap(shadowLevel, gl.capabilities?.maxTextureSize ?? 4096);
   return (
     <>
-      <SunLight level={shadowLevel} generation={generation} />
+      <SunLight level={shadowLevel} generation={generation} mapSize={mapSize} />
       <FillLights />
       <ModuleLoader
         manifest={manifest}
@@ -310,12 +323,12 @@ export function IslandCWorld({
         onFiles={onFiles}
         onScene={standins ? onScene : undefined}
         onTextures={onTextures}
-        water={water}
       >
         <Terrain model={<Modules />} />
         <Buildings running={running} model={model} />
+        <Wheels wheels={manifest.terrain.wheels} sceneLevel={sceneLevel} />
       </ModuleLoader>
-      {standins && <StandinCopies manifest={manifest} scenes={scenes} level={sceneLevel} />}
+      {standins && <StandinCopies manifest={manifest} scenes={scenes} />}
       <Glow points={points} pools={LEVELS[sceneLevel].glowPools} />
     </>
   );
@@ -329,20 +342,18 @@ export function IslandCWorld({
  * owner, and the canvas takes it at the stage's commit (r3f `setDpr`; the owner's `dpr` prop then holds the same
  * value); it is recomputed on resize. `standins` (default on, `&standins=0` off) adds the stand-in copies; `stats` (`&stats=1`)
  * adds the stats probe. While a full-screen room covers the island (PauseBehindRooms), the quality controller and
- * the probe treat the pause like a hidden tab. `water` (`&water=1`) draws the detailed water instead of the flat sea.
+ * the probe treat the pause like a hidden tab. The camera frame is the home frame with the terrain's ground heights.
  */
 export function IslandCScene({
   running = false,
   standins = false,
   stats = false,
-  water = false,
   hudRects,
   onPixelRatio,
 }: {
   running?: boolean;
   standins?: boolean;
   stats?: boolean;
-  water?: boolean;
   hudRects?: () => NdcRect[];
   onPixelRatio?: (ratio: number) => void;
 }) {
@@ -381,17 +392,17 @@ export function IslandCScene({
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
   }, [ratioLevel, size.width, size.height, onPixelRatio, setDpr]);
+  const frame = useMemo(() => (manifest ? homeFrame(manifest) : HOME_FRAME), [manifest]);
   if (!manifest) return null;
   return (
     <>
-      <Atmosphere generation={quality.generation} />
+      <Atmosphere generation={quality.generation} fog={HOME_FOG} />
       <IslandCWorld
         manifest={manifest}
         level={level}
         sceneLevel={stages.scene}
         shadowLevel={stages.shadow}
         generation={quality.generation}
-        water={water}
         running={running}
         standins={standins}
         onReady={onReady}
@@ -400,7 +411,7 @@ export function IslandCScene({
       />
       <IslandMonsters />
       {stats && <IslandStatsProbe quality={quality} files={files} paused={paused} changing={stages.isChanging} />}
-      <IslandControls avoid={hudRects} />
+      <IslandControls frame={frame} avoid={hudRects} />
       {e2eProbeEnabled() && <E2EProbe onRerender={rerender} level={level} />}
     </>
   );

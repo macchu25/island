@@ -2,7 +2,7 @@ import { loadCatalog } from '@chemimon/content';
 import { describe, expect, it } from 'vitest';
 import { SLOT_RADIUS_FRACTION, habitatFor } from '../src/island/habitats';
 import { LAYOUT } from '../src/island/layout';
-import { FACE_POINT, YAW_JITTER, placeOwned } from '../src/island/placement';
+import { FACE_POINT, FLOOR_Y, YAW_JITTER, placeOwned } from '../src/island/placement';
 
 const catalog = loadCatalog();
 const all = catalog.chemicals.map((c) => ({ chemicalId: c.id, count: 3 }));
@@ -18,7 +18,10 @@ describe('placeOwned', () => {
       expect(p.habitat).toBe(habitatFor(chem));
       const hab = LAYOUT.habitats[p.habitat];
       expect(Math.hypot(p.x - hab.x, p.z - hab.z)).toBeLessThanOrEqual(SLOT_RADIUS_FRACTION * hab.r + 1e-9);
+      // On the plot's floor: its ground height plus 0.025.
+      expect(p.y).toBe(hab.y + FLOOR_Y);
     }
+    expect(FLOOR_Y).toBe(0.025);
   });
 
   it('skips zero counts and ids without a monster', () => {
@@ -40,6 +43,8 @@ describe('placeOwned', () => {
   });
 
   it('turns each monster roughly towards the camera, with variation, and desynchronises phases', () => {
+    // The point they face is in front of the island's front shore (z 25.5), about below the start camera.
+    expect(FACE_POINT).toEqual({ x: LAYOUT.island.cx, z: LAYOUT.island.cz + LAYOUT.island.rz + 4 });
     const placed = placeOwned(catalog, all);
     for (const p of placed) {
       const facing = Math.atan2(FACE_POINT.x - p.x, FACE_POINT.z - p.z);

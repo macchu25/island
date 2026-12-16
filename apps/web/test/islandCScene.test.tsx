@@ -30,7 +30,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/monsters/MonsterModel', () => ({ MonsterModel: () => null }));
 // MapControls and the PMREM studio need real DOM events and a real GL context; the scene contract does not.
-vi.mock('../src/island/IslandControls', () => ({ IslandControls: () => null }));
+// The frame each render hands to the controls (the camera's island and ground heights).
+const controls = vi.hoisted(() => ({ frames: [] as { groundY?: (x: number, z: number) => number; landY?: (x: number, z: number) => number }[] }));
+vi.mock('../src/island/IslandControls', () => ({
+  IslandControls: (p: { frame?: { groundY?: (x: number, z: number) => number } }) => {
+    if (p.frame) controls.frames.push(p.frame);
+    return null;
+  },
+}));
 vi.mock('../src/three/LocalEnvironment', () => ({ LocalEnvironment: () => null }));
 
 const gltfUrls: string[] = [];
@@ -56,21 +63,25 @@ vi.mock('@react-three/drei', async (orig) => ({
   },
 }));
 
+import { terrainMaterial } from '../src/mining/terrainMaterial';
+import { smoothGround } from '../src/island/ground';
 import { IslandView } from '../src/island/IslandView';
-import { IslandCWorld } from '../src/island/c/IslandCScene';
+import { glowPoints, homeFrame, IslandCWorld } from '../src/island/c/IslandCScene';
 import { FLAT_NORMAL, MaterialLibrary, WHITE_MAP } from '../src/island/c/materials';
 import type { FileCounts } from '../src/island/c/Modules';
 import { LOAD_TIMEOUT_MS } from '../src/island/c/tier';
 import { Glow, type GlowPoint } from '../src/island/c/Glow';
 import { parseIslandCManifest, type IslandCManifest } from '../src/island/c/manifest';
 import { LAYOUT } from '../src/island/layout';
+import { FLAT_SEA, HOME_FOG, HOME_SHADOW_BOX, homeFog, ISLAND_CENTRE } from '../src/island/c/look';
 import type { Level } from '../src/island/c/quality';
 import { acquireLibrary, dropLibraryNow, releaseLibrary } from '../src/island/c/sharedLibrary';
 
 // The material library outlives a scene for 10 s (shared with the mining island): each test starts without the last one's.
 afterEach(() => dropLibraryNow());
 
-const MANIFEST_TEXT = readFileSync(join(__dirname, '../public/assets/island-c/manifest.json'), 'utf8');
+// A version 2 manifest of the contract's shape (the shipped one is written by the terrain recipe).
+const MANIFEST_TEXT = readFileSync(join(__dirname, 'fixtures/island-c-manifest-v2.json'), 'utf8');
 const MANIFEST = parseIslandCManifest(JSON.parse(MANIFEST_TEXT))!;
 const catalog = loadCatalog();
 
@@ -92,7 +103,7 @@ function group(...children: Object3D[]): Group {
   return g;
 }
 const defaultMakers = (scatterCount = 500): Record<string, () => Group> => ({
-  base: () => group(mesh('base-land', 'slot:grass'), mesh('sea', 'water'), mesh('base-lamps', 'glow:lantern')),
+  terrain: () => group(mesh('ground', 'look:terrain'), mesh('river', 'water'), mesh('terrain-lamps', 'glow:lantern')),
   breeding: () => group(mesh('breeding', 'slot:sandstone', 6.47), mesh('breeding-glass', 'glass', 2)),
   metal: () => group(mesh('metal', 'slot:stone-slabs')),
   scatter: () => {
@@ -136,6 +147,7 @@ beforeEach(() => {
   textureUrls = [];
   manifestStatus = 200;
   grabbed = null;
+  controls.frames.length = 0;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
@@ -180,28 +192,49 @@ describe('island C scene', () => {
     await vi.waitFor(() => expect(named(r.scene, 'island-fallback')).toHaveLength(1));
     expect(directionalColors(r.scene)).toEqual(['fff4e0']);
     expect(gltfUrls.filter((u) => u.includes('/assets/island-c/'))).toEqual([]);
-    // A malformed manifest is a failure too.
+    // A malformed manifest is a failure too, and so is a version 1 manifest (the corner base.glb): classic again.
     expect(parseIslandCManifest({ version: 2, files: { base: { file: 'base.glb' } } })).toBeNull();
-    expect(parseIslandCManifest({ version: 1, files: {} })).toBeNull();
+    expect(parseIslandCManifest({ version: 1, files: { base: { file: 'base.glb' }, breeding: { file: 'breeding.glb' } } })).toBeNull();
+    expect(parseIslandCManifest({ version: 1, files: {}, terrain: { file: 'terrain.glb' } })).toBeNull();
     expect(parseIslandCManifest('nope')).toBeNull();
   });
 
   it('variant c renders the contract nodes', async () => {
     const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=c" /></>));
     await vi.waitFor(() => {
-      for (const n of ['terrain', 'sea', 'building-breeding', 'hit-breeding', 'sign-metal', 'breeding', 'metal', 'tuft-a']) expect(named(r.scene, n), n).toHaveLength(1);
+      for (const n of ['terrain', 'home-terrain', 'ground', 'river', 'sea', 'building-breeding', 'hit-breeding', 'sign-metal', 'breeding', 'metal', 'home-scatter', 'tuft-a']) expect(named(r.scene, n), n).toHaveLength(1);
     });
-    // The classic sea and classic models are not rendered: the only `sea` is island C's flat sea (water off by default).
+    // The ground is drawn with the mining terrain material (three slot textures mixed by the file's weights).
+    expect(((named(r.scene, 'ground')[0] as Mesh).material as MeshStandardMaterial).name).toBe('look:terrain');
+    expect(((named(r.scene, 'ground')[0] as Mesh).material as MeshStandardMaterial).customProgramCacheKey()).toBe(terrainMaterial({ meadow: true }).customProgramCacheKey());
+    // The classic sea and classic models are not rendered: the only `sea` is island C's flat sea.
     expect(((named(r.scene, 'sea')[0] as Mesh).material as MeshBasicMaterial).name).toBe('flat-sea');
     expect(named(r.scene, 'island-fallback')).toHaveLength(0);
     expect(named(r.scene, 'breeding-machine')).toHaveLength(0);
     expect(fetched.some((u) => u.includes('/assets/island/manifest.json'))).toBe(false);
     // The breeding click volume is sized from the model top (6.47).
     expect(named(r.scene, 'hit-breeding')[0]!.scale.y).toBeCloseTo(6.47, 5);
-    // The habitat place file stands on its plot; the building one inside its building group.
+    // The habitat place file stands on its plot at the plot's height; the building one inside its building group,
+    // which stands at the building plot's height with its click volume and sign.
     const metal = named(r.scene, 'metal')[0]!;
-    expect([metal.parent!.position.x, metal.parent!.position.z]).toEqual([LAYOUT.habitats.metal.x, LAYOUT.habitats.metal.z]);
-    expect(named(r.scene, 'building-breeding')[0]!.getObjectByName('breeding')).toBeTruthy();
+    expect(metal.parent!.position.toArray()).toEqual([LAYOUT.habitats.metal.x, LAYOUT.habitats.metal.y, LAYOUT.habitats.metal.z]);
+    // A raised plot, so the check above is not passed by a file left at height 0.
+    expect(LAYOUT.habitats.metal.y).toBeGreaterThan(0);
+    const breeding = named(r.scene, 'building-breeding')[0]!;
+    expect(breeding.getObjectByName('breeding')).toBeTruthy();
+    expect(breeding.position.toArray()).toEqual([LAYOUT.buildings.breeding.x, LAYOUT.buildings.breeding.y, LAYOUT.buildings.breeding.z]);
+    expect(named(r.scene, 'building-workshop')[0]!.position.y).toBe(LAYOUT.buildings.workshop.y);
+    // A habitat's sign (0.1 up) and hover volume (0.4 up, its centre) stand at its plot's height: gas, the highest.
+    const gas = LAYOUT.habitats.gas;
+    expect(named(r.scene, 'sign-gas')[0]!.position.y).toBeCloseTo(gas.y + 0.1, 10);
+    expect(named(r.scene, 'hover-gas')[0]!.position.y).toBeCloseTo(gas.y + 0.4, 10);
+    // The camera's frame: the exact land is the terrain's height grid (the fixture's grid holds each plot's height);
+    // the target rests on its smoothed copy.
+    const frame = controls.frames.at(-1)!;
+    expect(frame.landY!(gas.x, gas.z)).toBeCloseTo(gas.y, 5);
+    expect(frame.landY!(LAYOUT.buildings.breeding.x, LAYOUT.buildings.breeding.z)).toBeCloseTo(LAYOUT.buildings.breeding.y, 5);
+    const smooth = smoothGround(MANIFEST.terrain.heights);
+    expect(frame.groundY!(gas.x, gas.z)).toBeCloseTo(smooth(gas.x, gas.z), 9);
     // Island C lighting and tone mapping while mounted, restored on unmount.
     expect(directionalColors(r.scene)).not.toContain('fff4e0');
     expect(grabbed!.toneMapping).toBe(AgXToneMapping);
@@ -235,7 +268,7 @@ describe('island C scene', () => {
     const r = await ReactThreeTestRenderer.create(
       client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} onFiles={(c) => counts.push(c)} />),
     );
-    await vi.waitFor(() => expect(named(r.scene, 'base-land')).toHaveLength(1));
+    await vi.waitFor(() => expect(named(r.scene, 'ground')).toHaveLength(1));
     await act(async () => { await r.advanceFrames(2, 0.016); });
     expect(named(r.scene, 'metal')).toHaveLength(0);
     await act(async () => { vi.advanceTimersByTime(LOAD_TIMEOUT_MS - 1500); });
@@ -282,8 +315,8 @@ describe('island C scene', () => {
     expect(counts.at(-1)).toEqual({ loaded: 4, failed: 0, total: 4, texturesFailed: 2 });
   });
 
-  it('when base.glb fails the classic primitive island renders under the island C files', async () => {
-    failing.add('/assets/island-c/base.glb');
+  it('when terrain.glb fails the classic primitive island, with a plinth up to every plot, renders under the island C files; no plants', async () => {
+    failing.add('/assets/island-c/terrain.glb');
     const onReady = vi.fn();
     const counts: FileCounts[] = [];
     const r = await ReactThreeTestRenderer.create(
@@ -292,11 +325,18 @@ describe('island C scene', () => {
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
     expect(named(r.scene, 'island-fallback')).toHaveLength(1);
     expect(named(r.scene, 'plot-metal')).toHaveLength(1);
+    // The gas plinth's top is at the plot's height + 0.03, so its monsters (at + 0.025) stand on it, not in the air.
+    const gas = named(r.scene, 'plot-gas')[0] as Mesh;
+    gas.geometry.computeBoundingBox();
+    expect(gas.position.y + gas.geometry.boundingBox!.max.y).toBeCloseTo(LAYOUT.habitats.gas.y + 0.03, 5);
+    expect(named(r.scene, 'plinth-workshop')).toHaveLength(1);
     expect(named(r.scene, 'sea')).toHaveLength(1);
-    expect(named(r.scene, 'base-land')).toHaveLength(0);
+    expect(named(r.scene, 'ground')).toHaveLength(0);
     expect(named(r.scene, 'metal')).toHaveLength(1);
-    expect(named(r.scene, 'tuft-a')).toHaveLength(1);
-    expect(counts.at(-1)).toEqual({ loaded: 3, failed: 1, total: 4, texturesFailed: 0 });
+    // The plants stand on the terrain's heights: without it they are not drawn (they would float), and count as failed.
+    expect(named(r.scene, 'tuft-a')).toHaveLength(0);
+    expect(gltfUrls.some((u) => u.endsWith('scatter.glb'))).toBe(false);
+    expect(counts.at(-1)).toEqual({ loaded: 2, failed: 2, total: 4, texturesFailed: 0 });
   });
 
   it('the home island takes the library the two islands share, and leaving the island does not dispose it', async () => {
@@ -311,11 +351,11 @@ describe('island C scene', () => {
     expect(dispose).not.toHaveBeenCalled();
   });
 
-  it('loads base and textures first, then places by distance from the start view, then scatter', async () => {
+  it('loads the terrain and textures first, then places by distance from the start view, then scatter', async () => {
     const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={() => {}} />));
     await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
     const order = [...new Set(gltfUrls.map((u) => u.split('/').pop()))];
-    expect(order[0]).toBe('base.glb');
+    expect(order[0]).toBe('terrain.glb');
     expect(order[order.length - 1]).toBe('scatter.glb');
     expect(order.slice(1, -1).sort()).toEqual(['breeding.glb', 'metal.glb']);
     expect(textureUrls.length).toBeGreaterThan(0);
@@ -337,7 +377,15 @@ describe('island C scene', () => {
     expect(scenes.size).toBe(4);
   });
 
-  it('tier change re-renders the shadow once', async () => {
+  it('scatter is thinned as on the mining island: a kind of two or more copies keeps two at level 0', async () => {
+    makers = defaultMakers(3);
+    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={0} onReady={() => {}} />));
+    await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
+    // ceil(3 x 0.15) is 1; scatterCount keeps 2.
+    expect((named(r.scene, 'tuft-a')[0] as InstancedMesh).count).toBe(2);
+  });
+
+  it('tier change re-renders the shadow once; the map is twice the level size (the island is larger)', async () => {
     const onReady = vi.fn();
     const wrap = client();
     const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} /></>));
@@ -346,7 +394,11 @@ describe('island C scene', () => {
     const sun = r.scene.findAll((n) => (n.instance as DirectionalLight).castShadow === true && (n.instance as DirectionalLight).isDirectionalLight === true);
     expect(sun).toHaveLength(1);
     const light = sun[0]!.instance as DirectionalLight;
-    expect(light.shadow.mapSize.x).toBe(2048);
+    expect(light.shadow.mapSize.x).toBe(4096);
+    // The shadow box is the one fitted to the home island, with the sun at its distance from the centre.
+    const c = light.shadow.camera;
+    expect([c.left, c.right, c.bottom, c.top, c.near, c.far]).toEqual([HOME_SHADOW_BOX.left, HOME_SHADOW_BOX.right, HOME_SHADOW_BOX.bottom, HOME_SHADOW_BOX.top, HOME_SHADOW_BOX.near, HOME_SHADOW_BOX.far]);
+    expect(light.position.distanceTo(ISLAND_CENTRE)).toBeCloseTo(HOME_SHADOW_BOX.distance, 5);
     let sets = 0;
     let value = false;
     Object.defineProperty(grabbed!.shadowMap, 'needsUpdate', {
@@ -363,12 +415,12 @@ describe('island C scene', () => {
     light.shadow.map = oldMap as unknown as typeof light.shadow.map;
     await act(async () => { await r.update(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={1} onReady={onReady} /></>)); });
     expect(sets).toBe(1);
-    expect(light.shadow.mapSize.x).toBe(1024);
-    expect(light.shadow.mapSize.y).toBe(1024);
+    expect(light.shadow.mapSize.x).toBe(2048);
+    expect(light.shadow.mapSize.y).toBe(2048);
     expect(oldMap.dispose).toHaveBeenCalledTimes(1);
     expect(depth.dispose).toHaveBeenCalledTimes(1);
     expect(light.shadow.map).toBeNull();
-    // 1 -> 2 keeps the 1024 map but changes the scatter share: still one re-render, and the map is kept.
+    // 1 -> 2 keeps the 2048 map but changes the scatter share: still one re-render, and the map is kept.
     const kept = { dispose: vi.fn(), depthTexture: null };
     light.shadow.map = kept as unknown as typeof light.shadow.map;
     await act(async () => { await r.update(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={2} onReady={onReady} /></>)); });
@@ -377,7 +429,7 @@ describe('island C scene', () => {
     expect(light.shadow.map).toBe(kept);
   });
 
-  it('level 0: the sun casts a 512 shadow map, the glow pools are hidden, 15 % of the scatter; level 2: 60 %', async () => {
+  it('level 0: the sun casts a 1024 shadow map, the glow pools are hidden, 15 % of the scatter; level 2: 60 %', async () => {
     const onReady = vi.fn();
     const wrap = client();
     const r = await ReactThreeTestRenderer.create(wrap(<IslandCWorld manifest={MANIFEST} level={0} onReady={onReady} />));
@@ -386,13 +438,13 @@ describe('island C scene', () => {
     const tuft = () => named(r.scene, 'tuft-a')[0] as InstancedMesh;
     const pools = () => named(r.scene, 'glow-pools')[0]!;
     expect(sun().castShadow, 'the sun casts at every level: no shader change').toBe(true);
-    expect(sun().shadow.mapSize.x).toBe(512);
+    expect(sun().shadow.mapSize.x).toBe(1024);
     expect(pools().visible).toBe(false);
     expect(named(r.scene, 'glow-sprites')[0]!.visible).toBe(true);
     expect(tuft().count).toBe(Math.ceil(500 * 0.15));
     await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} level={2} onReady={onReady} />)); });
     expect(sun().castShadow).toBe(true);
-    expect(sun().shadow.mapSize.x).toBe(1024);
+    expect(sun().shadow.mapSize.x).toBe(2048);
     expect(pools().visible).toBe(true);
     expect(tuft().count).toBe(300);
     expect(scenes.size, 'no reload').toBe(4);
@@ -420,11 +472,11 @@ describe('island C scene', () => {
 });
 
 describe('island C looks', () => {
-  it('the water uses the scene environment as its own envMap, so its envMapIntensity applies', async () => {
+  it("the terrain's water uses the scene environment as its own envMap, so its envMapIntensity applies", async () => {
     const wrap = client();
-    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={4} water onReady={() => {}} /></>));
-    await vi.waitFor(() => expect(named(r.scene, 'base-land')).toHaveLength(1));
-    const water = () => (named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial;
+    const r = await ReactThreeTestRenderer.create(wrap(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={4} onReady={() => {}} /></>));
+    await vi.waitFor(() => expect(named(r.scene, 'ground')).toHaveLength(1));
+    const water = () => (named(r.scene, 'river')[0] as Mesh).material as MeshStandardMaterial;
     expect(water().envMapIntensity).toBe(1.1);
     // three.js uses scene.environmentIntensity, not envMapIntensity, for a material without its own envMap.
     const env = new Texture();
@@ -442,22 +494,22 @@ describe('island C looks', () => {
   it('derived looks keep the side of the exported material', async () => {
     makers = {
       ...defaultMakers(),
-      base: () => {
-        const lamp = mesh('base-lamps', 'glow:lantern');
+      terrain: () => {
+        const lamp = mesh('terrain-lamps', 'glow:lantern');
         (lamp.material as MeshStandardMaterial).side = DoubleSide;
-        return group(mesh('base-land', 'slot:grass'), mesh('sea', 'water'), lamp);
+        return group(mesh('ground', 'look:terrain'), mesh('river', 'water'), lamp);
       },
     };
     const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={4} onReady={() => {}} />));
-    await vi.waitFor(() => expect(named(r.scene, 'base-lamps')).toHaveLength(1));
-    const m = (named(r.scene, 'base-lamps')[0] as Mesh).material as MeshBasicMaterial;
+    await vi.waitFor(() => expect(named(r.scene, 'terrain-lamps')).toHaveLength(1));
+    const m = (named(r.scene, 'terrain-lamps')[0] as Mesh).material as MeshBasicMaterial;
     expect(m.isMeshBasicMaterial).toBe(true);
     expect(m.side).toBe(DoubleSide);
   });
 });
 
-describe('island C water (off by default)', () => {
-  const detailed = (root: Object3D) => {
+describe("island C water: one flat sea, and the terrain's river and pond", () => {
+  const waters = (root: Object3D) => {
     const out: Mesh[] = [];
     root.traverse((o) => {
       const m = o as Mesh;
@@ -466,7 +518,7 @@ describe('island C water (off by default)', () => {
     return out;
   };
 
-  it('default: one flat unlit sea named sea, no detailed water drawn, no per-frame environment work', async () => {
+  it("one flat unlit sea named sea, sized for the larger island; the terrain's own water is kept", async () => {
     const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=c" /></>));
     await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
     await act(async () => { await r.advanceFrames(2, 0.016); });
@@ -480,29 +532,34 @@ describe('island C water (off by default)', () => {
     expect(m.vertexColors).toBe(false);
     expect([seas[0]!.castShadow, seas[0]!.receiveShadow]).toEqual([false, false]);
     expect(seas[0]!.position.y).toBe(-1.25);
-    expect(detailed(grabbedScene!).filter((w) => w.visible)).toEqual([]);
-    // Nothing gives an environment to a water material: none exists.
-    grabbedScene!.environment = new Texture();
-    await act(async () => { await r.advanceFrames(2, 0.016); });
-    expect(detailed(grabbedScene!)).toEqual([]);
+    // Fixed at 556 (it no longer follows the island's size); camera.test checks that its edge is in the fog.
+    expect((seas[0]!.geometry as unknown as { parameters: { radius: number } }).parameters.radius).toBe(FLAT_SEA.radius);
+    expect(FLAT_SEA.radius).toBe(556);
+    // The only water is the terrain file's river (the corner base.glb and its detailed sea are gone).
+    expect(waters(grabbedScene!).map((w) => w.name)).toEqual(['river']);
+    // The home fog is fixed (157 to 574); camera.test checks the far shore and the peak at the zoom-out limit.
+    const fog = grabbedScene!.fog as { near: number; far: number };
+    expect([fog.near, fog.far]).toEqual([HOME_FOG.near, HOME_FOG.far]);
+    expect([HOME_FOG.near, HOME_FOG.far]).toEqual([homeFog().near, 574]);
   });
 
-  it('water=1 brings the detailed water back (and no flat sea)', async () => {
+  it('the retired water=1 parameter changes nothing: the same flat sea and river', async () => {
     const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=c&water=1" /></>));
     await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
     const seas = named(r.scene, 'sea') as Mesh[];
     expect(seas).toHaveLength(1);
-    expect((seas[0]!.material as MeshStandardMaterial).name).toBe('water');
-    expect((seas[0]!.material as MeshStandardMaterial).envMapIntensity).toBe(1.1);
+    expect((seas[0]!.material as MeshBasicMaterial).name).toBe('flat-sea');
+    expect(waters(grabbedScene!).map((w) => w.name)).toEqual(['river']);
   });
 
-  it('with base.glb failed and water=1 the fallback sea is the only sea', async () => {
-    failing.add('/assets/island-c/base.glb');
+  it('with terrain.glb failed the flat sea is the only sea and no water is drawn', async () => {
+    failing.add('/assets/island-c/terrain.glb');
     const onReady = vi.fn();
-    const r = await ReactThreeTestRenderer.create(client()(<IslandCWorld manifest={MANIFEST} level={4} water onReady={onReady} />));
+    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandCWorld manifest={MANIFEST} level={4} onReady={onReady} /></>));
     await vi.waitFor(() => expect(onReady).toHaveBeenCalledTimes(1));
     expect(named(r.scene, 'sea')).toHaveLength(1);
     expect(named(r.scene, 'island-fallback')).toHaveLength(1);
+    expect(waters(grabbedScene!)).toEqual([]);
   });
 });
 
@@ -514,7 +571,7 @@ describe('island C WebGL context recovery', () => {
       targets.push(rt);
       return rt as unknown as ReturnType<PMREMGenerator['fromScene']>;
     });
-    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=c&water=1" /></>));
+    const r = await ReactThreeTestRenderer.create(client()(<><GrabGl /><IslandView search="?island=c" /></>));
     await vi.waitFor(() => expect(named(r.scene, 'tuft-a')).toHaveLength(1));
     await act(async () => { await r.advanceFrames(3, 0.016); });
     expect(fromScene).toHaveBeenCalledTimes(1);
@@ -533,20 +590,72 @@ describe('island C WebGL context recovery', () => {
     expect(grabbedScene!.environment).toBe(targets[1]!.texture);
     // The restore handler of three.js replaces the shadow map object; the rebuild asks the current one.
     expect(grabbed!.shadowMap.needsUpdate).toBe(true);
-    // The water follows the new environment (detailed water on: water=1).
-    expect(((named(r.scene, 'sea')[0] as Mesh).material as MeshStandardMaterial).envMap).toBe(targets[1]!.texture);
+    // The terrain's water follows the new environment.
+    expect(((named(r.scene, 'river')[0] as Mesh).material as MeshStandardMaterial).envMap).toBe(targets[1]!.texture);
     await act(async () => { await r.advanceFrames(5, 0.016); });
     expect(fromScene, 'once per restore').toHaveBeenCalledTimes(2);
   });
 });
 
-describe('island C manifest', () => {
-  it('parses the shipped manifest', () => {
+describe('island C manifest (version 2)', () => {
+  const raw = () => JSON.parse(MANIFEST_TEXT) as Record<string, unknown> & { terrain: Record<string, unknown>; files: Record<string, unknown> };
+
+  it('parses a version 2 manifest: the two place files, the terrain with plots, heights and walk, the scatter', () => {
     const m: IslandCManifest = MANIFEST;
-    expect(m.version).toBe(1);
-    expect(m.files.base.file).toBe('base.glb');
-    expect(Object.keys(m.files).sort()).toEqual(['base', 'breeding', 'metal']);
+    expect(m.version).toBe(2);
+    expect(Object.keys(m.files).sort()).toEqual(['breeding', 'metal']);
+    expect(m.terrain.file).toBe('terrain.glb');
+    // The fixture's grid (2 units) covers the island outline with 2 to spare on every side.
+    const g = m.terrain.heights!;
+    const { cx, cz, rx, rz } = LAYOUT.island;
+    expect(g.step).toBe(2);
+    expect(g.x0).toBeLessThanOrEqual(cx - rx - 2);
+    expect(g.z0).toBeLessThanOrEqual(cz - rz - 2);
+    expect(g.x0 + (g.nx - 1) * g.step).toBeGreaterThanOrEqual(cx + rx + 2);
+    expect(g.z0 + (g.nz - 1) * g.step).toBeGreaterThanOrEqual(cz + rz + 2);
+    expect(g.y).toHaveLength(g.nx * g.nz);
+    expect(m.terrain.walk).toHaveLength(3);
+    expect(Object.keys(m.terrain.plots)).toHaveLength(13);
+    for (const [id, p] of [...Object.entries(LAYOUT.buildings), ...Object.entries(LAYOUT.habitats)]) expect(m.terrain.plots[id], id).toEqual([p.x, p.y, p.z]);
     expect(m.scatter?.file).toBe('scatter.glb');
+    expect(m.scatter!.kinds.length).toBeGreaterThan(0);
+  });
+
+  it('rejects a manifest without a terrain .glb; keeps the rest lenient', () => {
+    const noTerrain = raw();
+    delete (noTerrain as Record<string, unknown>).terrain;
+    expect(parseIslandCManifest(noTerrain)).toBeNull();
+    expect(parseIslandCManifest({ ...raw(), terrain: { ...raw().terrain, file: 'terrain.obj' } })).toBeNull();
+    expect(parseIslandCManifest({ ...raw(), version: 1 })).toBeNull();
+    // A leftover base entry is dropped; a broken place entry too.
+    const extra = parseIslandCManifest({ ...raw(), files: { ...raw().files, base: { file: 'base.glb' }, codex: { file: 'nope' } } })!;
+    expect(Object.keys(extra.files).sort()).toEqual(['breeding', 'metal']);
+    // A broken height grid is no grid (the camera then rests at 0); a broken walk is no walk; broken plots are dropped.
+    const loose = parseIslandCManifest({
+      ...raw(),
+      terrain: { ...raw().terrain, heights: { x0: 0, z0: 0, step: 2, nx: 3, nz: 3, y: [1, 2] }, walk: [[1, 2]], plots: { breeding: [0, 0.5, 3], metal: 'x' } },
+    })!;
+    expect(loose.terrain.heights).toBeNull();
+    expect(loose.terrain.walk).toEqual([]);
+    expect(loose.terrain.plots).toEqual({ breeding: [0, 0.5, 3] });
+    expect(homeFrame(loose).groundY!(0, 3)).toBe(0);
+    // The mining manifest's walk form ({ points }) is read too.
+    expect(parseIslandCManifest({ ...raw(), terrain: { ...raw().terrain, walk: { points: [[0, 1, 2], [3, 4, 5]] } } })!.terrain.walk).toEqual([[0, 1, 2], [3, 4, 5]]);
+    // No scatter, or a broken one: no plants, the rest stands.
+    expect(parseIslandCManifest({ ...raw(), scatter: undefined })!.scatter).toBeNull();
+    expect(parseIslandCManifest({ ...raw(), scatter: { file: 'scatter.glb' } })!.scatter).toBeNull();
+  });
+
+  it('glow points: the terrain\'s in island space with pools on the height grid, a place file\'s at its plot height', () => {
+    const m = { ...MANIFEST, files: { ...MANIFEST.files, metal: { ...MANIFEST.files.metal!, glows: [{ kind: 'fire' as const, x: 1, y: 0.8, z: -1 }] } } };
+    const pts = glowPoints(m, new Set(['terrain', 'metal']));
+    const metal = LAYOUT.habitats.metal;
+    expect(pts).toContainEqual({ kind: 'fire', x: metal.x + 1, y: metal.y + 0.8, z: metal.z - 1, groundY: metal.y });
+    const lamp = MANIFEST.terrain.glows[0]!;
+    // Glows keep the exact land height (the frame's landY), never the camera's smoothed ground.
+    expect(pts).toContainEqual({ ...lamp, groundY: homeFrame(MANIFEST).landY!(lamp.x, lamp.z) });
+    // Nothing of a file that has not loaded.
+    expect(glowPoints(m, new Set(['metal'])).every((p) => p.groundY === metal.y)).toBe(true);
   });
 });
 
