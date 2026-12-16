@@ -106,7 +106,9 @@ function Passage({ entering, home, still, saved, ready }: {
         c.update();
         saved.current = null;
       }
-      if (motion.frames === 3) ready();
+      // Let the destination scene settle through several render/upload frames before lifting the veil.
+      // This prevents the return flight from revealing the island while its GLBs or textures are still appearing.
+      if (motion.frames === (still ? 4 : 24)) ready();
       return;
     }
     if (!home) return;
