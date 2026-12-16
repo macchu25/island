@@ -91,7 +91,8 @@ Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm k�
 
 - [x] Mưa Lưu Huỳnh có bản luyện tập 6 đợt bảo vệ trạm trên đảo chính.
 - [ ] Mưa Lưu Huỳnh có lịch thi tháng, lượt thi và thẻ mẫu do máy chủ cấp.
-- [ ] Gió Biển Sâu.
+- [x] Gió Biển Sâu có bản luyện tập lái thuyền qua 8 đợt gió trên đảo chính.
+- [ ] Gió Biển Sâu có lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
 - [ ] Sương Iodine.
 - [ ] Mây Tầng Bình Lưu.
 - [ ] Tuần Lễ Khí Hiếm.

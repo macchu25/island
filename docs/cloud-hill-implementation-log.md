@@ -47,7 +47,7 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 - [x] Dựng 15 cảnh 3D theo danh sách sự kiện. Có thể chọn bản đồ từ cửa sổ Mưa đá trên đảo chính trước khi bắt đầu lượt.
 - [x] Đặt 12 điểm bấm lên các tảng băng theo phép chiếu của camera. Đã xem ảnh 15 cảnh và kiểm tra bằng Chromium qua đợt hai.
-- [ ] Bổ sung cơ chế tương tác riêng cho 11 cảnh còn ở chế độ xem trước.
+- [ ] Bổ sung cơ chế tương tác riêng cho 10 cảnh còn ở chế độ xem trước.
 
 ## Bản luyện tập Siêu Bão Điện
 
@@ -81,3 +81,14 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - [x] Chuyển kính ra sàn gỗ, đặt trục xoay trên hai gối đỡ, giới hạn tốc độ quay và giảm tốc khi đến điểm ngắm. Kính không tự phát sáng. Thêm bậc cửa và đèn có giá treo ở hai lối vào, thay dây bóng bằng năm đèn trên trụ cầu.
 - [x] Đã sửa điểm vướng mái hiên phát hiện ở 174°. Kiểm tra khoảng hở ở 91 góc từ 0° đến 180°, xem ảnh ngắm trái, phải và thẳng lên. TypeScript, 20 bài kiểm tra của nhóm sự kiện và hai lượt kiểm tra Chromium cho đài thiên văn đều đạt.
 - [ ] Lịch thi theo mùa, xếp hạng và cấp thẻ mẫu trên máy chủ.
+
+## Bản luyện tập Gió Biển Sâu
+
+- [x] Vào từ nút Gió biển sâu trên đảo chính hoặc chọn trong danh sách 15 bản đồ. Khi đang lái thuyền, người chơi có thể thoát bằng Esc.
+- [x] Dựng vịnh đá vôi toàn màn hình lúc hoàng hôn, nhà sàn, bến gỗ và thuyền buồm nan tre. Mặt nước phản chiếu bờ đá, có bọt sóng quanh đảo và vệt sóng theo hướng thuyền.
+- [x] Lái thuyền bằng chuột, các phím 1, 2, 3 hoặc ← và →. Đón luồng có cùng công thức với mẫu cần lấy khi thanh thời gian cạn. Hai đợt đầu gió thổi thẳng. Từ đợt ba, hai luồng đổi chỗ trong nửa đầu đợt. Thời gian mỗi đợt giảm dần từ 7,1 xuống 4,72 giây.
+- [x] Mỗi ván có 5 mẫu DMS, 2 mẫu CS₂ và 1 mẫu OCS. Điểm cơ bản tương ứng là 1, 10 và 100 trong bản luyện tập. Mỗi hai lần đón đúng liên tiếp tăng hệ số của đợt sau thêm 0,5 đến tối đa 2,5. Tính theo vị trí thực tế của thuyền lúc hết giờ. Đón hụt làm mất chuỗi.
+- [x] Lùi cầu tàu và hai mỏm đá tiền cảnh, nối lối đi tới căn nhà sau bến. Kiểm tra khoảng trống dọc đường thuyền chạy, kể cả khi quay đầu từ luồng ngoài cùng trong đợt nhanh nhất.
+- [x] Lưu kỷ lục riêng cho từng người chơi trên trình duyệt. Khi bật giảm chuyển động, giữ mặt nước và chim biển đứng yên, tắt hiệu ứng rung và bọt sáng khi nhận mẫu.
+- [x] TypeScript, 25 bài Vitest và 5 kịch bản Chromium của nhóm sự kiện đều đạt. Đã xem ảnh ở 1280 × 720 và 1680 × 800, kiểm tra hai luồng sát bờ, đổi hướng, mất chuỗi, chơi lại, thoát bằng Esc và mở lại kỷ lục.
+- [ ] Lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.

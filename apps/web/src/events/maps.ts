@@ -2,6 +2,7 @@ import { winterLake } from './winterLake';
 import { stormCoast } from './stormCoast';
 import { sulfurTerrain } from './sulfurTerrain';
 import { observatory } from './observatory';
+import { bayTerrain } from './windBay';
 import { details } from './details';
 import { Batch, randomSequence, TAU, type Point } from '../cloud/geometry';
 
@@ -29,6 +30,7 @@ export const floes: Point[] = Array.from({ length: 12 }, (_, i) =>
     -2.65 + Math.floor(i / 4) * 3.15 + (i % 2 ? .26 : -.12)]);
 
 export function terrain(index: number, melt = new Batch()) {
+  if(index===4) return bayTerrain();
   if(index===3) return observatory().geometry;
   const [, , , land, light] = maps[index]!;
   const b = new Batch();
@@ -60,13 +62,6 @@ export function terrain(index: number, melt = new Batch()) {
   function arch(x:number,z:number,r:number,color:string,y=0) {
     const p=(a:number):Point=>[x+r*Math.cos(a),y+r*Math.sin(a),z];
     for(let i=0;i<16;i++) b.beam(p(i*Math.PI/16),p((i+1)*Math.PI/16),.26,color,.46);
-  }
-  function tower(x:number,z:number,h:number) {
-    b.column([x,h/2,z],.85,.54,h,snow,10);
-    b.column([x,h*.55,z],.74,.65,h*.24,'#d24a34',10);
-    b.column([x,h,z],.95,.95,.22,dark);
-    b.column([x,h+.5,z],.5,.5,.85,light);
-    b.column([x,h+1.16,z],.88,0,.62,'#a83337');
   }
   function volcano(x:number,z:number,h:number) {
     isle(x,z,h);
@@ -115,19 +110,14 @@ export function terrain(index: number, melt = new Batch()) {
     }
     isle(0,0,2.7);
     arch(0,0,2,light);
-  } else if(index===4 || index===5) {
+  } else if(index===5) {
     for(const x of [-7,0,7]) isle(x,0,2.6);
     bridge([-6,.24,0],[-1,.24,0]);
     bridge([1,.24,0],[6,.24,0]);
-    if(index===4) tower(-7,0,4);
-    else arch(0,0,2.5,light);
+    arch(0,0,2.5,light);
     for(let i=0;i<14;i++) {
       const x=random()*20-10,z=(i%2?1:-1)*(3+random()*3);
-      if(index===5) b.rock([x,.3,z],[1.8,.65,1],i%3?land:snow);
-      else {
-        b.column([x,0,z],.36,.68,.48,wood,7);
-        b.tri([x,.2,z],[x,1.8,z],[x+.9,.3,z],snow);
-      }
+      b.rock([x,.3,z],[1.8,.65,1],i%3?land:snow);
     }
     for(const x of [6,7,8]) crystal(x,.6,1+random()*2);
   } else if(index===6 || index===12) {

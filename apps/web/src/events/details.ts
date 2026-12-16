@@ -122,14 +122,13 @@ export function details(b: Batch, index: number, glow: string) {
     shrine(0,0,.12);
     path([0,.22,2],[0,.22,6]);
   }
-  if(index===4 || index===5) {
+  if(index===5) {
     for(const x of [-7,0,7]) {
       for(const side of [-1,1]) palm(x+side*1.45,-1);
       lamp(x,1.85);
       for(let j=0;j<8;j++) b.rock(polar(x,0,0,2.4,j*TAU/8),[.36,.28,.44],ivory,j);
     }
-    if(index===4) lodge(0,0,'#dc5036');
-    else shrine(-7,0,.08);
+    shrine(-7,0,.08);
   }
   if(index===6 || index===12) {
     for(let i=0;i<90;i++) {
