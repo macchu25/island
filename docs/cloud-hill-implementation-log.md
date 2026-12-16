@@ -42,3 +42,9 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - Kỷ lục sau sáu đợt lưu theo người chơi trong trình duyệt. Lượt luyện tập miễn phí, điểm chỉ có giá trị tại máy.
 - Đã kiểm tra TypeScript, 8 bài kiểm tra logic và dữ liệu, cùng một luồng Chromium từ đảo chính qua đợt hai và đóng bằng Esc.
 - Tiếp theo là lịch sự kiện, xác nhận lượt thi, xếp hạng và cấp thẻ phía máy chủ.
+
+## Bản đồ sự kiện
+
+- [x] Dựng 15 cảnh 3D theo danh sách sự kiện. Có thể chọn bản đồ từ cửa sổ Mưa đá trên đảo chính trước khi bắt đầu lượt.
+- [x] Đặt 12 điểm bấm lên các tảng băng theo phép chiếu của camera. Đã xem ảnh 15 cảnh và kiểm tra bằng Chromium qua đợt hai.
+- [ ] Bổ sung cơ chế tương tác riêng cho 14 cảnh xem trước. Các cảnh đang dùng góc nhìn cố định và chỉ vẽ lại khi chuyển bản đồ.

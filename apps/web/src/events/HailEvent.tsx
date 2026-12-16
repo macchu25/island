@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { SAMPLE_MS, SCAN_MS, SITES, WAVES, sample, startWave, type Round } from './hail';
+import { maps, floes } from './maps';
+import { EventMap } from './EventMap';
 import './hail.css';
 
 const instructions = {
@@ -11,6 +13,8 @@ const instructions = {
 };
 
 export function HailEvent({ player }: { player: string }) {
+  const [index, select] = useState(0);
+  const [opened, show] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [round, setRound] = useState<Round>();
   const key = 'chemimon.hail.practice.' + player;
@@ -47,20 +51,27 @@ export function HailEvent({ player }: { player: string }) {
   }
 
   return <>
-    <button className="hail-launch" onClick={() => dialog.current?.showModal()}>❄ Mưa đá</button>
-    <dialog ref={dialog} className="hail" aria-labelledby="hail-title" onClose={() => setRound(undefined)}>
-      <header><div><small>LUYỆN TẬP · KỶ LỤC {best}</small><h2 id="hail-title">Mưa Đá Toàn Cầu</h2></div>
+    <button className="hail-launch" onClick={() => { show(true); dialog.current?.showModal(); }}>❄ Mưa đá · 15 bản đồ</button>
+    <dialog ref={dialog} className="hail" aria-labelledby="hail-title" onClose={() => { show(false); select(0); setRound(undefined); }}>
+      <header><div><small>{index ? 'XEM TRƯỚC' : 'LUYỆN TẬP · KỶ LỤC ' + best}</small>
+        <h2 id="hail-title">{maps[index]![0]}</h2></div>
+        <select aria-label="Bản đồ sự kiện" value={index} disabled={!!round && !finished}
+          onChange={e => { select(Number(e.target.value)); setRound(undefined); }}>
+          {maps.map(([name], i) => <option key={name} value={i}>{name}</option>)}
+        </select>
         <button aria-label="Đóng sự kiện" onClick={() => dialog.current?.close()}>×</button>
       </header>
       {round && <div className="hail-score"><span>Đợt {round.wave}/{WAVES}</span><b>{round.score} điểm</b><span>Chuỗi {round.streak}</span></div>}
       <div className="hail-field">
-        {Array.from({ length: SITES }, (_, i) => {
+        {opened && <EventMap index={index} />}
+        {index === 0 && Array.from({ length: SITES }, (_, i) => {
           const targets = round?.targets ?? [2, 4, 9];
           const hit = round?.hits.includes(i);
           const lit = targets.includes(i) && (phase !== 'collect' || hit);
           const rare = lit && i === targets[0];
           const label = rare ? 'H₂O₂' : lit ? 'H₂O' : '';
-          return <button key={i} disabled={phase !== 'collect' || hit} data-lit={lit} data-rare={rare}
+          const [x,y,z] = floes[i]!;
+          return <button key={i} style={{ left: (50 + x * 100 / 24) + '%', top: (50 + (z-y) * 100 / (12*Math.SQRT2)) + '%' }} disabled={phase !== 'collect' || hit} data-lit={lit} data-rare={rare}
             aria-label={('Ô ' + (i + 1) + ' ' + label).trim()} onClick={() => {
               if (performance.now() < deadline.current) setRound(r => r && sample(r, i));
             }}>
@@ -69,12 +80,14 @@ export function HailEvent({ player }: { player: string }) {
         })}
       </div>
       {active && <div key={phase} className="hail-time" style={{ animationDuration: duration + 'ms' }} />}
+      {index ? <footer><strong>{maps[index]![1]}</strong>
+        <button onClick={() => select((index + 1) % maps.length)}>Bản đồ tiếp theo →</button></footer> :
       <footer aria-live="polite">
         <strong>{round ? instructions[round.phase] : 'Ghi nhớ ba lõi băng rồi tìm lại khi chúng tắt.'}</strong>
         <p>{finished ? 'Kết quả luyện tập · ' + round.samples + ' mẫu H₂O₂ trong ' + WAVES + ' đợt' :
           'H₂O +1 · H₂O₂ +10 · Chọn sai hoặc quá 5 giây sẽ mất chuỗi.'}</p>
         {!active && <button onClick={advance}>{!round ? 'Bắt đầu luyện tập' : finished ? 'Chơi lại' : 'Đợt tiếp theo'}</button>}
-      </footer>
+      </footer>}
     </dialog>
   </>;
 }

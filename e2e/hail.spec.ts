@@ -10,10 +10,18 @@ test('practice hail from home, score and close', async ({ page }) => {
   expect(response.status()).toBe(201);
   await openIsland(page, 6);
   await page.getByRole('button', { name: /Mưa đá/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Mưa Đá Toàn Cầu' });
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toHaveAccessibleName('Mưa Đá Toàn Cầu');
+  const picker = dialog.getByRole('combobox');
+  await expect(picker.locator('option')).toHaveCount(15);
+  for (let i = 1; i <= 15; i++) {
+    await picker.selectOption(String(i % 15));
+    await expect(dialog.locator('canvas')).toBeVisible();
+    if (process.env.HAIL_SHOTS) await dialog.screenshot({ path: '.superpowers/map-' + i + '.png' });
+  }
   await dialog.getByText('Bắt đầu luyện tập').click();
   const targets = await dialog.locator('[data-lit=true]').evaluateAll(nodes =>
-    nodes.map(node => Array.from(node.parentElement!.children).indexOf(node)));
+    nodes.map(node => Array.from(node.parentElement!.querySelectorAll('button')).indexOf(node as HTMLButtonElement)));
   expect(targets).toHaveLength(3);
   for (const i of targets) await dialog.locator('.hail-field button').nth(i).click();
   await expect(dialog.getByText('12 điểm')).toBeVisible();
