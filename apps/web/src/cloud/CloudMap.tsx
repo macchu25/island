@@ -89,6 +89,15 @@ export function CloudHud({ useWind }: Props) {
   }, [busy, fly]);
 
   return <div className="map-ui cloud-ui" data-testid="cloud-hud">
+    {bonus && <article key={bonus.id} className="cloud-discovery" role="status" aria-label={'Đã săn được ' + bonus.vietnameseName}>
+      <div className="cloud-discovery-shine" />
+      <div className="cloud-discovery-top"><span>SỔ KHÍ QUYỂN</span><b>CỰC HIẾM</b></div>
+      <div className="cloud-discovery-formula">{bonus.formula}</div>
+      <h2>{bonus.vietnameseName}</h2>
+      <p>{bonus.naturalRole}</p>
+      <small>Ứng dụng · {bonus.practicalUse}</small>
+      <div className="cloud-discovery-foot">Đã thêm vào bộ sưu tập</div>
+    </article>}
     <div className="cloud-head cloud-wood">
       <button ref={back} aria-label="Về đảo" onClick={() => fly('home')} title="Về đảo (Esc)">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M20 12H4m7-7-7 7 7 7" /></svg>

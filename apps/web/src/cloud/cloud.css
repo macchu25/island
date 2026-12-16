@@ -44,6 +44,19 @@
 .cloud-task { left: 50%; transform: translateX(-50%); bottom: 22px; gap: 21px; padding: 13px 20px; white-space: nowrap; }
 .cloud-resource { position: absolute; right: 16px; top: -30px; padding: 5px 11px; border-radius: 10px 10px 0 0; background: #392315; color: #ffe9a7; border: 1px solid #b67e3d; font-size: 13px; }
 .cloud-resource small { color: #f7d8a0; }
+.cloud-discovery { position: fixed; z-index: 8; left: 50%; top: 50%; width: min(390px, calc(100vw - 36px)); padding: 18px 22px 16px; transform: translate(-50%, -50%) rotateX(78deg) scale(.72); transform-origin: center; overflow: hidden; border: 2px solid #ffe38a; border-radius: 20px; color: #fff6d1; background: linear-gradient(145deg, #5b2c69 0%, #221c4c 58%, #0d5264 100%); box-shadow: 0 20px 70px #07142dbd, inset 0 0 0 2px #b66ee06b; animation: cloud-card-flip 720ms cubic-bezier(.2,.84,.27,1.2) both; pointer-events: none; }
+.cloud-discovery-shine { position: absolute; inset: -45% -25%; background: linear-gradient(105deg, transparent 38%, #fff9c955 48%, #fff 52%, transparent 61%); transform: translateX(-65%) rotate(12deg); animation: cloud-card-shine 1.4s 260ms ease-out both; }
+.cloud-discovery-top, .cloud-discovery-foot, .cloud-discovery h2, .cloud-discovery p, .cloud-discovery small, .cloud-discovery-formula { position: relative; }
+.cloud-discovery-top, .cloud-discovery-foot { display: flex; justify-content: space-between; font-size: 10px; font-weight: 850; letter-spacing: .13em; color: #f8cf6d; }
+.cloud-discovery-top b { color: #a9fff0; }
+.cloud-discovery-formula { margin: 13px auto 2px; width: 108px; height: 82px; display: grid; place-items: center; border: 2px solid #a7f4eb; border-radius: 50% 50% 44% 56%; color: #eaffff; font-size: 32px; font-weight: 900; text-shadow: 0 0 18px #65ffef; background: #216d8b66; transform: rotate(-7deg); box-shadow: 0 0 28px #55e7ff77; }
+.cloud-discovery h2 { margin: 6px 0 4px; text-align: center; color: #fff6d1; font-size: 24px; }
+.cloud-discovery p { margin: 0 auto 8px; max-width: 320px; text-align: center; color: #f5defd; font-size: 13px; line-height: 1.35; }
+.cloud-discovery small { display: block; color: #c9f7f0; font-size: 11px; line-height: 1.3; text-align: center; }
+.cloud-discovery-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid #f8d77466; color: #fff1a6; justify-content: center; }
+@keyframes cloud-card-flip { 0% { opacity: 0; transform: translate(-50%, -50%) rotateX(78deg) scale(.72); } 55% { opacity: 1; transform: translate(-50%, -50%) rotateX(-8deg) scale(1.04); } 100% { opacity: 1; transform: translate(-50%, -50%) rotateX(0) scale(1); } }
+@keyframes cloud-card-shine { from { transform: translateX(-65%) rotate(12deg); } to { transform: translateX(65%) rotate(12deg); } }
+@media (prefers-reduced-motion: reduce) { .cloud-discovery, .cloud-discovery-shine { animation: none; } .cloud-discovery { transform: translate(-50%, -50%); } }
 .cloud-dials { display: flex; gap: 9px; }
 .cloud-dials button { width: 68px; border-radius: 15px; gap: 6px; font-weight: 800; }
 .cloud-dials span { font-size: 26px; line-height: 1; margin-top: -3px; }
