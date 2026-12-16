@@ -113,16 +113,13 @@ export function details(b: Batch, index: number, glow: string) {
       path([x,.56,z+1],[x-s*2,.24,z+5]);
     }
   }
-  if(index===3 || index===8) {
+  if(index===8) {
     rim(0,.13,0,2.43,brass);
     for(let i=0;i<16;i++) {
       const a=i*TAU/16;
       b.box(polar(0,.17,0,2.22,a),[.32,.07,.12],ivory,[0,-a,0]);
     }
-    if(index===3) {
-      rim(0,2.07,0,2.06,brass);
-      for(let i=0;i<12;i++) b.column(polar(0,1,0,1.89,i*TAU/12),.14,.14,1.95,timber,6);
-    } else shrine(0,0,.12);
+    shrine(0,0,.12);
     path([0,.22,2],[0,.22,6]);
   }
   if(index===4 || index===5) {

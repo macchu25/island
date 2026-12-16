@@ -47,7 +47,7 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 - [x] Dựng 15 cảnh 3D theo danh sách sự kiện. Có thể chọn bản đồ từ cửa sổ Mưa đá trên đảo chính trước khi bắt đầu lượt.
 - [x] Đặt 12 điểm bấm lên các tảng băng theo phép chiếu của camera. Đã xem ảnh 15 cảnh và kiểm tra bằng Chromium qua đợt hai.
-- [ ] Bổ sung cơ chế tương tác riêng cho 12 cảnh còn ở chế độ xem trước.
+- [ ] Bổ sung cơ chế tương tác riêng cho 11 cảnh còn ở chế độ xem trước.
 
 ## Bản luyện tập Siêu Bão Điện
 
@@ -69,3 +69,13 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - [x] Lưu kỷ lục theo người chơi trong trình duyệt. Đã kiểm tra TypeScript, 11 bài kiểm tra logic và 3 luồng Chromium. Đã xem ảnh 1280 × 720 và 1680 × 800, thử che sai, đổi mái, hết giờ, chơi lại, giảm chuyển động và thoát bằng Esc.
 - [x] Sửa gàu quặng xuyên vách đá và tinh thể trên hai tuyến cáp. Dời quặng ra sau cáp, chỉnh điểm quay đầu và thêm bệ chân trụ. Đã kiểm tra va chạm dọc đường chạy của cả 4 gàu và xem ảnh hai đầu mỗi tuyến trong Chromium.
 - [ ] Lịch thi tháng, bảng xếp hạng và cấp thẻ mùa trên máy chủ.
+
+## Bản luyện tập Đêm Cực Quang Đỏ
+
+- [x] Vào từ nút Cực quang đỏ trên đảo chính hoặc chọn trong danh sách 15 bản đồ.
+- [x] Dựng đài thiên văn trên vách đá, mái vòm, kính xoay, nhà gỗ, rừng thông và cầu treo. Dải cực quang chuyển động trên vịnh và phản chiếu xuống nước.
+- [x] Rê chuột ngang hoặc dùng phím ← và → để bám theo sao vàng. Cần giữ tâm sao trong vòng ngắm khoảng 0,84 giây. Tiến độ giảm khi lệch khỏi sao. Nếu hết thời gian thì mất chuỗi.
+- [x] Có 7 lượt quét. Mục tiêu di chuyển nhanh dần, vòng ngắm hẹp dần và thời gian giảm từ 9,2 xuống 6,08 giây. Chế độ giảm chuyển động giữ nền trời tĩnh và giảm tốc độ mục tiêu.
+- [x] Mỗi ván có 4 tín hiệu O, 2 tín hiệu N₂* và 1 tín hiệu N₂⁺ với điểm cơ bản lần lượt là 1, 10 và 100. Cứ hai lần quét thành công liên tiếp, hệ số cho lượt sau tăng 0,5 đến tối đa 2,5. Kỷ lục lưu theo người chơi trên trình duyệt.
+- [x] TypeScript, 17 bài kiểm tra logic và 4 luồng Chromium của nhóm sự kiện đều đạt. Đã xem ảnh 1280 × 720 và 1680 × 800, kiểm tra vòng ngắm, mất tín hiệu, chơi lại, thoát bằng Esc và mở lại kỷ lục từ danh sách bản đồ.
+- [ ] Lịch thi theo mùa, xếp hạng và cấp thẻ mẫu trên máy chủ.

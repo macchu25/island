@@ -1,0 +1,55 @@
+.hail[data-aurora=true] :is(header > *,footer,.hail-score) {
+  color:#fcf5ff; border:1px solid #ffc4d395; border-radius:15px;
+  background:linear-gradient(154deg,#302240f5,#101630f5);
+  box-shadow:0 5px 22px #03052280,inset 0 1px #ffdcf31a;
+}
+.hail[data-aurora=true] :is(small,footer p) { color:#f6cee2; letter-spacing:0; }
+.hail[data-aurora=true] option { background:#241933; }
+.hail[data-aurora=true] header button {
+  border:1px solid #ffcbdd91; background:#483454; color:#ffeff7;
+}
+.hail[data-aurora=true] footer button {
+  background:#ffda8a; color:#38233d; border:1px solid #fff0bf;
+  border-radius:10px; box-shadow:0 3px #aa624b;
+}
+.hail[data-aurora=true] footer button:hover { background:#ffeab6; }
+.hail[data-aurora=true] footer { text-align:center; }
+.hail[data-aurora=true] footer:has(button) { text-align:left; }
+.aurora-field { position:absolute; inset:0; touch-action:none; cursor:crosshair; user-select:none; }
+.aurora-field:not([data-phase=tracking]) { cursor:default; pointer-events:none; }
+.exposure-time {
+  position:absolute; inset:0 0 auto; height:5px; transform-origin:left;
+  background:linear-gradient(90deg,#fb9396,#ffe6a3);
+}
+.aurora-target,.aurora-focus {
+  position:absolute; transform:translate(-50%,-50%); aspect-ratio:1;
+  pointer-events:none;
+}
+.aurora-target {
+  width:clamp(48px,8vh,82px);
+  background:radial-gradient(circle,#fffbd8 4%,#ffbf35 14%,#e8512857 45%,transparent 70%);
+}
+.aurora-target svg {
+  filter:drop-shadow(0 0 2px #722613) drop-shadow(0 0 7px #ffb22d);
+}
+.aurora-target span {
+  position:absolute; top:calc(50% + clamp(52px,4.8vw,72px)); left:50%;
+  transform:translateX(-50%); text-align:center; min-width:54px; white-space:nowrap;
+  background:#291d36eb; border:1px solid #ffe29a; border-radius:8px;
+  box-shadow:0 2px 10px #1604187a; color:#ffecb1; padding:3px 10px; font-weight:800;
+}
+.aurora-focus {
+  color:white;
+  filter:drop-shadow(0 1px 2px #111734) drop-shadow(0 0 6px #2a84b7ab);
+}
+.aurora-field[data-aligned=true] .aurora-focus { color:#75ffd8; }
+.aurora-field[data-phase=caught] .aurora-target span { color:#79ffdc; border-color:#73ffcb; }
+.aurora-field:not([data-phase=tracking]) :is(.exposure-time,.aurora-focus),
+.aurora-field[data-phase=missed] .aurora-target svg { display:none; }
+@media (max-width:960px) {
+  .hail[data-aurora=true] .hail-score { top:auto; bottom:118px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .aurora-field[data-phase=caught] .aurora-target svg { animation:scan-flare .6s ease-out; }
+  @keyframes scan-flare { 40% { transform:scale(1.57) rotate(45deg); } }
+}

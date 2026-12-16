@@ -1,6 +1,7 @@
 import { winterLake } from './winterLake';
 import { stormCoast } from './stormCoast';
 import { sulfurTerrain } from './sulfurTerrain';
+import { observatory } from './observatory';
 import { details } from './details';
 import { Batch, randomSequence, TAU, type Point } from '../cloud/geometry';
 
@@ -28,6 +29,7 @@ export const floes: Point[] = Array.from({ length: 12 }, (_, i) =>
     -2.65 + Math.floor(i / 4) * 3.15 + (i % 2 ? .26 : -.12)]);
 
 export function terrain(index: number, melt = new Batch()) {
+  if(index===3) return observatory().geometry;
   const [, , , land, light] = maps[index]!;
   const b = new Batch();
   const random = randomSequence(782 + index);
@@ -48,7 +50,7 @@ export function terrain(index: number, melt = new Batch()) {
       const top = y+h*(.4+i*.22);
       const r=h*(.29-i*.048);
       b.column([x,top,z],r,0,h*.52,i===0?'#115263':'#158573',7);
-      if(index===0 || index===3) b.column([x,top+h*.08,z],r*.86,0,h*.42,snow,7);
+      if(index===0) b.column([x,top+h*.08,z],r*.86,0,h*.42,snow,7);
     }
   }
   function crystal(x:number,z:number,h:number,color:string=light,y=0) {
@@ -104,21 +106,15 @@ export function terrain(index: number, melt = new Batch()) {
       isle(9*Math.sin(a),6*Math.cos(a),.75+random()*.7);
       crystal(9*Math.sin(a),6*Math.cos(a),.5+random());
     }
-  } else if(index===3 || index===8) {
+  } else if(index===8) {
     for(let i=0;i<23;i++) {
       const a=i*.205;
       const x=7*Math.cos(a),z=5*Math.sin(a);
       isle(x,z,1.55);
-      if(index===3) pine(x,z,2);
-      else crystal(x,z,1+random()*2);
+      crystal(x,z,1+random()*2);
     }
     isle(0,0,2.7);
-    if(index===3) {
-      b.column([0,1,0],1.9,1.9,2,snow);
-      b.rock([0,2,0],[2,2,2],'#277286',0,true);
-      b.beam([0,3,0],[2,4.7,.5],.69,'#edb548');
-      // The aurora is drawn in the sky overlay.
-    } else arch(0,0,2,light);
+    arch(0,0,2,light);
   } else if(index===4 || index===5) {
     for(const x of [-7,0,7]) isle(x,0,2.6);
     bridge([-6,.24,0],[-1,.24,0]);

@@ -98,7 +98,8 @@ Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm k�
 
 ### Giai đoạn 4 — Event mùa và huyền thoại
 
-- [ ] Đêm Cực Quang Đỏ.
+- [x] Đêm Cực Quang Đỏ có bản luyện tập quét tín hiệu ở đài thiên văn.
+- [ ] Đêm Cực Quang Đỏ có lịch theo mùa, lượt thi và thẻ mẫu do máy chủ cấp.
 - [ ] Đêm Không Trăng.
 - [ ] Mùa Tảo Nở Hoa.
 - [ ] Vụ Phun Trào Trên Mây.

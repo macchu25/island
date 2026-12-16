@@ -3,11 +3,12 @@ import { PlaneGeometry, Float32BufferAttribute, PCFShadowMap, Color, DoubleSide,
   OrthographicCamera, Scene, WebGLRenderer } from 'three';
 import { Batch, randomSequence } from '../cloud/geometry';
 import { sulfurScene } from './sulfurScene';
+import { mountAurora, type Aim } from './auroraScene';
 import { maps, terrain } from './maps';
 import { stormSea } from './stormSea';
 import { glass, light } from './stormCoast';
 
-export function EventMap({ index, covered }: { index: number; covered?: readonly number[] }) {
+export function EventMap({ index, covered, aim }: { index: number; covered?: readonly number[]; aim?: Aim }) {
   const setRoofs = useRef<((ids:readonly number[])=>void) | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<WebGLRenderer | null>(null);
@@ -19,6 +20,7 @@ export function EventMap({ index, covered }: { index: number; covered?: readonly
     return () => { gl.dispose(); renderer.current = null; };
   }, []);
   useLayoutEffect(() => {
+    if (index===3) return mountAurora(renderer.current!,aim ?? {x:.62,active:false});
     const scene = new Scene();
     scene.background = new Color(maps[index]![2]);
     const winter = index === 0;
@@ -194,11 +196,11 @@ export function EventMap({ index, covered }: { index: number; covered?: readonly
       mesh.geometry.dispose();
       mesh.material.dispose();
     };
-  }, [index]);
+  }, [index,aim]);
   useLayoutEffect(() => { setRoofs.current?.(covered ?? []); }, [index,covered]);
   return <>
     <canvas ref={canvas} aria-label={maps[index]![0]} />
-    <div aria-hidden="true" className="event-air" data-zone={index}>
+    {index!==3 && <div aria-hidden="true" className="event-air" data-zone={index}>
       {index === 0 && Array.from({ length: 16 }, (_, i) => {
         const x = (i - 8) * .96;
         const height = .32 + .012*x*x + .8 - .14*(i%2);
@@ -219,6 +221,6 @@ export function EventMap({ index, covered }: { index: number; covered?: readonly
           top: `calc(50% + ${(z+.18)/Math.SQRT2} * var(--map-unit))`,
         }} />);
       })}
-    </div>
+    </div>}
   </>;
 }
