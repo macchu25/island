@@ -137,9 +137,18 @@ describe('the moving parts, state parts and vapours of a mine file', () => {
   });
 
   it('drops a motion with a period out of 0.5 to 120 s, ends closer than 0.01, a missing node or a number that is not finite', () => {
-    for (const bad of [{ period: 0 }, { period: 0.4 }, { period: 121 }, { b: [0, 1.005, 0] }, { node: '' }, { node: 5 }, { a: [0, 1] }, { a: [0, Infinity, 0] }, { phase: 'x' }]) {
+    for (const bad of [{ period: 0 }, { period: 0.4 }, { period: 121 }, { b: [0, 1.005, 0] }, { node: '' }, { node: 5 }, { a: [0, 1] }, { a: [0, Infinity, 0] }, { phase: 'x' }, { phase: 1.1 }, { phase: -0.1 }]) {
       expect(parse({ motions: [motion(bad)] }).motions, JSON.stringify(bad)).toEqual([]);
     }
+  });
+
+  it('drops duplicate ownership of a moving node and limits the number and size of vapours', () => {
+    const v = { kind: 'cold', x: 0, y: 1, z: 2, r: 0.5, h: 1.6 };
+    const f = parse({ motions: [motion(), motion()], states: [{ node: 'rotor', when: 'lab' }], vapours: Array(70).fill(v) });
+    expect(f.motions).toHaveLength(1);
+    expect(f.states).toEqual([]);
+    expect(f.vapours).toHaveLength(64);
+    expect(parse({ vapours: [{ ...v, r: 7 }, { ...v, h: 13 }] }).vapours).toEqual([]);
   });
 
   it('a sway needs its angle, at most 0.6 radians; the other kinds keep none', () => {

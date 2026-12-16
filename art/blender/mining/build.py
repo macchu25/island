@@ -377,7 +377,6 @@ GLOW_KINDS = ('lantern', 'fire')
 MINE_MATERIAL = re.compile(r'^(slot:[a-z-]+|glow:(lantern|fire)|water)$')
 SWAY_MAX = 0.6
 PERIOD = (0.5, 120.0)
-SPIN_SAMPLES = 12       # a spinning part is checked against the site and the yards at this many angles
 
 
 def module_path(mine):
@@ -474,7 +473,7 @@ class MineApi:
             raise RuntimeError('%s: mover %s: a and b are %.4f apart (more than 0.01 needed)' % (self.mine, name, math.dist(a, b)))
         if not (finite(period) and PERIOD[0] <= period <= PERIOD[1]):
             raise RuntimeError('%s: mover %s: period %r s outside %s' % (self.mine, name, period, PERIOD))
-        if not finite(phase):
+        if not finite(phase) or not 0 <= phase <= 1:
             raise RuntimeError('%s: mover %s: phase %r' % (self.mine, name, phase))
         motion = dict(node=name, kind=kind, a=a, b=b, period=period)
         if phase:
@@ -511,7 +510,7 @@ class MineApi:
         self.glows.append(g)
 
     def vapour(self, kind, x, y, z, r, h, when=None):
-        if kind not in VAPOUR_KINDS or not finite(x, y, z, r, h) or r <= 0 or h <= 0:
+        if kind not in VAPOUR_KINDS or not finite(x, y, z, r, h) or not 0 < r <= 6 or not 0 < h <= 12:
             raise RuntimeError('%s: vapour %r at %r, r %r, h %r' % (self.mine, kind, (x, y, z), r, h))
         v = dict(kind=kind, x=round(x, 4), y=round(y, 4), z=round(z, 4), r=r, h=h)
         if self._when(when, 'vapour'):
@@ -544,24 +543,76 @@ def load_mine_module(mine):
     return mod
 
 
-def moved_positions(o, motion):
-    """Every place the vertices of mover `o` reach (Blender axes): both ends of a slide or loop, sampled angles of
-    a spin, both extremes of a sway."""
-    from mathutils import Matrix
+def moved_positions(o, motion, site, crates):
+    """Certify rotational sweeps and return poses for measuring the model's top."""
     a, b = blender_pt(motion['a']), blender_pt(motion['b'])
     vs = [v.co.copy() for v in o.data.vertices]
+    rectangles = list(yard_rects(site).values())
+    if crates:
+        x, z = crates
+        rectangles.append((x-CRATE_HALF[0], x+CRATE_HALF[0], -z-CRATE_HALF[1], -z+CRATE_HALF[1]))
+
     if motion['kind'] in ('slide', 'loop'):
-        return vs + [v + (b - a) for v in vs]
-    axis = (b - a).normalized()
-    if motion['kind'] == 'spin':
-        angles = [2 * math.pi * k / SPIN_SAMPLES for k in range(SPIN_SAMPLES)]
-    else:
-        angles = [-motion['angle'], -motion['angle'] / 2, 0.0, motion['angle'] / 2, motion['angle']]
-    out = []
-    for ang in angles:
-        R = Matrix.Rotation(ang, 3, axis)
-        out += [a + R @ (v - a) for v in vs]
-    return out
+        # A straight segment with both ends inside the site disk stays in it.
+        # Clip the segment to each standing rectangle to measure its maximum height there.
+        travel = b-a
+        for v in vs:
+            for x0,x1,y0,y1 in rectangles:
+                first, last = 0.0, 1.0
+                for start, delta, low, high in ((v.x,travel.x,x0,x1), (v.y,travel.y,y0,y1)):
+                    if abs(delta) < 1e-12:
+                        if not low <= start <= high:
+                            last = -1.0
+                            break
+                    else:
+                        enter, leave = sorted(((low-start)/delta, (high-start)/delta))
+                        first, last = max(first,enter), min(last,leave)
+                if first <= last and v.z + max(first*travel.z,last*travel.z) > YARD_MAX + 1e-4:
+                    raise RuntimeError(f"{motion['node']}: travel crosses a yard or crate space")
+        return vs + [v + travel for v in vs]
+
+    axis = (b-a).normalized()
+    limit = math.pi if motion['kind'] == 'spin' else abs(motion['angle'])
+
+    def clear(p, bound):
+        if math.hypot(p.x,p.y) + bound > site['r'] + 1e-6:
+            return False
+        if p.z + bound <= YARD_MAX + 1e-4:
+            return True
+        for x0,x1,y0,y1 in rectangles:
+            dx = max(x0-p.x, 0, p.x-x1)
+            dy = max(y0-p.y, 0, p.y-y1)
+            if math.hypot(dx,dy) <= bound:
+                return False
+        return True
+
+    result = []
+    for v in vs:
+        center = a + axis*axis.dot(v-a)
+        radial = v-center
+        tangent = axis.cross(radial)
+        radius = radial.length
+        def at(t):
+            return center + math.cos(t)*radial + math.sin(t)*tangent
+        # Every point on an arc lies within a chord distance of its midpoint.
+        # Only subdivide arcs whose bounding ball intersects a forbidden volume.
+        if not clear(center, radius):
+            arcs = [(0.0, limit)]
+            while arcs:
+                mid, half = arcs.pop()
+                bound = 2*radius*math.sin(half/2)
+                point = at(mid)
+                if clear(point, bound):
+                    continue
+                if not clear(point, 0) or bound < 1e-5:
+                    raise RuntimeError(f"{motion['node']}: rotation reaches a site boundary, yard or crate space")
+                half *= .5
+                arcs.extend(((mid-half, half), (mid+half, half)))
+        result.extend((v, at(-limit), at(limit)))
+        peak = math.atan2(tangent.z, radial.z)
+        if abs(peak) <= limit:
+            result.append(at(peak))
+    return result
 
 
 def joined(parts, name):
@@ -586,6 +637,8 @@ def build_module_file(mine, out_dir):
     add_materials()
     api = MineApi(mine)
     mod.build(site, api)
+    if max(map(len, (api.movers, api.states, api.vapours, api.glows))) > 64:
+        raise RuntimeError(f'{mine}: an effect list exceeds 64 entries')
     claimed = set(api.claimed)
     statics = api.statics + [o for o in C.PARTS if o.name not in claimed]
     C.apply_transforms()
@@ -609,13 +662,17 @@ def build_module_file(mine, out_dir):
     for name, mv in api.movers.items():
         o = joined(mv['parts'], name)
         nodes.append(o)
-        reach += moved_positions(o, mv['motion'])
+        reach += moved_positions(o, mv['motion'], site, api.crate_point)
     for name, st in api.states.items():
         o = joined(st['parts'], name)
         nodes.append(o)
         reach += [v.co.copy() for v in o.data.vertices]
     # contract checks on the final meshes (site space), moving parts at every place they reach
     crates = api.crate_point
+    if crates:
+        cx, cz = crates
+        if any(abs(v.x-cx) <= CRATE_HALF[0] and abs(v.y+cz) <= CRATE_HALF[1] and v.z > YARD_MAX for v in reach):
+            raise RuntimeError(f"{mine}: geometry enters crate space")
     far, yard_top = check_site(mine, site, reach, crates)
     path = os.path.join(out_dir, mine + '.glb')
     C.set_sides(set())

@@ -1,8 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 
+// The keeper cat's 3D stage needs WebGL: here it is a stand-in that says which cat it would draw, and how it faces.
+vi.mock('../src/mining/CatIdle', () => ({ CatIdle: ({ kind, face }: { kind: string; face?: number }) => <div data-testid="cat-idle" data-kind={kind} data-face={face} /> }));
 vi.mock('../src/api/client', async (orig) => ({ ...(await orig<typeof import('../src/api/client')>()), apiFetch: vi.fn() }));
 import { ApiError, apiFetch } from '../src/api/client';
 import { MarketPanel } from '../src/market/MarketPanel';
@@ -130,4 +134,33 @@ it('a stack of 120 still stops the stepper at 99', () => {
   for (let i = 0; i < 120; i++) fireEvent.click(screen.getByLabelText('Tăng h2'));
   expect(screen.getByLabelText('Số lượng h2')).toHaveTextContent('99');
   expect(screen.getByLabelText('Tăng h2')).toBeDisabled();
+});
+
+it('the merchant cat keeps the shop: it stands beside the goods on both tabs, facing the player, as decoration', async () => {
+  setup();
+  for (const tab of ['Thu mua', 'Đơn hàng']) {
+    await userEvent.click(screen.getByRole('tab', { name: tab }));
+    const host = screen.getByTestId('room-cat-merchant');
+    expect(host).toHaveAttribute('aria-hidden', 'true');
+    expect(host.className).toContain('market-host');
+    const cat = within(host).getByTestId('cat-idle');
+    expect(cat).toHaveAttribute('data-kind', 'merchant');
+    expect(cat).toHaveAttribute('data-face', '0');
+    // Inside the room's dialog, and not a control: nothing in it takes the keyboard.
+    expect(screen.getByRole('dialog', { name: 'Chợ' })).toContainElement(host);
+    expect(within(host).queryAllByRole('button')).toEqual([]);
+  }
+});
+
+it('the room is shared 3 to 7: the cat\'s side takes three parts of the floor\'s width and the goods take seven', async () => {
+  setup();
+  const host = screen.getByTestId('room-cat-merchant');
+  const goods = host.nextElementSibling as HTMLElement;
+  expect(goods.className).toContain('market-goods');
+  expect(host.parentElement!.className).toContain('market-floor');
+  // The shares are the two flex growths, from a base of 0, so the widths are 30% and 70% of the floor less its gap.
+  const css = readFileSync(join(__dirname, '../src/market/market.css'), 'utf8');
+  const wide = css.slice(css.indexOf('@media (min-width: 64rem) {\n  .market-floor'));
+  expect(wide).toMatch(/\.market-host\.room-cat \{[^}]*flex: 3 1 0;/);
+  expect(wide).toMatch(/\.market-goods \{[^}]*flex: 7 1 0;/);
 });

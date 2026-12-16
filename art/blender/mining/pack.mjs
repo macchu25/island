@@ -118,13 +118,16 @@ function mineParts(info, doc, file) {
   const when = (w, what) => {
     if (w !== undefined && !(typeof w === 'string' && WHEN.test(w))) fail(`${file}: ${what}: when ${JSON.stringify(w)}`);
   };
+  for (const list of [info.motions, info.states, info.vapours, info.glows]) {
+    if (list && (!Array.isArray(list) || list.length > 64)) fail(file + ": invalid effect list");
+  }
   const motions = info.motions ?? [];
   for (const m of motions) {
     node(m.node, 'a motion');
     if (!MOTION_KINDS.includes(m.kind)) fail(`${file}: motion ${m.node}: kind ${m.kind}`);
     if (!vec3(m.a) || !vec3(m.b) || Math.hypot(m.b[0] - m.a[0], m.b[1] - m.a[1], m.b[2] - m.a[2]) <= 0.01) fail(`${file}: motion ${m.node}: ends ${JSON.stringify([m.a, m.b])}`);
     if (!finite(m.period) || m.period < 0.5 || m.period > 120) fail(`${file}: motion ${m.node}: period ${m.period}`);
-    if (m.phase !== undefined && !finite(m.phase)) fail(`${file}: motion ${m.node}: phase ${m.phase}`);
+    if (m.phase !== undefined && (!finite(m.phase) || m.phase < 0 || m.phase > 1)) fail(`${file}: motion ${m.node}: phase ${m.phase}`);
     if (m.kind === 'sway' ? !(finite(m.angle) && m.angle !== 0 && Math.abs(m.angle) <= 0.6) : m.angle !== undefined) fail(`${file}: motion ${m.node}: angle ${m.angle}`);
   }
   const states = info.states ?? [];
@@ -135,7 +138,7 @@ function mineParts(info, doc, file) {
   }
   const vapours = info.vapours ?? [];
   for (const v of vapours) {
-    if (!VAPOUR_KINDS.includes(v.kind) || !finite(v.x, v.y, v.z, v.r, v.h) || v.r <= 0 || v.h <= 0) fail(`${file}: vapour ${JSON.stringify(v)}`);
+    if (!VAPOUR_KINDS.includes(v.kind) || !finite(v.x, v.y, v.z, v.r, v.h) || v.r <= 0 || v.r > 6 || v.h <= 0 || v.h > 12) fail(`${file}: vapour ${JSON.stringify(v)}`);
     when(v.when, 'a vapour');
   }
   for (const g of info.glows) when(g.when, 'a glow');
@@ -319,6 +322,11 @@ async function packScatter(info) {
   console.log(`${file}: ${info.kinds.length} kinds, ${info.kinds.reduce((n, k) => n + k.count, 0)} instances, ${drawn} triangles drawn, ${before} -> ${bytes} bytes`);
 }
 
+if (existsSync(PUBLIC_DIR) && realpathSync(DIR) === realpathSync(PUBLIC_DIR)) {
+  const testId = Object.keys(sidecar).find(id => id.startsWith('_'));
+  if (testId) fail(testId + ' is a test mine: it is never packed into ' + DIR);
+}
+
 for (const [id, info] of Object.entries(sidecar)) {
   if (id === '@terrain') {
     await packTerrain(info);
@@ -328,7 +336,7 @@ for (const [id, info] of Object.entries(sidecar)) {
     await packScatter(info);
     continue;
   }
-  if (id.startsWith('_') && existsSync(PUBLIC_DIR) && realpathSync(DIR) === realpathSync(PUBLIC_DIR)) fail(`${id} is a test mine: it is never packed into ${DIR}`);
+
   const file = `${id}.glb`;
   const path = join(DIR, file);
   if (!existsSync(path)) fail(`${path} is missing`);
@@ -339,6 +347,7 @@ for (const [id, info] of Object.entries(sidecar)) {
   }
   const before = statSync(path).size;
   const raw = measure(doc, file);
+  const parts = mineParts(info, doc, file);
   // Measured on the exported file before compression (positions are still plain floats there).
   const c = info.crates;
   if (c) {
@@ -355,7 +364,6 @@ for (const [id, info] of Object.entries(sidecar)) {
     fail(`${file}: compression changed the file: ${JSON.stringify(raw)} -> ${JSON.stringify(back)}`);
   }
   for (const g of info.glows) if (!GLOW_KINDS.includes(g.kind)) fail(`${file}: glow kind ${g.kind}`);
-  const parts = mineParts(info, read, file);
   const entry = { file, tris: back.tris, bytes, drawCalls: back.drawCalls, glows: info.glows, yardTop: info.yardTop, ...(c ? { crates: { x: c.x, z: c.z } } : {}), ...parts };
   for (const [k, max] of Object.entries(BUDGET)) if (entry[k] > max) fail(`${file} ${k} ${entry[k]} > ${max}`);
   manifest.files[id] = entry;

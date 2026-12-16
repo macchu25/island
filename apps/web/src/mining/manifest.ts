@@ -72,7 +72,7 @@ function parseMotion(v: unknown): MineMotion | null {
   const { a, b, period, phase, angle, shadow } = v;
   if (!isVec3(a) || !isVec3(b) || Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) <= 0.01) return null;
   if (!isNum(period) || period < 0.5 || period > 120) return null;
-  if (phase !== undefined && !isNum(phase)) return null;
+  if (phase !== undefined && (!isNum(phase) || phase < 0 || phase > 1)) return null;
   const kind = v.kind as MotionKind;
   if (kind === 'sway' && !(isNum(angle) && angle !== 0 && Math.abs(angle) <= 0.6)) return null;
   return {
@@ -90,7 +90,7 @@ function parseState(v: unknown): MineState | null {
 function parseVapour(v: unknown): MineVapour | null {
   if (!isObj(v) || (v.kind !== 'cold' && v.kind !== 'hot')) return null;
   const { x, y, z, r, h } = v;
-  if (![x, y, z, r, h].every(isNum) || (r as number) <= 0 || (h as number) <= 0) return null;
+  if (![x, y, z, r, h].every(isNum) || (r as number) <= 0 || (r as number) > 6 || (h as number) <= 0 || (h as number) > 12) return null;
   const w = whenOf(v);
   if (!w.ok) return null;
   return { kind: v.kind, x: x as number, y: y as number, z: z as number, r: r as number, h: h as number, ...(w.when ? { when: w.when } : {}) };
@@ -99,7 +99,7 @@ function parseVapour(v: unknown): MineVapour | null {
 /** A list of entries, each read by `one`; a broken entry is dropped, a missing list is empty. */
 function listOf<T>(v: unknown, one: (x: unknown) => T | null): T[] {
   if (!Array.isArray(v)) return [];
-  return v.flatMap((x) => {
+  return v.slice(0, 64).flatMap((x) => {
     const p = one(x);
     return p ? [p] : [];
   });
@@ -195,13 +195,19 @@ export function parseMiningManifest(body: unknown): MiningManifest | null {
     if (!f) continue;
     const e = v as Record<string, unknown>;
     const { yardTop, crates: c, top } = e;
+    const usedNodes = new Set<string>();
+    const firstNode = (part: { node: string }) => {
+      if (usedNodes.has(part.node)) return false;
+      usedNodes.add(part.node);
+      return true;
+    };
     files[id] = {
       ...f,
       glows: listOf(e.glows, parseGlow),
       yardTop: isNum(yardTop) ? yardTop : 0,
       crates: isObj(c) && isNum(c.x) && isNum(c.z) ? { x: c.x, z: c.z } : null,
-      motions: listOf(e.motions, parseMotion),
-      states: listOf(e.states, parseState),
+      motions: listOf(e.motions, parseMotion).filter(firstNode),
+      states: listOf(e.states, parseState).filter(firstNode),
       vapours: listOf(e.vapours, parseVapour),
       top: isNum(top) ? top : null,
     };

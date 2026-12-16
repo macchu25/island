@@ -1,9 +1,13 @@
 import { create } from 'zustand';
+import type { CatKind } from '../mining/catRig';
 import { rememberScene, storedScene } from '../mining/variant';
 
-export type Panel = 'none' | 'codex' | 'table' | 'monster' | 'breeding' | 'market' | 'expedition' | 'workshop' | 'labs' | 'mine';
+export type Panel = 'none' | 'codex' | 'table' | 'monster' | 'breeding' | 'market' | 'expedition' | 'workshop' | 'labs' | 'mine' | 'cat';
+/** The ship sails between these two islands. */
 type Port = 'home' | 'mining';
+/** The cloud flight goes between the home island and Đồi Mây. */
 type Flight = 'home' | 'cloud';
+/** The scene on screen (only one is mounted at a time). */
 export type SceneId = Port | Flight;
 /** HUD widgets a building on the island can point at (the breeding building opens its own panel instead). */
 export type HudTarget = 'extractor';
@@ -26,6 +30,8 @@ interface UiState {
   scene: SceneId;
   /** The mine whose card is open (panel 'mine'). */
   mineId: string | null;
+  /** The cat whose card is open (panel 'cat'). */
+  catKind: CatKind | null;
   /** While the ship transition runs: where it goes. The scene itself changes at `arrive`. */
   sailing: Port | null;
   flight: Flight | null;
@@ -48,6 +54,8 @@ interface UiState {
   /** The transition is over. */
   landed(): void;
   openMine(placeId: string): void;
+  /** Opens a cat's card over the mining island. The camera stays: the cat walks on behind the card. */
+  openCat(kind: CatKind): void;
   focusMine(placeId: string): void;
 }
 
@@ -65,6 +73,7 @@ export const useUi = create<UiState>((set) => ({
   leavePlace: (id) => set((s) => (s.hoverPlace === id ? { hoverPlace: null } : s)),
   scene: startScene(),
   mineId: null,
+  catKind: null,
   sailing: null,
   flight: null,
   fly: (to) => set((s) =>
@@ -79,12 +88,13 @@ export const useUi = create<UiState>((set) => ({
     behind: panel === 'monster' ? (s.panel === 'monster' ? s.behind : s.panel) : 'none',
     selectedChemicalId: id ?? null,
     mineId: null,
+    catKind: null,
   })),
-  close: () => set((s) => ({ panel: s.panel === 'monster' ? s.behind : 'none', behind: 'none', selectedChemicalId: null, mineId: null })),
+  close: () => set((s) => ({ panel: s.panel === 'monster' ? s.behind : 'none', behind: 'none', selectedChemicalId: null, mineId: null, catKind: null })),
   // A change of player also goes back to the home island: the next player must not start where the last one was.
   closeAll: () => {
     rememberScene('home');
-    set({ panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null, scene: 'home', sailing: null, flight: null, hoverPlace: null, focus: null });
+    set({ panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null, catKind: null, scene: 'home', sailing: null, flight: null, hoverPlace: null, focus: null });
   },
   pulseHud: (target) => {
     // A second click restarts the pulse instead of being cut short by the first timer.
@@ -92,7 +102,7 @@ export const useUi = create<UiState>((set) => ({
     set({ pulse: target });
     pulseTimer = setTimeout(() => set({ pulse: null }), HUD_PULSE_MS);
   },
-  sail: (to) => set((s) => (s.flight || s.scene === 'cloud' || s.sailing || s.scene === to ? s : { sailing: to, panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null })),
+  sail: (to) => set((s) => (s.flight || s.scene === 'cloud' || s.sailing || s.scene === to ? s : { sailing: to, panel: 'none', behind: 'none', selectedChemicalId: null, mineId: null, catKind: null })),
   arrive: () => set((s) => {
     if (!s.sailing) return s;
     rememberScene(s.sailing);
@@ -100,7 +110,8 @@ export const useUi = create<UiState>((set) => ({
   }),
   landed: () => set({ sailing: null }),
   // The camera pans to the mine too (the player keeps their zoom), so the card on the right does not cover the mine it is about.
-  openMine: (placeId) => set({ panel: 'mine', behind: 'none', selectedChemicalId: null, mineId: placeId, focus: { placeId, key: ++focusKey, zoom: false } }),
+  openMine: (placeId) => set({ panel: 'mine', behind: 'none', selectedChemicalId: null, catKind: null, mineId: placeId, focus: { placeId, key: ++focusKey, zoom: false } }),
+  openCat: (kind) => set({ panel: 'cat', behind: 'none', selectedChemicalId: null, mineId: null, catKind: kind }),
   focusMine: (placeId) => set({ focus: { placeId, key: ++focusKey, zoom: true } }),
 }));
 

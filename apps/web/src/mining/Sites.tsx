@@ -10,7 +10,8 @@ import { LandContext } from './land';
 import { MINING_LAYOUT, type Site } from './layout';
 import { useMiningManifest } from './manifest';
 import { MineModel } from './MineModels';
-import { forcedFlagsVersion, forcedMineFlags, mineFlags, recordShownFlags, signText, siteStatus, subscribeForcedFlags } from './state';
+import { forcedFlagsVersion, forcedMineFlags, recordShownFlags, subscribeForcedFlags } from './probeFlags';
+import { mineFlags, signText, siteStatus } from './state';
 import { standinOf } from './standins';
 
 type PlaceView = ExpeditionsResponse['places'][number];
