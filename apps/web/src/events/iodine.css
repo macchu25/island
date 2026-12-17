@@ -1,0 +1,79 @@
+.hail[data-mist=true] :is(header > *,footer,.hail-score) {
+  background:linear-gradient(135deg,#322544f5,#171732f7); border:1px solid #f4bd9e;
+  color:#fff6eb; border-radius:16px; box-shadow:0 5px 15px #1813316b,inset 0 1px #ffe9ce24;
+}
+.hail[data-mist=true] header button { color:#ffe8bb; background:#453152; border:1px solid #ffc397; }
+.hail[data-mist=true] option { background:#28203d; }
+.hail[data-mist=true] :is(small,footer p) { color:#f3cfec; letter-spacing:0; }
+.hail[data-mist=true] footer { bottom:2vh; padding:9px 17px; gap:13px; }
+.hail[data-mist=true] footer button {
+  border:1px solid #ffdea8; box-shadow:inset 0 1px #fff3db,0 3px #924d50;
+  color:#452333; background:linear-gradient(#ffdfac,#ffad80); border-radius:12px;
+}
+.hail[data-mist=true] footer button:hover { background:#ffe4bb; }
+.hail[data-mist=true] footer .mist-mark { width:52px; color:#ffdb95; }
+.mist-field { position:absolute; inset:0; }
+.mist-time {
+  position:absolute; inset:0 0 auto; height:6px; background:linear-gradient(90deg,#b693ff,#ffb1d1,#ffdd95);
+  transform-origin:left; box-shadow:0 1px 8px #feadd688;
+}
+.hail-field .mist-plume {
+  --size:min(13vh,10vw); width:var(--size); height:calc(var(--size) * 1.27);
+  transform:translate(-50%,-87%); border-radius:30%; color:#ffeaab; outline:none;
+}
+.hail-field .mist-plume:is(:enabled:hover,:focus-visible) { background:transparent; }
+.mist-plume::before,.mist-plume::after {
+  content:''; position:absolute; bottom:0; width:100%; height:25%; border-radius:50%;
+  border:2px solid #b7d8ff; box-shadow:0 0 10px #a47aff,inset 0 0 12px #ceaaff;
+}
+.mist-plume::after { opacity:.6; transform:scale(.75); animation:mist-ripple 2s ease-out infinite; }
+.mist-vapour {
+  position:absolute; inset:2% 2% 9%;
+  background:radial-gradient(ellipse at bottom,#faf3ff 0,#d797ffc9 19%,#c192ff5e 47%,transparent 72%);
+  pointer-events:none;
+}
+.mist-vapour b {
+  position:absolute; inset:4% 3% 0;
+  background:radial-gradient(ellipse at 67% 57%,#ffe1ff 0,#ffdcffbc 9%,transparent 38%),
+    radial-gradient(ellipse at 39% 36%,#ffeeffcc 1%,#b3a4ff8c 16%,transparent 39%),
+    radial-gradient(ellipse at 37% 76%,#ffb2ffcd,transparent 41%);
+  filter:blur(3px); transform-origin:bottom; animation:mist-rise 2.8s ease-out infinite;
+}
+.mist-vapour b:nth-child(2) { animation-delay:-.95s; }
+.mist-vapour b:nth-child(3) { animation-delay:-1.9s; }
+.mist-vapour svg {
+  width:100%; height:100%; opacity:.89; stroke-dasharray:41 23 2 5;
+  filter:drop-shadow(0 0 4px #9136eb); animation:mist-curl 3.6s linear infinite;
+}
+.mist-vapour svg path:last-child { stroke-dasharray:none; }
+.mist-plume[data-lit-mist=true] .mist-vapour svg { visibility:hidden; }
+@keyframes mist-curl { to { stroke-dashoffset:-142; } }
+.mist-number {
+  position:absolute; bottom:-5%; font-size:clamp(13px,2.1vh,20px); line-height:1.63;
+  width:1.83em; border:1px solid #ddccff; border-radius:50%; color:white; background:#291b49; z-index:1;
+}
+.mist-plume .mist-mark {
+  position:absolute; width:68%; top:11%; border-radius:50%; background:#24143df7;
+  padding:3px; box-shadow:0 0 18px #ffb0fcba;
+  animation:mist-seal .16s ease-out;
+}
+.mist-plume[data-lit-mist=true]::before { border-color:#ffedac; box-shadow:0 0 13px #ffb977,inset 0 0 15px #ffd4a6; }
+.mist-plume[data-lit-mist=true] .mist-number { background:#ffe49d; color:#37204d; text-shadow:none; border-color:#513b54; }
+.mist-plume strong {
+  position:absolute; bottom:99%; background:#2c1c49f2; border:1px solid currentColor; padding:5px 13px;
+  white-space:nowrap; font-size:18px; border-radius:12px; animation:mist-seal .3s ease-out;
+}
+@keyframes mist-rise {
+  from { transform:scale(.66,.47) skewX(15deg); opacity:.2; }
+  36% { opacity:1; }
+  to { transform:scale(1.04,1.174) translateY(-12%) skewX(-12deg); opacity:0; }
+}
+@keyframes mist-ripple { to { transform:scale(1.37); opacity:0; } }
+@keyframes mist-seal { from { opacity:0; transform:translateY(8px) scale(.82); } }
+@media (prefers-reduced-motion:reduce) {
+  .mist-vapour b,.mist-vapour svg,.mist-plume::after,.mist-plume .mist-mark,.mist-plume strong { animation:none; }
+}
+@media (max-height:680px) {
+  .hail[data-mist=true] footer { bottom:1vh; padding-block:4px; }
+  .hail[data-mist=true] footer .mist-mark { width:44px; }
+}

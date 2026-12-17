@@ -42,19 +42,6 @@ export function details(b: Batch, index: number, glow: string) {
       if(i%7===0) lamp(x+.52,z,y);
     }
   }
-  function palm(x:number,z:number) {
-    b.beam([x,0,z],[x+.34,1.85,z],.2,'#945437');
-    for(let i=0;i<8;i++) {
-      const a=i*TAU/8;
-      const root: Point=[x+.34,1.85,z];
-      const tip=polar(x+.34,1.54+rand()*.38,z,1.4,a);
-      const mid=polar(x+.34,2.19,z,.68,a);
-      for(const side of [-1,1]) {
-        const edge=polar(x+.34,2.07,z,.73,a+side*.41);
-        b.quad(root,edge,tip,mid,side===1?'#90cc39':'#209553');
-      }
-    }
-  }
   function shrine(x:number,z:number,y:number) {
     for(let i=0;i<3;i++) b.column([x,y+i*.15,z],1.15-.16*i,1.15-.16*i,.15,i===1?brass:slate,8);
     for(const s of [-1,1]) {
@@ -121,14 +108,6 @@ export function details(b: Batch, index: number, glow: string) {
     }
     shrine(0,0,.12);
     path([0,.22,2],[0,.22,6]);
-  }
-  if(index===5) {
-    for(const x of [-7,0,7]) {
-      for(const side of [-1,1]) palm(x+side*1.45,-1);
-      lamp(x,1.85);
-      for(let j=0;j<8;j++) b.rock(polar(x,0,0,2.4,j*TAU/8),[.36,.28,.44],ivory,j);
-    }
-    shrine(-7,0,.08);
   }
   if(index===6 || index===12) {
     for(let i=0;i<90;i++) {

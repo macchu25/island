@@ -93,7 +93,8 @@ Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm k�
 - [ ] Mưa Lưu Huỳnh có lịch thi tháng, lượt thi và thẻ mẫu do máy chủ cấp.
 - [x] Gió Biển Sâu có bản luyện tập lái thuyền qua 8 đợt gió trên đảo chính.
 - [ ] Gió Biển Sâu có lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
-- [ ] Sương Iodine.
+- [x] Sương Iodine có bản luyện tập tìm CH₃I qua 7 đợt sương ở vịnh đêm.
+- [ ] Sương Iodine có lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
 - [ ] Mây Tầng Bình Lưu.
 - [ ] Tuần Lễ Khí Hiếm.
 

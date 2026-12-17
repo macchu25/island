@@ -47,7 +47,7 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 - [x] Dựng 15 cảnh 3D theo danh sách sự kiện. Có thể chọn bản đồ từ cửa sổ Mưa đá trên đảo chính trước khi bắt đầu lượt.
 - [x] Đặt 12 điểm bấm lên các tảng băng theo phép chiếu của camera. Đã xem ảnh 15 cảnh và kiểm tra bằng Chromium qua đợt hai.
-- [ ] Bổ sung cơ chế tương tác riêng cho 10 cảnh còn ở chế độ xem trước.
+- [ ] Bổ sung cơ chế tương tác riêng cho 9 cảnh còn ở chế độ xem trước.
 
 ## Bản luyện tập Siêu Bão Điện
 
@@ -91,4 +91,15 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - [x] Lùi cầu tàu và hai mỏm đá tiền cảnh, nối lối đi tới căn nhà sau bến. Kiểm tra khoảng trống dọc đường thuyền chạy, kể cả khi quay đầu từ luồng ngoài cùng trong đợt nhanh nhất.
 - [x] Lưu kỷ lục riêng cho từng người chơi trên trình duyệt. Khi bật giảm chuyển động, giữ mặt nước và chim biển đứng yên, tắt hiệu ứng rung và bọt sáng khi nhận mẫu.
 - [x] TypeScript, 25 bài Vitest và 5 kịch bản Chromium của nhóm sự kiện đều đạt. Đã xem ảnh ở 1280 × 720 và 1680 × 800, kiểm tra hai luồng sát bờ, đổi hướng, mất chuỗi, chơi lại, thoát bằng Esc và mở lại kỷ lục.
+- [ ] Lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
+
+## Bản luyện tập Sương Iodine
+
+- [x] Vào từ nút Sương Iodine ở đảo chính hoặc chọn trong danh sách 15 bản đồ. Có 6 bản đồ chơi được và 9 bản đồ xem trước.
+- [x] Dựng vịnh đêm toàn màn hình với tháp ba tầng, cầu cong, đèn trụ, cổng đỏ, rừng thông, cây hoa, mặt nước phản chiếu và sương trôi qua chân cổng. Khi bật giảm chuyển động, cảnh và các cột sương đứng yên.
+- [x] Rê chuột để soi từng cột rồi bấm chọn. Có thể dùng số thứ tự hoặc phím ← và → để soi rồi nhấn Enter. Mỗi đợt được chọn một lần. Hình và vòng sáng là gợi ý của trò chơi.
+- [x] Qua 7 đợt, số cột tăng từ 3 lên 5 rồi 7 và thời gian giảm từ 12 xuống 6,6 giây. Từ đợt ba luôn có một cột cùng hình với mục tiêu nhưng khác số vòng. Chọn sai hoặc hết giờ làm đứt chuỗi và hiện đáp án.
+- [x] Mỗi mẫu CH₃I có giá trị cơ bản 100 điểm trong bản luyện tập. Sau mỗi hai lần đúng liên tiếp, hệ số tăng thêm 0,5 đến tối đa 2,5. Tổng điểm tối đa là 1.150. Kỷ lục lưu riêng cho mỗi người chơi trên trình duyệt.
+- [x] Kiểm tra vùng bấm ở 5 kích thước màn hình và đường nhìn từ camera tới 7 cột sương. Đã sửa lỗi không hiện dấu khi con trỏ ở nguyên một vị trí qua hai đợt.
+- [x] TypeScript và 30 bài Vitest đều đạt. Lần chạy Chromium đầu đạt 5/6 kịch bản. Mưa Lưu Huỳnh từng hiện kỷ lục 0 khi ván đã đạt 81 điểm. Sau khi sửa, chạy lại hai kịch bản Sương Iodine và Mưa Lưu Huỳnh đều đạt, kể cả khi tải lại trang. Đã xem ảnh ở 1280 × 720 và 1680 × 800.
 - [ ] Lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.

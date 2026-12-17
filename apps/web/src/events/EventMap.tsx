@@ -5,6 +5,7 @@ import { Batch, randomSequence } from '../cloud/geometry';
 import { sulfurScene } from './sulfurScene';
 import { mountAurora, type Aim } from './auroraScene';
 import { mountBay } from './windScene';
+import { mountInlet } from './mistScene';
 import { newHelm, type Helm } from './seaWind';
 import { maps, terrain } from './maps';
 import { stormSea } from './stormSea';
@@ -24,6 +25,7 @@ export function EventMap({ index, covered, aim, helm }: { index: number; covered
   useLayoutEffect(() => {
     if (index===3) return mountAurora(renderer.current!,aim ?? {x:.5,y:.3,active:false});
     if (index===4) return mountBay(renderer.current!,helm ?? newHelm());
+    if (index===5) return mountInlet(renderer.current!);
     const scene = new Scene();
     scene.background = new Color(maps[index]![2]);
     const winter = index === 0;
@@ -203,7 +205,7 @@ export function EventMap({ index, covered, aim, helm }: { index: number; covered
   useLayoutEffect(() => { setRoofs.current?.(covered ?? []); }, [index,covered]);
   return <>
     <canvas ref={canvas} aria-label={maps[index]![0]} />
-    {index!==3 && index!==4 && <div aria-hidden="true" className="event-air" data-zone={index}>
+    {(index<3 || index>5) && <div aria-hidden="true" className="event-air" data-zone={index}>
       {index === 0 && Array.from({ length: 16 }, (_, i) => {
         const x = (i - 8) * .96;
         const height = .32 + .012*x*x + .8 - .14*(i%2);

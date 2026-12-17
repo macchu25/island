@@ -3,6 +3,7 @@ import { stormCoast } from './stormCoast';
 import { sulfurTerrain } from './sulfurTerrain';
 import { observatory } from './observatory';
 import { bayTerrain } from './windBay';
+import { mistCoast } from './mistCoast';
 import { details } from './details';
 import { Batch, randomSequence, TAU, type Point } from '../cloud/geometry';
 
@@ -30,6 +31,7 @@ export const floes: Point[] = Array.from({ length: 12 }, (_, i) =>
     -2.65 + Math.floor(i / 4) * 3.15 + (i % 2 ? .26 : -.12)]);
 
 export function terrain(index: number, melt = new Batch()) {
+  if(index===5) return mistCoast().geometry;
   if(index===4) return bayTerrain();
   if(index===3) return observatory().geometry;
   const [, , , land, light] = maps[index]!;
@@ -110,16 +112,6 @@ export function terrain(index: number, melt = new Batch()) {
     }
     isle(0,0,2.7);
     arch(0,0,2,light);
-  } else if(index===5) {
-    for(const x of [-7,0,7]) isle(x,0,2.6);
-    bridge([-6,.24,0],[-1,.24,0]);
-    bridge([1,.24,0],[6,.24,0]);
-    arch(0,0,2.5,light);
-    for(let i=0;i<14;i++) {
-      const x=random()*20-10,z=(i%2?1:-1)*(3+random()*3);
-      b.rock([x,.3,z],[1.8,.65,1],i%3?land:snow);
-    }
-    for(const x of [6,7,8]) crystal(x,.6,1+random()*2);
   } else if(index===6 || index===12) {
     for(let i=0;i<35;i++) {
       const x=random()*20-10,z=random()*12-6;
