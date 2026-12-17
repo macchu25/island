@@ -1,0 +1,110 @@
+# Plan Sự kiện Khí Quyển
+
+## Mục tiêu
+
+Tạo các event toàn game để người chơi săn những chất độc quyền theo thời gian. Event dùng khám phá, di chuyển, xử lý chướng ngại và cạnh tranh điểm. Chức năng lai tạo phản ứng tiếp tục nằm trong phòng thí nghiệm và không bị lặp lại ở event.
+
+## Quy tắc chung
+
+- Mỗi event có bản đồ và thời tiết riêng.
+- Chất độc quyền chỉ xuất hiện trong event tương ứng.
+- Event không tạo trực tiếp công thức lai tạo.
+- Mỗi lượt có thời gian, năng lượng và số lần dùng thiết bị giới hạn.
+- Người chơi có thể nhận phần thưởng mốc cá nhân dù không vào bảng xếp hạng.
+- Điểm được chốt khi event kết thúc. Kết quả hòa phân định bằng thời gian hoàn thành.
+- Dữ liệu sự kiện, bảng xếp hạng và phần thưởng phải do server xác nhận.
+
+## Danh sách event
+
+| Mã | Event | Chất độc quyền | Luật chính | Chu kỳ |
+|---|---|---|---|---|
+| hail-global | Mưa Đá Toàn Cầu | H₂O tinh thể, H₂O₂ | Phá lõi băng trước khi tan, tránh vùng cảnh báo | Hàng tuần |
+| super-storm | Siêu Bão Điện | NO, NO₂, O₃ | Thu mẫu sau tia sét, giữ chuỗi không bị đánh trúng | Hàng tuần |
+| sulfur-rain | Mưa Lưu Huỳnh | SO₂, H₂S, H₂SO₄ | Dựng mái chắn và bảo vệ trạm lấy mẫu | Hàng tháng |
+| red-aurora | Đêm Cực Quang Đỏ | O, N₂*, N₂⁺ | Quét đúng dải cực quang đang di chuyển | Theo mùa |
+| deep-sea-wind | Gió Biển Sâu | OCS, DMS, CS₂ | Đón các luồng gió biển hiếm | Hàng tháng |
+| iodine-mist | Sương Iodine | CH₃I | Tìm cột sương trong vùng biển | Hàng tháng |
+| algae-bloom | Mùa Tảo Nở Hoa | CHBr₃, CH₂Br₂ | Lấy mẫu quanh vùng biển sinh học | Theo mùa |
+| stratosphere-cloud | Mây Tầng Bình Lưu | HNO₃·3H₂O, HNO₃ | Bay qua lớp mây lạnh đúng độ cao | Hàng tháng |
+| moonless-night | Đêm Không Trăng | NO₃•, N₂O₅ | Săn trong cửa sổ thời gian không có ánh sáng | Theo mùa |
+| breathing-forest | Rừng Hô Hấp | Isoprene, α-pinene, methanol | Theo dõi vùng cây phát thải mạnh | Hàng tuần |
+| noble-gas-week | Tuần Lễ Khí Hiếm | Ne, He, Kr, Xe | Dùng máy quang phổ ở các điểm mở ngắn | Hàng tháng |
+| cloud-eruption | Vụ Phun Trào Trên Mây | HCl, HF, sulfate aerosol | Lấy mẫu trước khi tro tan, tránh vùng khí nóng | Theo mùa |
+| carbon-rain | Mưa Carbon | CO, N₂O, CH₄ | Tìm túi khí trong đầm lầy và hang sâu | Hàng tuần |
+| ozone-dawn | Bình Minh Ozone | O₃ biến thể xanh | Đo các vùng sáng đầu ngày | Hàng tuần |
+| extreme-hunt | Săn Chất Cực Hiếm | Xe, OCS, CH₃I, HNO₃·3H₂O | Event nhiều chặng với tỉ lệ xuất hiện thấp | Event huyền thoại |
+
+## Hệ thống điểm
+
+- Chất thường trong event: 1 điểm.
+- Chất hiếm: 10 điểm.
+- Chất Cực Hiếm: 100 điểm.
+- Hoàn thành mục tiêu phụ: 25 điểm.
+- Giữ chuỗi không sai: cộng hệ số tối đa 2.5 lần.
+- Thời gian hoàn thành chỉ dùng để phá hòa.
+- Mẫu bị hỏng, đi sai vùng hoặc bỏ trạm làm mất chuỗi hiện tại.
+
+## Bảng xếp hạng
+
+Mỗi event có ba bảng:
+
+1. Cá nhân theo tổng điểm.
+2. Bang hội theo tổng điểm của thành viên.
+3. Tốc độ theo thời gian hoàn thành mục tiêu chính.
+
+Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm kết thúc. Client chỉ hiển thị kết quả đã được server xác nhận.
+
+## Phần thưởng
+
+- Mốc cá nhân: Xu, vé event, nguyên liệu trang trí và thẻ chất.
+- Top phần trăm: khung hồ sơ, hiệu ứng tên và huy hiệu event.
+- Top bảng: skin quái event, hiệu ứng đảo và tượng trưng event.
+- Hoàn thành toàn bộ event trong một mùa: danh hiệu mùa và một mục Cực Hiếm bổ sung.
+
+## Thứ tự triển khai
+
+### Giai đoạn 1 — Nền tảng event
+
+- [ ] Tạo schema event, lịch mở và trạng thái đang diễn ra.
+- [ ] Tạo kho chất độc quyền theo event.
+- [ ] Tạo lượt chơi có seed server, thời gian và điểm.
+- [ ] Tạo bảng xếp hạng cá nhân.
+- [ ] Tạo phần thưởng mốc cá nhân.
+
+### Giai đoạn 2 — Ba event đầu
+
+- [ ] Mưa Đá Toàn Cầu.
+- [ ] Siêu Bão Điện.
+- [ ] Rừng Hô Hấp.
+- [ ] Thẻ chất và quái độc quyền cho ba event.
+
+### Giai đoạn 3 — Event môi trường đặc biệt
+
+- [ ] Mưa Lưu Huỳnh.
+- [ ] Gió Biển Sâu.
+- [ ] Sương Iodine.
+- [ ] Mây Tầng Bình Lưu.
+
+### Giai đoạn 4 — Event mùa và huyền thoại
+
+- [ ] Đêm Cực Quang Đỏ.
+- [ ] Đêm Không Trăng.
+- [ ] Vụ Phun Trào Trên Mây.
+- [ ] Săn Chất Cực Hiếm.
+
+### Giai đoạn 5 — Cạnh tranh cộng đồng
+
+- [ ] Bảng xếp hạng bang hội.
+- [ ] Bảng xếp hạng tốc độ.
+- [ ] Phần thưởng top phần trăm.
+- [ ] Lịch sử thành tích và huy hiệu mùa.
+
+## Test bắt buộc
+
+- [ ] Không thể chơi event trước giờ mở hoặc sau giờ đóng.
+- [ ] Không thể gửi lại cùng một lượt chơi.
+- [ ] Điểm và chất độc quyền được server tính lại.
+- [ ] Mất mạng giữa lượt chơi không nhân đôi vé hoặc phần thưởng.
+- [ ] Bảng xếp hạng xử lý đúng hòa điểm.
+- [ ] Mục chất chỉ mở sau khi server xác nhận lượt chơi.
+- [ ] Lai tạo trong phòng thí nghiệm không bị thay đổi bởi event.

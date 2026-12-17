@@ -7,7 +7,7 @@ import { CommandFan, NAV } from '../src/hud/CommandFan';
 import { Hud } from '../src/hud/Hud';
 import { useUi } from '../src/state/ui';
 
-const LABELS = ['Lai tạo', 'Chợ', 'Khai thác', 'Xưởng', 'Thí nghiệm', 'Codex', 'Bảng tuần hoàn', 'Cài đặt'];
+const LABELS = ['Lai tạo', 'Chợ', 'Khai thác', 'Xưởng', 'Thí nghiệm', 'Codex', 'Bảng tuần hoàn', 'Đồi Mây', 'Cài đặt'];
 const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
 
 /** Ready to collect: 2 sessions (one done, one 'ready'), 1 job, 3 trips; plus one of each still running. */
@@ -56,12 +56,12 @@ it('closed: one round command button "Mở menu", not expanded; the fan is out o
   expect(b).toHaveAttribute('aria-expanded', 'false');
   expect(document.querySelector('.hud-fan')).toHaveAttribute('inert');
   // Only the command button is reachable: every item sits inside the inert list.
-  expect(items()).toHaveLength(8);
+  expect(items()).toHaveLength(9);
   for (const i of items()) expect(i.closest('[inert]')).not.toBeNull();
   expect(b.closest('[inert]')).toBeNull();
 });
 
-it('opening: "Đóng menu", expanded, the 8 items in order named by their labels, focus on the first', async () => {
+it('opening: "Đóng menu", expanded, the 9 items in order named by their labels, focus on the first', async () => {
   fan();
   await userEvent.setup().click(screen.getByRole('button', { name: 'Mở menu' }));
   const b = screen.getByRole('button', { name: 'Đóng menu' });

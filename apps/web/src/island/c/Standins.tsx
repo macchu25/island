@@ -9,7 +9,8 @@ import type { ModuleKey } from './Modules';
  * Stand-ins (default; `standins=0` turns them off): only two plots of island C are modelled so far, so until the
  * other plots are built their content stands in for them. Every building plot without its own file gets a copy of
  * the breeding file, every habitat plot without one a copy of the metal file (scaled by plot radius), each at its
- * plot's ground height. The ground itself is one terrain file for the whole island: it is never copied.
+ * plot's ground height; Cloud Hill has its own gate (cloud/CloudEntrance). The ground itself is one terrain file for
+ * the whole island: it is never copied.
  *
  * Copies are clones of the node tree of the loaded, prepared scenes: same geometry, same materials, same
  * instance buffers. Nothing is downloaded again and no GPU buffer is duplicated. Click volumes, signs and monsters
@@ -22,14 +23,14 @@ export interface StandinPlace { id: string; file: StandinFile; x: number; y: num
 /**
  * Every building plot without its own file gets `breeding`, every habitat plot without one `metal`, at the plot's
  * centre and ground height, scaled by plot radius over the source plot radius. A plot whose file exists (the source
- * plots today) gets no stand-in.
+ * plots today) gets no stand-in, nor does Cloud Hill: its gate is drawn by Terrain.
  */
 export function standinPlan(manifest: IslandCManifest, layout: IslandLayout): { places: StandinPlace[] } {
   const places: StandinPlace[] = [];
   const add = (file: StandinFile, plots: Record<string, { x: number; y: number; z: number; r: number }>) => {
     const source = plots[file];
     if (!manifest.files[file] || !source) return;
-    for (const [id, p] of Object.entries(plots)) if (!manifest.files[id]) places.push({ id, file, x: p.x, y: p.y, z: p.z, scale: p.r / source.r });
+    for (const [id, p] of Object.entries(plots)) if (id !== 'gas' && !manifest.files[id]) places.push({ id, file, x: p.x, y: p.y, z: p.z, scale: p.r / source.r });
   };
   add('breeding', layout.buildings);
   add('metal', layout.habitats);

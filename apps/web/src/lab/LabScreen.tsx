@@ -1,5 +1,5 @@
 import type { CollectResponse } from '@chemimon/shared';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { NeutralToneMapping } from 'three';
 import { useMe } from '../api/queries';
@@ -25,6 +25,7 @@ import { WorkshopPanel } from '../workshop/WorkshopPanel';
 import { MarketPanel } from '../market/MarketPanel';
 import { LabsPanel } from '../labs/LabsPanel';
 import { SettingsPanel } from '../settings/SettingsPanel';
+import { useCloudFlight } from '../cloud/flight';
 
 // One object for the Canvas lifetime; island C sets its own tone mapping while mounted and restores this one.
 const GL = { toneMapping: NeutralToneMapping };
@@ -34,6 +35,10 @@ export function LabScreen() {
   const panel = useUi((s) => s.panel);
   const behind = useUi((s) => s.behind);
   const scene = useUi((s) => s.scene);
+  const flight = useCloudFlight();
+  const clouds = scene === 'cloud' ? flight.map : undefined;
+  const player = me?.player.id;
+  const wind = useMemo(() => clouds?.createWindStore(player), [clouds, player]);
   // The monster detail is a card over the panel it was opened from, which stays open (and mounted) under it.
   const room = panel === 'monster' ? behind : panel;
   const [result, setResult] = useState<CollectResponse | null>(null);
@@ -80,16 +85,20 @@ export function LabScreen() {
           gl.shadowMap.needsUpdate = true;
         }}
       >
-        {/* One island at a time: the mining island (only with the `mining=1` switch) replaces the home island. */}
-        {scene === 'mining' && miningEnabled(search) ? (
+        {clouds && wind ? (
+          <clouds.CloudScene onDpr={setDpr} useWind={wind} />
+        ) : scene === 'mining' && miningEnabled(search) ? (
           <MiningScene hudRects={hudRects} onDpr={setDpr} />
         ) : (
           <IslandView search={search} running={running} hudRects={hudRects} onDpr={setDpr} />
         )}
-        {/* Once per canvas, beside the scene: the island stops drawing under a room, whichever scene is shown. */}
+        {flight.camera}
         <PauseBehindRooms />
       </Canvas>
-      <Hud room={room} onCollected={setResult} onSettings={openSettings} />
+      <div inert={flight.busy} className="absolute inset-0 pointer-events-none">
+        {clouds && wind ? <clouds.CloudHud useWind={wind} /> : <Hud room={room} onCollected={setResult} onSettings={openSettings} />}
+      </div>
+      {flight.veil}
       {room === 'codex' && <CodexPanel />}
       {room === 'table' && <PeriodicTable />}
       {room === 'breeding' && <BreedingPanel onCollected={setResult} />}

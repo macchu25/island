@@ -1,9 +1,9 @@
 import { useId, useRef } from 'react';
 import { useUi } from '../state/ui';
 import { useModalLayer } from '../ui';
-import { CAT_CARDS, RARITY_LABEL } from './catCards';
+import { PilotStage } from '../cloud/Pilot';
+import { CAT_CARDS, RARITY_LABEL, type CardCat } from './catCards';
 import { CatIdle } from './CatIdle';
-import type { CatKind } from './catRig';
 import './mining.css';
 
 /**
@@ -19,7 +19,7 @@ export function CatCard() {
   return <Card key={kind} kind={kind} onClose={close} />;
 }
 
-function Card({ kind, onClose }: { kind: CatKind; onClose(): void }) {
+function Card({ kind, onClose }: { kind: CardCat; onClose(): void }) {
   const card = CAT_CARDS[kind];
   const layerRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -49,7 +49,7 @@ function Card({ kind, onClose }: { kind: CatKind; onClose(): void }) {
           </dl>
         </div>
         <div className="cat-card-stage" data-testid="cat-card-stage" aria-hidden="true">
-          <CatIdle kind={kind} />
+          {kind === 'pilot' ? <PilotStage /> : <CatIdle kind={kind} />}
         </div>
       </div>
     </div>

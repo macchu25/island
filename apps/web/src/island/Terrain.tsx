@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { CylinderGeometry, MeshBasicMaterial } from 'three';
 import { useUi } from '../state/ui';
+import { CloudEntrance } from '../cloud/CloudEntrance';
 import { FLAT_SEA } from './c/look';
 import { HABITAT_IDS, type HabitatId } from './habitats';
 import { BUILDING_IDS, LAYOUT } from './layout';
@@ -91,6 +92,7 @@ export function Terrain({ model }: { model?: ReactNode }) {
         const p = LAYOUT.habitats[h];
         // Hangs below the rim on the camera side, so the board never covers the monsters on the plot.
         const a = habitatSignAnchor(h);
+        if (h === 'gas') return <CloudEntrance key={h} />;
         return (
           <group key={h}>
             <Sign name={`sign-${h}`} place={h} text={p.label} hang="below" position={[a.x, a.y + 0.1, a.z]} />

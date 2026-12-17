@@ -5,6 +5,10 @@ import type { ReactNode } from 'react';
  * readable at 20 to 24 px. All are decorative (aria-hidden): the label next to each icon is the accessible name.
  */
 
+export function CloudIcon({ size }: { size?: number }) {
+  return <Line size={size}><path d="M6 17a4 4 0 1 1 .6-8A6.2 6.2 0 0 1 18.5 10a3.5 3.5 0 0 1 0 7H15M5 20h7a2 2 0 1 0-2-2M4 14h7" /></Line>;
+}
+
 function Line({ size = 22, children }: { size?: number; children: ReactNode }) {
   return (
     <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"

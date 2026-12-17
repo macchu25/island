@@ -224,17 +224,17 @@ describe('island C scene', () => {
     expect(breeding.getObjectByName('breeding')).toBeTruthy();
     expect(breeding.position.toArray()).toEqual([LAYOUT.buildings.breeding.x, LAYOUT.buildings.breeding.y, LAYOUT.buildings.breeding.z]);
     expect(named(r.scene, 'building-workshop')[0]!.position.y).toBe(LAYOUT.buildings.workshop.y);
-    // A habitat's sign (0.1 up) and hover volume (0.4 up, its centre) stand at its plot's height: gas, the highest.
-    const gas = LAYOUT.habitats.gas;
-    expect(named(r.scene, 'sign-gas')[0]!.position.y).toBeCloseTo(gas.y + 0.1, 10);
-    expect(named(r.scene, 'hover-gas')[0]!.position.y).toBeCloseTo(gas.y + 0.4, 10);
+    // A habitat's sign (0.1 up) and hover volume (0.4 up, its centre) stand at its plot's height: noble, one of the highest (Cloud Hill has its own gate).
+    const noble = LAYOUT.habitats.noble;
+    expect(named(r.scene, 'sign-noble')[0]!.position.y).toBeCloseTo(noble.y + 0.1, 10);
+    expect(named(r.scene, 'hover-noble')[0]!.position.y).toBeCloseTo(noble.y + 0.4, 10);
     // The camera's frame: the exact land is the terrain's height grid (the fixture's grid holds each plot's height);
     // the target rests on its smoothed copy.
     const frame = controls.frames.at(-1)!;
-    expect(frame.landY!(gas.x, gas.z)).toBeCloseTo(gas.y, 5);
+    expect(frame.landY!(noble.x, noble.z)).toBeCloseTo(noble.y, 5);
     expect(frame.landY!(LAYOUT.buildings.breeding.x, LAYOUT.buildings.breeding.z)).toBeCloseTo(LAYOUT.buildings.breeding.y, 5);
     const smooth = smoothGround(MANIFEST.terrain.heights);
-    expect(frame.groundY!(gas.x, gas.z)).toBeCloseTo(smooth(gas.x, gas.z), 9);
+    expect(frame.groundY!(noble.x, noble.z)).toBeCloseTo(smooth(noble.x, noble.z), 9);
     // Island C lighting and tone mapping while mounted, restored on unmount.
     expect(directionalColors(r.scene)).not.toContain('fff4e0');
     expect(grabbed!.toneMapping).toBe(AgXToneMapping);

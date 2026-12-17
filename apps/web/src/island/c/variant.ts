@@ -7,7 +7,7 @@ export function islandVariant(search: string): 'classic' | 'c' {
 
 /**
  * Stand-ins (on by default): until every plot is modelled, each unbuilt building plot shows the breeding place file,
- * each unbuilt habitat plot the metal place file. `standins=0` shows only the files that are really built.
+ * each unbuilt habitat plot except Cloud Hill the metal place file. `standins=0` shows only the files that are really built.
  */
 export function standinsEnabled(search: string): boolean {
   return islandVariant(search) === 'c' && params(search).get('standins') !== '0';
@@ -18,4 +18,3 @@ export function statsEnabled(search: string): boolean {
   const p = params(search);
   return islandVariant(search) === 'c' && (p.get('stats') === '1' || p.get('rehearsal') === '1');
 }
-
