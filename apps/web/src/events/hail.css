@@ -8,16 +8,16 @@
   display:flex; gap:8px; white-space:nowrap;
 }
 .hail-launch:hover { filter: brightness(1.08); }
-@media (max-width: 1740px) {
+@media (max-width: 1930px) {
   .event-launchers { left: calc(50% - 68px); gap: 5px; }
   .hail-launch { padding-inline: 7px; font-size:14px; }
 }
-@media (max-width: 1400px) {
-  .event-launchers { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+@media (max-width: 1550px) {
+  .event-launchers { width:min(582px,calc(100% - 620px)); flex-wrap:wrap; justify-content:center; gap:6px; }
   .hail-launch { padding-block:5px; }
 }
 @media (max-width: 1070px) {
-  .event-launchers { grid-template-columns:repeat(2,1fr); }
+  .event-launchers { width:360px; }
 }
 .hail {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;

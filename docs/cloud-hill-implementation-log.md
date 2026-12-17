@@ -47,7 +47,7 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 - [x] Dựng 15 cảnh 3D theo danh sách sự kiện. Có thể chọn bản đồ từ cửa sổ Mưa đá trên đảo chính trước khi bắt đầu lượt.
 - [x] Đặt 12 điểm bấm lên các tảng băng theo phép chiếu của camera. Đã xem ảnh 15 cảnh và kiểm tra bằng Chromium qua đợt hai.
-- [ ] Bổ sung cơ chế tương tác riêng cho 9 cảnh còn ở chế độ xem trước.
+- [ ] Bổ sung cơ chế tương tác riêng cho 8 cảnh còn ở chế độ xem trước.
 
 ## Bản luyện tập Siêu Bão Điện
 
@@ -95,7 +95,7 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 ## Bản luyện tập Sương Iodine
 
-- [x] Vào từ nút Sương Iodine ở đảo chính hoặc chọn trong danh sách 15 bản đồ. Có 6 bản đồ chơi được và 9 bản đồ xem trước.
+- [x] Vào từ nút Sương Iodine ở đảo chính hoặc chọn trong danh sách 15 bản đồ.
 - [x] Dựng vịnh đêm toàn màn hình với tháp ba tầng, cầu cong, đèn trụ, cổng đỏ, rừng thông, cây hoa, mặt nước phản chiếu và sương trôi qua chân cổng. Khi bật giảm chuyển động, cảnh và các cột sương đứng yên.
 - [x] Rê chuột để soi từng cột rồi bấm chọn. Có thể dùng số thứ tự hoặc phím ← và → để soi rồi nhấn Enter. Mỗi đợt được chọn một lần. Hình và vòng sáng là gợi ý của trò chơi.
 - [x] Qua 7 đợt, số cột tăng từ 3 lên 5 rồi 7 và thời gian giảm từ 12 xuống 6,6 giây. Từ đợt ba luôn có một cột cùng hình với mục tiêu nhưng khác số vòng. Chọn sai hoặc hết giờ làm đứt chuỗi và hiện đáp án.
@@ -103,3 +103,14 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - [x] Kiểm tra vùng bấm ở 5 kích thước màn hình và đường nhìn từ camera tới 7 cột sương. Đã sửa lỗi không hiện dấu khi con trỏ ở nguyên một vị trí qua hai đợt.
 - [x] TypeScript và 30 bài Vitest đều đạt. Lần chạy Chromium đầu đạt 5/6 kịch bản. Mưa Lưu Huỳnh từng hiện kỷ lục 0 khi ván đã đạt 81 điểm. Sau khi sửa, chạy lại hai kịch bản Sương Iodine và Mưa Lưu Huỳnh đều đạt, kể cả khi tải lại trang. Đã xem ảnh ở 1280 × 720 và 1680 × 800.
 - [ ] Lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
+
+## Bản luyện tập Mùa Tảo Nở Hoa
+
+- [x] Mở từ nút Mùa tảo nở hoa ở đảo chính hoặc chọn trong danh sách 15 bản đồ. Hiện có 7 bản luyện tập và 8 bản đồ xem trước.
+- [x] Dựng đầm san hô toàn màn hình với tia nắng dưới nước, vòm đá, san hô nhánh và san hô quạt, bọt biển, rong, sao biển, rùa và hai đàn cá. Chế độ giảm chuyển động giữ cảnh và cụm tảo đứng yên, kim đo vẫn chạy để canh lúc thả.
+- [x] Giữ chuột trên cụm tảo hoặc giữ phím cách để hút mẫu. Thả khi kim đi qua cung xanh. Sau khi bắt đầu hút có thể di chuột ra ngoài cụm tảo. Thả sớm, tràn bình hoặc để tảo trôi qua đều mất chuỗi.
+- [x] Mỗi ván có 8 đợt. Thời gian bắt đầu hút giảm từ 6,62 còn 4,03 giây. Cửa sổ thả đúng lúc thu hẹp từ khoảng 1,10 xuống 0,55 giây. Khi bắt đầu hút, đồng hồ chuyển sang đo thời gian bơm, kể cả nếu người chơi vừa kịp chạm cụm tảo.
+- [x] Dùng 5 mẫu CHBr₃ và 3 mẫu CH₂Br₂ trong bản luyện tập, lần lượt 10 và 100 điểm cơ bản. Hệ số tăng 0,5 sau mỗi hai lần thành công liên tiếp, tối đa 2,5. Kỷ lục lưu riêng theo người chơi trên trình duyệt.
+- [x] Kiểm tra biên của cung xanh, đếm mẫu, ngắt chuỗi, vùng di chuyển của đồng hồ và khoảng cách giữa hai đàn cá với địa hình qua một vòng bơi.
+- [x] TypeScript, 36 bài Vitest và 7 kịch bản Chromium của nhóm sự kiện đều đạt. Đã xem ảnh 1280 × 720 và 1680 × 800. Thử cả chuột và phím cách, kéo ra ngoài cụm tảo, chơi lại, thoát bằng Esc khi đang hút, tải lại trang và mở lại kỷ lục.
+- [ ] Lịch thi theo mùa, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.

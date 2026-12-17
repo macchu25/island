@@ -4,6 +4,7 @@ import { sulfurTerrain } from './sulfurTerrain';
 import { observatory } from './observatory';
 import { bayTerrain } from './windBay';
 import { mistCoast } from './mistCoast';
+import { coralReef } from './reef';
 import { details } from './details';
 import { Batch, randomSequence, TAU, type Point } from '../cloud/geometry';
 
@@ -31,6 +32,7 @@ export const floes: Point[] = Array.from({ length: 12 }, (_, i) =>
     -2.65 + Math.floor(i / 4) * 3.15 + (i % 2 ? .26 : -.12)]);
 
 export function terrain(index: number, melt = new Batch()) {
+  if(index===6) return coralReef();
   if(index===5) return mistCoast().geometry;
   if(index===4) return bayTerrain();
   if(index===3) return observatory().geometry;
@@ -112,17 +114,13 @@ export function terrain(index: number, melt = new Batch()) {
     }
     isle(0,0,2.7);
     arch(0,0,2,light);
-  } else if(index===6 || index===12) {
+  } else if(index===12) {
     for(let i=0;i<35;i++) {
       const x=random()*20-10,z=random()*12-6;
       isle(x,z,.65+random());
-      if(index===12) pine(x,z,1+random()*2);
-      else for(let j=0;j<6;j++) {
-        const a=j*TAU/6;
-        b.beam([x,0,z],[x+Math.sin(a)*.65,random()*1.4+.45,z+Math.cos(a)*.65],.18,i%2?'#ff8a87':light);
-      }
+      pine(x,z,1+random()*2);
     }
-    if(index===12) for(let i=0;i<4;i++) bridge([-10+i*5,.45,3],[i*5-5,.45,3]);
+    for(let i=0;i<4;i++) bridge([-10+i*5,.45,3],[i*5-5,.45,3]);
   } else if(index===7) {
     for(let i=-4;i<=4;i++) {
       const y=3-Math.abs(i)*.8;

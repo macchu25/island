@@ -109,17 +109,13 @@ export function details(b: Batch, index: number, glow: string) {
     shrine(0,0,.12);
     path([0,.22,2],[0,.22,6]);
   }
-  if(index===6 || index===12) {
+  if(index===12) {
     for(let i=0;i<90;i++) {
       const x=rand()*23-11.5,z=rand()*15-7.5;
       b.column([x,-.51,z],.34,.34,.04,'#93c54e',8);
       if(i%3===0) for(let j=0;j<6;j++) b.rock(polar(x,-.39,z,.14,j*TAU/6),[.09,.18,.09],j%2?'#ff9fac':ivory);
     }
-    if(index===12) lodge(4,2,'#7d3537');
-    else {
-      b.column([0,-.1,0],2.5,2.2,.7,'#d3bd78');
-      shrine(0,0,.28);
-    }
+    lodge(4,2,'#7d3537');
   }
   if(index===7) {
     shrine(0,2,3.17);
