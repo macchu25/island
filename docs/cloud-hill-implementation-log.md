@@ -114,3 +114,14 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - [x] Kiểm tra biên của cung xanh, đếm mẫu, ngắt chuỗi, vùng di chuyển của đồng hồ và khoảng cách giữa hai đàn cá với địa hình qua một vòng bơi.
 - [x] TypeScript, 36 bài Vitest và 7 kịch bản Chromium của nhóm sự kiện đều đạt. Đã xem ảnh 1280 × 720 và 1680 × 800. Thử cả chuột và phím cách, kéo ra ngoài cụm tảo, chơi lại, thoát bằng Esc khi đang hút, tải lại trang và mở lại kỷ lục.
 - [ ] Lịch thi theo mùa, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
+
+## Bản luyện tập Mây Tầng Bình Lưu
+
+- [x] Mở từ nút Mây Tầng Bình Lưu trên đảo chính, toàn màn hình. Tám map luyện tập hiện đã có cảnh riêng; các map chưa làm vẫn là màn xem trước.
+- [x] Dựng tầng mây 3D nhiều lớp giữa bình minh lạnh, dải mây xa, biển mây và tinh thể mục tiêu trôi ngang. Máy bay khảo sát hai tầng cánh có cánh chống, càng đáp, buồng lái, động cơ xuyên tâm và cánh quạt quay.
+- [x] Rê chuột lên hoặc xuống để chỉnh cao độ; phím ↑ / ↓ hoặc W / S cũng điều khiển được. Đồng hồ cao độ và dải mây sáng cho biết vị trí máy bay so với vùng lấy mẫu.
+- [x] Mỗi chuyến có 8 chặng, 5 mẫu HNO₃ và 3 mẫu HNO₃·3H₂O. Cần ở trong dải mây ít nhất 60% thời gian lấy mẫu. Mỗi chặng ngắn dần; hụt mẫu làm đứt chuỗi.
+- [x] HNO₃ được 10 điểm và HNO₃·3H₂O được 100 điểm trong bản luyện tập. Cứ hai mẫu liên tiếp được cộng 0,5 hệ số, tối đa 2,5. Kỷ lục lưu riêng trên trình duyệt theo người chơi.
+- [x] Đã mở trực tiếp trên preview, xem cảnh chờ và HUD khi bay, chỉnh cao độ bằng chuột và xem các chặng tự chuyển. Làm mềm hình khối mây, xoay máy bay để thấy rõ sải cánh và giữ HUD không che đường bay.
+- [ ] Lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
+- Chưa chạy kiểm tra tự động trong lượt triển khai này.

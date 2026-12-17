@@ -7,12 +7,14 @@ import { mountAurora, type Aim } from './auroraScene';
 import { mountBay } from './windScene';
 import { mountInlet } from './mistScene';
 import { mountReef } from './reefScene';
+import { mountStratosphere, type StratoScene } from './stratosphereScene';
 import { newHelm, type Helm } from './seaWind';
+import type { Flight } from './stratosphere';
 import { maps, terrain } from './maps';
 import { stormSea } from './stormSea';
 import { glass, light } from './stormCoast';
 
-export function EventMap({ index, covered, aim, helm }: { index: number; covered?: readonly number[]; aim?: Aim; helm?: Helm }) {
+export function EventMap({ index, covered, aim, helm, flight }: { index: number; covered?: readonly number[]; aim?: Aim; helm?: Helm; flight?: Flight }) {
   const setRoofs = useRef<((ids:readonly number[])=>void) | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<WebGLRenderer | null>(null);
@@ -28,6 +30,15 @@ export function EventMap({ index, covered, aim, helm }: { index: number; covered
     if (index===4) return mountBay(renderer.current!,helm ?? newHelm());
     if (index===5) return mountInlet(renderer.current!);
     if (index===6) return mountReef(renderer.current!);
+    if (index===7) {
+      const scene=mountStratosphere(renderer.current!,flight!);
+      const host=window as Window&{__stratoScene?:StratoScene};
+      host.__stratoScene=scene;
+      return ()=>{
+        if(host.__stratoScene===scene) delete host.__stratoScene;
+        scene.dispose();
+      };
+    }
     const scene = new Scene();
     scene.background = new Color(maps[index]![2]);
     const winter = index === 0;
@@ -207,7 +218,7 @@ export function EventMap({ index, covered, aim, helm }: { index: number; covered
   useLayoutEffect(() => { setRoofs.current?.(covered ?? []); }, [index,covered]);
   return <>
     <canvas ref={canvas} aria-label={maps[index]![0]} />
-    {(index<3 || index>6) && <div aria-hidden="true" className="event-air" data-zone={index}>
+    {(index<3 || index>7) && <div aria-hidden="true" className="event-air" data-zone={index}>
       {index === 0 && Array.from({ length: 16 }, (_, i) => {
         const x = (i - 8) * .96;
         const height = .32 + .012*x*x + .8 - .14*(i%2);

@@ -95,7 +95,8 @@ Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm k�
 - [ ] Gió Biển Sâu có lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
 - [x] Sương Iodine có bản luyện tập tìm CH₃I qua 7 đợt sương ở vịnh đêm.
 - [ ] Sương Iodine có lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
-- [ ] Mây Tầng Bình Lưu.
+- [x] Mây Tầng Bình Lưu có bản luyện tập bay qua 8 dải mây lấy HNO₃ và HNO₃·3H₂O.
+- [ ] Mây Tầng Bình Lưu có lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
 - [ ] Tuần Lễ Khí Hiếm.
 
 ### Giai đoạn 4 — Event mùa và huyền thoại

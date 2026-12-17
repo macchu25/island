@@ -9,6 +9,7 @@ import { AuroraField, AuroraHUD, useAurora } from './AuroraEvent';
 import { SeaWindField, SeaWindHUD, useSeaWind } from './SeaWindEvent';
 import { MistField, MistHUD, useMist } from './IodineEvent';
 import { BloomField, BloomHUD, useBloom } from './BloomEvent';
+import { StratosphereField, StratosphereHUD, useStratosphere } from './StratosphereEvent';
 
 const instructions = {
   scan: 'Ghi nhớ vị trí ba lõi sáng',
@@ -26,6 +27,7 @@ export function HailEvent({ player }: { player: string }) {
   const wind = useSeaWind(player);
   const mist = useMist(player);
   const bloom = useBloom(player);
+  const strato = useStratosphere(player);
   const [opened, show] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const [round, setRound] = useState<Round>();
@@ -77,10 +79,11 @@ export function HailEvent({ player }: { player: string }) {
     wind.reset();
     mist.reset();
     bloom.reset();
+    strato.reset();
   }
 
-  const record = [best,storm.best,sulfur.best,aurora.best,wind.best,mist.best,bloom.best][index];
-  const playing = (!!round && !finished) || storm.active || sulfur.active || aurora.active || wind.active || mist.active || bloom.active;
+  const record = [best,storm.best,sulfur.best,aurora.best,wind.best,mist.best,bloom.best,strato.best][index];
+  const playing = (!!round && !finished) || storm.active || sulfur.active || aurora.active || wind.active || mist.active || bloom.active || strato.active;
 
   return <>
     <div className="event-launchers" role="group" aria-label="Luyện tập sự kiện">
@@ -91,9 +94,10 @@ export function HailEvent({ player }: { player: string }) {
       <button className="hail-launch" onClick={() => openMap(4)}>≈ Gió biển sâu</button>
       <button className="hail-launch" onClick={() => openMap(5)}>☾ Sương Iodine</button>
       <button className="hail-launch" onClick={() => openMap(6)}>✿ Mùa tảo nở hoa</button>
+      <button className="hail-launch" onClick={() => openMap(7)}>☁ Mây Tầng Bình Lưu</button>
     </div>
     <dialog ref={dialog} className="hail" data-winter={index === 0} data-storm={index === 1} data-sulfur={index === 2}
-      data-aurora={index===3} data-wind={index===4} data-mist={index===5} data-bloom={index===6} aria-labelledby="hail-title"
+      data-aurora={index===3} data-wind={index===4} data-mist={index===5} data-bloom={index===6} data-strato={index===7} aria-labelledby="hail-title"
       onClose={() => { show(false); switchMap(0); }}>
       <header><div>
         <button aria-label="Về đảo" title="Về đảo (Esc)" onClick={() => dialog.current?.close()}>←</button>
@@ -106,10 +110,11 @@ export function HailEvent({ player }: { player: string }) {
       </header>
       {round && <div className="hail-score"><span>Đợt {round.wave}/{WAVES}</span><b>{round.score} điểm</b><span>Chuỗi {round.streak}</span></div>}
       <div className="hail-field">
-        {opened && <EventMap index={index} covered={index===2 ? sulfur.covered : undefined} aim={aurora.aim} helm={wind.helm} />}
+        {opened && <EventMap index={index} covered={index===2 ? sulfur.covered : undefined} aim={aurora.aim} helm={wind.helm} flight={strato.flight} />}
         {index === 4 && <SeaWindField {...wind} />}
         {index === 5 && <MistField {...mist} />}
         {index === 6 && <BloomField {...bloom} />}
+        {index === 7 && <StratosphereField {...strato} />}
         {index === 3 && <AuroraField {...aurora} />}
         {index === 1 && <StormField {...storm} />}
         {index === 2 && <SulfurField {...sulfur} />}
@@ -129,7 +134,8 @@ export function HailEvent({ player }: { player: string }) {
         })}
       </div>
       {active && <div key={phase} className="hail-time" style={{ animationDuration: duration + 'ms' }} />}
-      {index === 6 ? <BloomHUD {...bloom} /> :
+      {index === 7 ? <StratosphereHUD {...strato} /> :
+        index === 6 ? <BloomHUD {...bloom} /> :
         index === 5 ? <MistHUD {...mist} /> :
         index === 4 ? <SeaWindHUD {...wind} /> :
         index === 3 ? <AuroraHUD {...aurora} /> :
