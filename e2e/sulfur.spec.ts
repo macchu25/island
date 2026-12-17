@@ -51,8 +51,10 @@ test('shelter the sulfur collectors as the wind shifts', async ({page}) => {
   }
   await expect(dialog.getByText(/Kết thúc luyện tập/)).toBeVisible();
   await expect(dialog.getByText(/Chuỗi 5/)).toBeVisible();
-  const best = await dialog.getByText(/Kỷ lục/).innerText();
-  expect(best).not.toContain('· 0');
+  const score = Number.parseInt(await dialog.locator('.hail-score b').innerText(),10);
+  expect(score).toBeGreaterThan(0);
+  const best = 'Kỷ lục · '+score;
+  await expect(dialog.locator('small')).toHaveText(best);
   await expect(picker).toBeEnabled();
   await dialog.getByText('Chơi lại').click();
   await expect(dialog.getByText('Đợt 1/6')).toBeVisible();
@@ -60,6 +62,7 @@ test('shelter the sulfur collectors as the wind shifts', async ({page}) => {
   await expect(dialog).toBeHidden();
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.setViewportSize({width:1680,height:800});
+  await openIsland(page,6);
   await page.getByRole('button',{name:/Mưa đá/}).click();
   await picker.selectOption('2');
   await expect(dialog.getByText(best)).toBeVisible();

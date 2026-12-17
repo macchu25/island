@@ -55,7 +55,8 @@ export function useSulfur(player:string) {
     return ()=>window.removeEventListener('keydown',onKey);
   },[phase,toggle]);
 
-  return {run,forecast,active,best,toggle,covered:run?.covers ?? preview,
+  const record=finished ? Math.max(best,run.score) : best;
+  return {run,forecast,active,best:record,toggle,covered:run?.covers ?? preview,
     start:()=>setRun(startSulfur()), reset:()=>setRun(undefined),
     confirm:()=>setRun(r=>r && r.covers.length===ROOFS ? rain(r) : r)};
 }
