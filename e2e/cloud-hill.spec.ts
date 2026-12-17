@@ -39,8 +39,12 @@ test('the home gate leads through the cloud cover, all three vanes and the journ
   await expect(dial.first()).toHaveAttribute('data-correct', 'true');
   for (const [index, presses] of [[0, [1, 2, 2]], [1, [0, 1, 2]], [2, [0, 1, 2]]] as const) {
     for (const i of presses) await dial.nth(i).click();
+    // The level's rare catch appears when the vanes stand right and is gone once it is caught.
+    const rare = 'sky-' + ['h2', 'n2', 'o2'][index];
+    await expect.poll(() => islandProbe(page, (p, n: string) => p.hasNode(n), rare)).toBe(true);
     await page.getByRole('button', { name: 'Thu phục' }).click();
     await expect(page.getByRole('status')).toContainText((index + 1) + '/3');
+    await expect.poll(() => islandProbe(page, (p, n: string) => p.hasNode(n), rare)).toBe(false);
     if (index < 2) await page.getByRole('button', { name: /^Đến / }).click();
   }
   await page.getByRole('button', { name: 'Về đảo' }).click();
@@ -75,7 +79,7 @@ test('the pilot cat flies over the islands: a click opens its card, Escape close
   await landed(page);
   await expect.poll(() => islandProbe(page, (p) => p.hasNode('cloud-cat-pilot')), { timeout: 20000 }).toBe(true);
   // The owner wants no monsters here: none in the sky, none on the layers' buttons.
-  for (const id of ['H2', 'O2', 'N2']) expect(await islandProbe(page, (p, n) => p.hasNode(n), 'sky-' + id)).toBe(false);
+  for (const id of ['h2', 'o2', 'n2']) expect(await islandProbe(page, (p, n) => p.hasNode(n), 'sky-' + id)).toBe(false);
   await expect(page.locator('.cloud-ui img')).toHaveCount(0);
   const where = () => islandProbe(page, (p) => p.worldOf('cloud-cat-pilot')!);
   const from = await where();

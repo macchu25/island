@@ -78,21 +78,28 @@ export function useCloudFlight() {
   };
 }
 
+function putBack(camera: Camera, controls: Controls, view: Snapshot) {
+  controls.target.copy(view.target);
+  camera.position.copy(view.position);
+  controls.update();
+}
+
 /** Move from the player's actual viewpoint. On the return flight restore both the camera and the pan target. */
 function Passage({ entering, home, still, saved, ready }: {
   entering: boolean; home: boolean; still: boolean; saved: RefObject<Snapshot | null>; ready(): void;
 }) {
   const [motion] = useState(() => ({ camera: null as Camera | null, time: 0, frames: 0, from: new Vector3(), offset: new Vector3(), aim: new Vector3() }));
   const control = useRef<Controls | null>(null);
+  const back = useRef<{ camera: Camera; controls: Controls } | null>(null);
   useEffect(() => () => {
+    // A slow machine: the veil lifts on its timer before the last settling frame. Put the view back now.
+    if (back.current && saved.current) putBack(back.current.camera, back.current.controls, saved.current);
+    if (back.current) saved.current = null;
     if (control.current) {
       control.current.enabled = true;
       // A network failure can leave the same home scene mounted. Reset its target too.
       if (saved.current && useUi.getState().scene === 'home' && entering) {
-        const origin = saved.current;
-        control.current.target.copy(origin.target);
-        motion.camera?.position.copy(origin.position);
-        control.current.update();
+        if (motion.camera) putBack(motion.camera, control.current, saved.current);
         saved.current = null;
       }
     }
@@ -103,13 +110,12 @@ function Passage({ entering, home, still, saved, ready }: {
     if (!entering) {
       const last = still ? 4 : 24;
       motion.frames += 1;
-      // Twice: at once, and again before the veil lifts. The island's controls set their own start view when the
-      // terrain's frame arrives, a few frames in, and until then their zoom-out limit is the closer default one.
-      if (home && saved.current && (motion.frames === 1 || motion.frames === last)) {
-        c.target.copy(saved.current.target);
-        camera.position.copy(saved.current.position);
-        c.update();
-        if (motion.frames === last) saved.current = null;
+      // On every frame under the veil: the island's controls set their own start view when the terrain's frame
+      // arrives, a few frames in, and until then their zoom-out limit is the closer default one.
+      if (home && saved.current) {
+        back.current = { camera, controls: c };
+        putBack(camera, c, saved.current);
+        if (motion.frames >= last) saved.current = null;
       }
       // Let the destination scene settle through several render/upload frames before lifting the veil.
       // This prevents the return flight from revealing the island while its GLBs or textures are still appearing.

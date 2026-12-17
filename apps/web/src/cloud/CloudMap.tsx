@@ -209,32 +209,33 @@ function Vane({ at, index, useWind }: Props & { at: Point; index: number }) {
   </group>;
 }
 
-function Flier({ i, still, useWind }: Props & { i: number; still: boolean }) {
+/**
+ * The level's rare catch, over the compass from the moment the vanes stand right until it is caught. The game's owner
+ * wants no other monsters on Cloud Hill: none drift round, and none stays after the catch.
+ */
+function RareCatch({ still, useWind }: Props & { still: boolean }) {
   const { wind, catchRare } = useWind();
-  const stage = LEVELS[wind.level]!;
-  const id = LEVELS[i]!.id;
-  const special = aligned(wind) && id === stage.id;
+  const i = wind.level;
+  const stage = LEVELS[i]!;
+  const id = stage.id;
   const monster = useCatalog().data?.monsters.find(m => m.chemicalId === id);
-  const open = useUi(s => s.open);
   const hover = useHoverCursor();
   const ref = useRef<Group>(null);
-  const pos: Point = special ? [0, 1.83, -0.54] : [[-2.56, 1.37, 1.68], [0, 0.64, -0.54], [2.56, 1.33, 1.6]][i] as Point;
+  const pos: Point = [0, 1.83, -0.54];
   useFrame(({ clock }) => {
     if (!ref.current || still) return;
     const t = clock.elapsedTime * 0.62 + 4 * i;
-    ref.current.position.set(pos[0] + (special ? 0 : 0.39 * Math.sin(t)), pos[1] + 0.24 * Math.sin(2 * t), pos[2] + 0.4 * Math.cos(t));
-    ref.current.rotation.y = 0.36 * Math.cos(t) - pos[0] * 0.05;
+    ref.current.position.set(pos[0], pos[1] + 0.24 * Math.sin(2 * t), pos[2] + 0.4 * Math.cos(t));
+    ref.current.rotation.y = 0.36 * Math.cos(t);
   });
-  if (!monster || (aligned(wind) && i === 1 && !special)) return null;
+  if (!monster || !aligned(wind) || visited(wind)) return null;
   const tap = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
-    if (e.delta > CLICK_SLOP_PX) return;
-    if (special && !visited(wind)) catchRare();
-    else open('monster', id);
+    if (e.delta <= CLICK_SLOP_PX) catchRare();
   };
-  return <group ref={ref} position={pos} name={'sky-' + id} scale={special ? 2.05 : 1.31}>
+  return <group ref={ref} position={pos} name={'sky-' + id} scale={2.05}>
     <MonsterModel monster={monster} phase={i * 1.74} />
-    {special && <group position={[0, 0.55, 0]}>
+    <group position={[0, 0.55, 0]}>
       <mesh rotation={[0, 0, 0.3]} position={[0, 0, -0.44]}>
         <torusGeometry args={[0.85, 0.038, 8, 48]} /><meshBasicMaterial color={stage.tint} />
       </mesh>
@@ -251,7 +252,7 @@ function Flier({ i, still, useWind }: Props & { i: number; still: boolean }) {
       {Array.from({ length: 9 }, (_, n) => <mesh key={n} position={[0.89 * Math.cos(TAU * n / 9), 0.89 * Math.sin(TAU * n / 9), -0.32]}>
         <octahedronGeometry args={[n % 3 === 0 ? 0.13 : 0.078]} /><meshBasicMaterial color={stage.tint} />
       </mesh>)}
-    </group>}
+    </group>
     <mesh position={[0, 0.52, 0]} onClick={tap} {...hover}><sphereGeometry args={[0.76, 12, 8]} /><meshBasicMaterial visible={false} /></mesh>
   </group>;
 }
@@ -297,7 +298,7 @@ export function CloudScene({ useWind, onDpr }: Props & { onDpr: (v: Dpr) => void
     <Sky layer={level} still={still} />
     <Landscape level={level} still={still} />
     {STATIONS.map((at, i) => <Vane key={i} at={at} index={i} useWind={useWind} />)}
-    {LEVELS.map((stage, i) => <Flier key={stage.id} i={i} still={still} useWind={useWind} />)}
+    <RareCatch key={level} still={still} useWind={useWind} />
     <PilotCat level={level} still={still} />
     {e2eProbeEnabled() && <E2EProbe />}
   </>;
