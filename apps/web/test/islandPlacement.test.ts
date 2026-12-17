@@ -2,17 +2,23 @@ import { loadCatalog } from '@chemimon/content';
 import { describe, expect, it } from 'vitest';
 import { SLOT_RADIUS_FRACTION, habitatFor } from '../src/island/habitats';
 import { LAYOUT } from '../src/island/layout';
-import { FACE_POINT, FLOOR_Y, YAW_JITTER, placeOwned } from '../src/island/placement';
+import { FACE_POINT, FLOOR_Y, OFF_ISLAND, YAW_JITTER, placeOwned } from '../src/island/placement';
 
 const catalog = loadCatalog();
 const all = catalog.chemicals.map((c) => ({ chemicalId: c.id, count: 3 }));
 
 describe('placeOwned', () => {
-  it('places every one of the 46 owned species once, in its own habitat, at a distinct spot', () => {
+  it('Cloud Hill shows no monsters: the gases have no place on the island, whoever owns them', () => {
+    expect([...OFF_ISLAND]).toEqual(['gas']);
+    const ids = placeOwned(catalog, all).map((p) => p.monster.chemicalId);
+    for (const id of ['h2', 'n2', 'o2']) expect(ids).not.toContain(id);
+  });
+
+  it('places each of the other 43 owned species once, in its own habitat, at a distinct spot', () => {
     const placed = placeOwned(catalog, all);
-    expect(placed).toHaveLength(46);
-    expect(new Set(placed.map((p) => p.monster.chemicalId)).size).toBe(46);
-    expect(new Set(placed.map((p) => `${p.x.toFixed(4)},${p.z.toFixed(4)}`)).size).toBe(46);
+    expect(placed).toHaveLength(43);
+    expect(new Set(placed.map((p) => p.monster.chemicalId)).size).toBe(43);
+    expect(new Set(placed.map((p) => `${p.x.toFixed(4)},${p.z.toFixed(4)}`)).size).toBe(43);
     for (const p of placed) {
       const chem = catalog.chemicals.find((c) => c.id === p.monster.chemicalId)!;
       expect(p.habitat).toBe(habitatFor(chem));
@@ -50,7 +56,7 @@ describe('placeOwned', () => {
       const facing = Math.atan2(FACE_POINT.x - p.x, FACE_POINT.z - p.z);
       expect(Math.abs(p.yaw - facing)).toBeLessThanOrEqual(YAW_JITTER);
     }
-    expect(new Set(placed.map((p) => p.yaw.toFixed(3))).size).toBeGreaterThan(40);
-    expect(new Set(placed.map((p) => p.phase.toFixed(3))).size).toBeGreaterThan(40);
+    expect(new Set(placed.map((p) => p.yaw.toFixed(3))).size).toBeGreaterThan(37);
+    expect(new Set(placed.map((p) => p.phase.toFixed(3))).size).toBeGreaterThan(37);
   });
 });

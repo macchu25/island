@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gameUrl } from './helpers/game';
 import { DESKTOP, shotTimeouts } from './helpers/rooms';
-import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
+import { bringIntoView, islandProbe, openIsland, STARTERS_ON_ISLAND, type Probe } from './probe';
 
 /**
  * The mining island behind the `mining=1` switch (docs/specs/2026-12-04-mining-island-design.md, section 6, step 1):
@@ -11,7 +11,7 @@ import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
  */
 shotTimeouts();
 
-const STARTERS = 6;
+const STARTERS = STARTERS_ON_ISLAND;
 const MINE_IDS = ['sand', 'salt', 'iron', 'copper', 'air', 'well', 'gold', 'volcano'];
 // Site positions of apps/web/src/mining/layout.json: its base numbers times its scale (1.5).
 const COPPER = { x: -9, z: -15, r: 4.5 };

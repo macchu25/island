@@ -84,6 +84,10 @@ for _grp in ('buildings', 'habitats'):
 PEAKS = [dict(p, seed=61.0 + 7.0 * i) for i, p in enumerate(LAYOUT['peaks'])]
 POND = LAYOUT['pond']
 TOWN = ('breeding', 'market', 'extractor', 'codex')
+CLOUD = (LAYOUT.get('cloudHill') or {}).get('hill')     # Cloud Hill: the wide green hill behind and round the plot `gas`
+# Plots where no monster stands (OFF_ISLAND in apps/web/src/island/placement.ts): open lawn, without a cobbled ring or
+# worn grass, and flowers grow on them too.
+MEADOW_PLOTS = ('gas',) if CLOUD else ()
 
 MAX_TRIS, MAX_BYTES, MAX_DRAWS = 240_000, 3_200_000, 12
 STEP = 0.5              # fine grid step of the ground (1.0 on open lawn: see build_terrain)
@@ -700,11 +704,27 @@ if LEVELS:
     print('EDGES %s' % json.dumps([[q['kind'][0] for q in st] for st in EDGE_PLAN]))
 
 
+def cloud_k(x, z):
+    """1 on the crown of Cloud Hill, 0 at its foot and beyond: a wide soft bell with an uneven outline."""
+    if not CLOUD:
+        return 0.0
+    dx, dz = (x - CLOUD['x']) / CLOUD['rx'], (z - CLOUD['z']) / CLOUD['rz']
+    d = math.hypot(dx, dz)
+    if d > 1.3:
+        return 0.0
+    th = math.atan2(dz, dx)
+    t = d / (1.0 + 0.1 * n2(math.cos(th) * 1.5 + 3.0, math.sin(th) * 1.5 + 3.0, 47.0))
+    return 1.0 - smoothstep(0.0, 1.0, t)
+
+
 def land_levels(x, z):
     """Round 5's land: the levels with soft waves; the range along its crest line, its spurs down across the levels
     and its peaks (summits with shoulders, as before) joined to them with smooth feet."""
     h = level_h(x, z) + LV_WAVE * n2(x * 0.11, z * 0.11, 1.0)
     rid = 1.0 - abs(n2(x * 0.3, z * 0.3, 3.0))
+    ck = cloud_k(x, z)
+    if ck > 0.0:                            # no sharp rock ridges under the lawn of Cloud Hill
+        rid = lerp(rid, 0.5, smoothstep(0.0, 0.25, ck))
     q = RANGE.near(x, z)
     if q is not None:
         d, k, t, _ = q
@@ -735,6 +755,8 @@ def land_levels(x, z):
             continue
         if ph > 0:
             h = smax(h, ph, 0.4)
+    if CLOUD:                               # over the range's saddle: grass all the way up, under the slope of bare rock
+        h += max(0.0, CLOUD['h'] + 0.5 * n2(x * 0.14, z * 0.14, 49.0) - h) * ck
     return max(h, 0.1)
 
 
@@ -1090,6 +1112,9 @@ MEADOW_T, MOIST_T, WORN_T = (0.98, 1.0, 0.58), (0.6, 0.88, 0.74), (0.94, 0.9, 0.
 NEEDLE_T, DEEP_T, PALE_T, FIELD_T = (0.66, 0.52, 0.36), (0.58, 0.8, 0.5), (0.9, 0.95, 0.7), (0.78, 0.7, 0.46)
 
 
+CLOUD_T = (0.84, 1.0, 0.66)     # Cloud Hill's light spring green
+
+
 def area_tint(x, z, h, green, a, b):
     """The lawn's colour by area, each with a soft uneven edge: yellow-green meadows and hill tops, blue-green by
     the water, worn grass by the lanes and aprons, a brown needle floor under pines, deep green under broadleaf
@@ -1107,7 +1132,9 @@ def area_tint(x, z, h, green, a, b):
     pd = path_dist(x, z)
     if pd < 3.5:
         c = mix3(c, WORN_T, 0.5 * (1.0 - smoothstep(0.85, 2.8, pd + 0.4 * a)))
-    gp = plot_gap(x, z)
+    if CLOUD:
+        c = mix3(c, CLOUD_T, 0.6 * smoothstep(0.02, 0.4, cloud_k(x, z)))
+    gp = min(math.hypot(x - p['x'], z - p['z']) - p['r'] for k, p in PLOTS.items() if k not in MEADOW_PLOTS)
     if gp < 5.0:
         c = mix3(c, WORN_T, 0.4 * (1.0 - smoothstep(1.2, 3.5, gp + 0.4 * a)))
     if GARDENS and in_garden(x, z, 0.6):
@@ -1289,6 +1316,8 @@ def apron_w(key, th):
 def on_apron(x, z, pad=0.0):
     """True on a plot's cobbled apron (or the plot itself), pad further out."""
     for key, p in PLOTS.items():
+        if key in MEADOW_PLOTS:
+            continue
         rho = math.hypot(x - p['x'], z - p['z'])
         if rho < p['r'] + APRON_W + SQUARE_MAX + 0.5 + pad and rho < p['r'] + apron_w(key, math.atan2(z - p['z'], x - p['x'])) + pad:
             return True
@@ -2068,6 +2097,8 @@ def put(kind, x, z, y, yaw=None, scale=1.0, rr=None, tilt=0.0, pitch=0.0):
     if y < SEA + 0.22:                          # nothing stands at the sea's edge (pack's rule)
         print('PUT skipped %s at (%.1f, %.1f) y %.2f' % (kind, x, z, y))
         return
+    if kind == 'boulder_a' and CLOUD and (cloud_k(x, z) > 0.04 or math.hypot(x - PLOTS['gas']['x'], z - PLOTS['gas']['z']) < 9.0):
+        return                                  # Cloud Hill and its meadow are a clean lawn
     C.inst(kind, (x, -z, y), rot=(rr.uniform(-tilt, tilt), pitch + rr.uniform(-tilt, tilt), rr.uniform(0, 6.3) if yaw is None else yaw), scale=scale)
 
 
@@ -2350,6 +2381,8 @@ def place_kerbs(rr):
                     gx, gz = ax - tz * side * g + tx * 0.25, az + tx * side * g + tz * 0.25
                     put('tuft_a', gx, gz, height(gx, gz) + COBBLE_UP - 0.03, scale=rr.uniform(0.5, 0.75), rr=rr, tilt=0.1)
     for key, p in PLOTS.items():
+        if key in MEADOW_PLOTS:
+            continue
         steps = int(2 * math.pi * (p['r'] + 1.0) / 0.6)
         for k in range(steps):
             th = 2 * math.pi * (k + rr.uniform(-0.15, 0.15)) / steps
@@ -2364,9 +2397,13 @@ def place_kerbs(rr):
 
 
 def flower_ok(x, z):
-    if path_dist(x, z) < 1.25 or site_gap(x, z) < 0.7 or water_dist(x, z) < 0.6 or in_garden(x, z, 0.3) or not occ_free(x, z, 0.35) or trail_dist(x, z) < 0.6:
+    gap = min([pier_gap(x, z)] + [math.hypot(x - p['x'], z - p['z']) - p['r'] for k, p in PLOTS.items() if k not in MEADOW_PLOTS])
+    if path_dist(x, z) < 1.25 or gap < 0.7 or water_dist(x, z) < 0.6 or in_garden(x, z, 0.3) or not occ_free(x, z, 0.35) or trail_dist(x, z) < 0.6:
         return False
     return shore_off(x, z) < -2.6 and walk_dist(x, z) >= 1.05 and not on_apron(x, z, 0.3)
+
+
+CLOUD_DRIFTS = 42
 
 
 def place_flowers(rr):
@@ -2390,6 +2427,21 @@ def place_flowers(rr):
             if flower_ok(fx, fz):
                 put(kind, fx, fz, height(fx, fz) - 0.02, scale=rr.uniform(0.9, 1.35), rr=rr, tilt=0.08)
                 n += 1
+    if CLOUD:                                           # Cloud Hill: small drifts, mostly white, all over its slope
+        drifts = tries = 0
+        while drifts < CLOUD_DRIFTS and tries < 4000:
+            tries += 1
+            x, z = CLOUD['x'] + rr.uniform(-0.95, 0.95) * CLOUD['rx'], CLOUD['z'] + rr.uniform(-0.2, 1.1) * CLOUD['rz']
+            if not flower_ok(x, z) or weights(x, z, height(x, z))[0] < 0.9 or slope_at(x, z) > 0.9 or water_dist(x, z) < 4.0:
+                continue
+            kind = ('flowers_w', 'flowers_w', 'flowers_y', 'flowers_w', 'flowers_p')[drifts % 5]
+            drifts += 1
+            rad = rr.uniform(0.8, 1.7)
+            for k in range(rr.randint(12, 22)):
+                fx, fz = x + rr.gauss(0, rad * 0.6), z + rr.gauss(0, rad * 0.4)
+                if flower_ok(fx, fz):
+                    put(kind, fx, fz, height(fx, fz) - 0.02, scale=rr.uniform(1.0, 1.5), rr=rr, tilt=0.08)
+                    n += 1
     beds = 0
     for key in TOWN:
         p = PLOTS[key]
@@ -2547,6 +2599,30 @@ def place_bridge_ends(rr):
     return n
 
 
+def place_meadow_slabs(rr):
+    """Where the road ends at the meadow of Cloud Hill, flat stones in the grass lead on, round the monsters' plot, to
+    the first of the floating steps (layout `cloudHill`)."""
+    steps = (LAYOUT.get('cloudHill') or {}).get('steps')
+    if not steps:
+        return 0
+    p = PLOTS['gas']
+    ax, az = min((e for run in PATHS for e in (run[0], run[-1])), key=lambda e: math.hypot(e[0] - p['x'], e[1] - p['z']))
+    bx, bz = steps[0][0], steps[0][2]
+    mx, mz = p['x'] + p['r'] + 1.6, (az + bz) / 2 + 0.6
+    n = 0
+    for k in range(1, 6):
+        t = k / 5.4
+        x = (1 - t) ** 2 * ax + 2 * t * (1 - t) * mx + t * t * bx + rr.uniform(-0.12, 0.12)
+        z = (1 - t) ** 2 * az + 2 * t * (1 - t) * mz + t * t * bz + rr.uniform(-0.08, 0.08)
+        if math.hypot(x - p['x'], z - p['z']) < p['r'] + 0.45:
+            continue
+        s = rr.uniform(2.2, 2.7)
+        put('cobble_b', x, z, height(x, z) - 0.03, scale=(s, s * rr.uniform(0.75, 0.95), 1.8), rr=rr)
+        n += 1
+    print('MEADOW_SLABS', n, 'from (%.1f, %.1f)' % (ax, az))
+    return n
+
+
 def place_stones(rr):
     """Stepping stones across the river (standing on its bed), moss on the shore's top course and the pond rim."""
     n = 0
@@ -2555,6 +2631,7 @@ def place_stones(rr):
         top = level + 0.07
         put('cobble_b', x, z, bed, scale=(s, s * rr.uniform(0.8, 0.95), (top - bed) / 0.07), rr=rr)
         n += 1
+    n += place_meadow_slabs(rr)
     moss = 0
     for (x, z, y) in SHORE_TOPS:
         if rr.random() < 0.4 and not in_strip(x, z, -9.0):
@@ -3405,8 +3482,17 @@ def view_clear(x, z):
 NO_TREE = [(21.0, 22.0, 6.0)]    # (x, z, r): kept clear of trees (the river corner of the opening view)
 
 
+# What floats over Cloud Hill as (x, z, reach, lowest point): no tree grows up into it.
+FLOATING = [(q['x'], q['z'], q['r'] + 0.9, q['y'] - q['depth']) for q in (LAYOUT.get('cloudHill') or {}).get('islets', [])] \
+    + [(x, z, r + 1.0, y - r) for x, y, z, r in (LAYOUT.get('cloudHill') or {}).get('steps', [])]
+
+
 def tree_ok(x, z, h, pine):
     if any(math.hypot(x - a, z - b) < r for a, b, r in NO_TREE):
+        return False
+    if cloud_k(x, z) > 0.06:                            # Cloud Hill is open lawn: the floating islands stand against it
+        return False
+    if any(math.hypot(x - a, z - b) < r and h + 5.0 > low for a, b, r, low in FLOATING):
         return False
     if in_strip(x, z, 1.6) or not open_lawn(x, z, h, 2.2, 2.0, 2.0, 1.0) or slope_at(x, z) > 0.85 or not view_clear(x, z):
         return False
@@ -4249,6 +4335,8 @@ def build_aprons():
     """A cobbled ring round every plot (in place of a bare halo); the breeding plot's widens to the south into a small
     square where its three paths leave."""
     for key, p in PLOTS.items():
+        if key in MEADOW_PLOTS:
+            continue
         plaza = key in SQUARES
         seg = 112 if plaza else 64
         rings = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0] if plaza else [0.0, 0.5, 1.0]
@@ -6529,7 +6617,7 @@ def main():
     placed = build_scatter()
     kinds, sstats = export_scatter(os.path.join(out_dir, 'scatter.glb'))
     sidecar['@scatter'] = dict(file='scatter.glb', kinds=[dict(name=k, **v) for k, v in sorted(kinds.items())],
-                               plots=[[p['x'], p['z'], p['r']] for p in PLOTS.values()], sea=SEA, placed=placed)
+                               plots=[[p['x'], p['z'], p['r']] for k, p in PLOTS.items() if k not in MEADOW_PLOTS], sea=SEA, placed=placed)
     json.dump(sidecar, open(os.path.join(out_dir, 'sidecar.json'), 'w'), indent=1)
     hs = [v.co.z for v in o.data.vertices]
     print('TERRAIN_OK %s lowest=%.2f highest=%.2f river=%.2f..%.2f gridTop=%.2f' % (json.dumps(stats), min(hs), max(hs), RIVER[0][2], RIVER[-1][2], max(grid['y'])))

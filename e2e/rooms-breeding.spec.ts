@@ -5,7 +5,7 @@ import {
   shootTall, shotTimeouts, type BreedingMock, type Size,
 } from './helpers/rooms';
 import { menuButton } from './helpers/game';
-import { islandProbe, openIsland, type Probe } from './probe';
+import { islandProbe, openIsland, STARTERS_ON_ISLAND, type Probe } from './probe';
 
 /**
  * Phòng lai tạo room. Data states:
@@ -220,7 +220,7 @@ test('Phòng lai tạo: opens from the island building; behind the room the isla
   const brd = await mockBreeding(page);
   brd.sessions = sessionsMix;
   await newPlayer(page, DESKTOP, 'brdi');
-  await openIsland(page, 6);
+  await openIsland(page, STARTERS_ON_ISLAND);
   const pt = await pointAt(page, 'building-breeding', 1.5);
   await page.mouse.click(pt.x, pt.y);
   const room = roomDialog(page, 'breeding');

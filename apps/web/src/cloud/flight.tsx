@@ -7,9 +7,9 @@ import { useUi } from '../state/ui';
 import { flightWind } from './gust';
 import './flight.css';
 
-const plot = LAYOUT.habitats.gas;
-/** Where the camera dives to before the clouds close. */
-export const FLIGHT_TARGET = new Vector3(plot.x, plot.y + 0.85, plot.z);
+const mill = LAYOUT.cloudHill.islets[0]!;
+/** Where the camera dives to before the clouds close: the lawn of the largest floating island. */
+export const FLIGHT_TARGET = new Vector3(mill.x, mill.y + 0.85, mill.z);
 type Controls = { target: Vector3; enabled: boolean; update(): void };
 type Snapshot = { position: Vector3; target: Vector3 };
 type CloudMap = typeof import('./CloudMap');

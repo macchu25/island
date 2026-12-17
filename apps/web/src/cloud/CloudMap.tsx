@@ -127,7 +127,10 @@ export function CloudHud({ useWind }: Props) {
       {LEVELS.map(({ name, id, rare }, i) => <button key={id} disabled={!unlocked(collected, i)}
         title={i < collected ? rare : name} aria-label={name} aria-current={level === i ? 'step' : undefined}
         onClick={() => travel(i)}>
-        {i <= collected ? <img width="44" height="44" src={'/assets/monsters/thumbs/' + id + '.png'} alt="" /> :
+        {i <= collected ? <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+            <path d="M9 25a6 6 0 0 1-.6-12 8.5 8.5 0 0 1 16.3-1.2A6.7 6.7 0 0 1 25 25Z" fill="#fff" stroke="#6f93ab" strokeWidth="1.8" strokeLinejoin="round" />
+            <text x="17" y="21.5" textAnchor="middle" fontSize="12" fontWeight="800" fill="#3f617a">{i + 1}</text>
+          </svg> :
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="5" y="10" width="14" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>}
         {i < collected && <b>✓</b>}
       </button>)}

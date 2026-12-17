@@ -44,10 +44,16 @@ export function hash01(s: string): number {
   return (h >>> 0) / 0x100000000;
 }
 
+/**
+ * Groups that do not stand on the home island. The gases' plot is the way up to Cloud Hill, and the game's owner wants no
+ * monsters there: H2, N2 and O2 stay in the player's collection, the codex and every room.
+ */
+export const OFF_ISLAND: ReadonlySet<HabitatId> = new Set<HabitatId>(['gas']);
+
 type Catalog = { chemicals: Pick<ChemicalDef, 'id' | 'formula' | 'kind' | 'family' | 'phaseAt25C'>[]; monsters: MonsterDef[] };
 
 /**
- * Every owned species (count > 0) that has a monster gets one spot in the habitat of its group.
+ * Every owned species (count > 0) that has a monster gets one spot in the habitat of its group (OFF_ISLAND has none).
  * A species' slot is its catalog index inside the habitat, so breeding something new never moves the others.
  */
 export function placeOwned(catalog: Catalog, inventory: readonly { chemicalId: string; count: number }[]): Placed[] {
@@ -56,6 +62,7 @@ export function placeOwned(catalog: Catalog, inventory: readonly { chemicalId: s
   const chemById = new Map(catalog.chemicals.map((c) => [c.id, c]));
   const out: Placed[] = [];
   for (const habitat of HABITAT_IDS) {
+    if (OFF_ISLAND.has(habitat)) continue;
     const members = habitatMembers(catalog.chemicals, habitat);
     const plot = LAYOUT.habitats[habitat];
     const slots = habitatSlots(plot, members.length);

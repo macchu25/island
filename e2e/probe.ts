@@ -34,6 +34,11 @@ export async function islandProbe<R, A = undefined>(page: Page, fn: (probe: Prob
   ) as Promise<R>;
 }
 
+/** Monsters a new player sees on the home island: the six starters without the gases H2, O2 and N2 (Cloud Hill shows none). */
+export const STARTERS_ON_ISLAND = 3;
+/** Monsters on the home island of a player who owns all 46 species: the same three are not there. */
+export const SPECIES_ON_ISLAND = 43;
+
 /**
  * Opens (or reloads) the island with the probe enabled and waits until it is really ready: `count` monsters stand
  * on the island, every one renders its .glb, and no model file is still loading. The page is the gate's island

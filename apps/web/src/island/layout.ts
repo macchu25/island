@@ -35,6 +35,16 @@ export interface IslandLayout {
   /** The mountain range's crest as [x, z, height], and its spurs running down across the levels. */
   ridge?: [number, number, number][];
   spurs?: [number, number, number][][];
+  /**
+   * Cloud Hill, the way up to the cloud map: the wide hill the terrain recipe raises behind the plot `gas`, and the
+   * floating islands over it (art/blender/home/islets.py builds them, apps/web/src/cloud draws and moves them).
+   * An islet's y is its lawn at the rim, `depth` how far its rock reaches down. `steps`: floating stones, [x, y, z, r].
+   */
+  cloudHill: {
+    hill: { x: number; z: number; rx: number; rz: number; h: number };
+    islets: { id: string; x: number; y: number; z: number; r: number; depth: number }[];
+    steps: [number, number, number, number][];
+  };
 }
 
 /** layout.json is the single source of truth (shared with the Blender island recipe). */

@@ -3,7 +3,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { gameUrl } from './helpers/game';
 import { mockBreeding, openRoom, roomDialog, sessionsMix } from './helpers/rooms';
 import { ownEverySpecies } from './ownAll';
-import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
+import { bringIntoView, islandProbe, openIsland, SPECIES_ON_ISLAND, STARTERS_ON_ISLAND, type Probe } from './probe';
 
 /** The home island's layout (the e2e project cannot import web sources; it reads the JSON). */
 const LAYOUT = JSON.parse(readFileSync(new URL('../apps/web/src/island/layout.json', import.meta.url), 'utf8')) as { habitats: Record<string, { y: number }> };
@@ -46,7 +46,7 @@ function recordRequests(page: Page) {
 async function openDefault(page: Page, count: number) {
   await page.goto(gameUrl('e2e=1&quality=0', null));
   await expect(page.getByTestId('island').locator('canvas')).toBeVisible();
-  const nodes = ['island-c', 'home-terrain', 'home-scatter', 'standins', 'standin-place-extractor', 'standin-place-gas'];
+  const nodes = ['island-c', 'home-terrain', 'home-scatter', 'standins', 'standin-place-extractor'];
   await expect
     .poll(
       () =>
@@ -115,7 +115,7 @@ test('island C is the default map: buildings open their dialogs, monsters stand 
 
   await register(page, 'islandc');
   expect(await ownEverySpecies(page)).toBe(46);
-  await openDefault(page, 46);
+  await openDefault(page, SPECIES_ON_ISLAND);
   expect(new URL(page.url()).searchParams.has('island'), 'no island parameter').toBe(false);
   expect(await islandProbe(page, (pr: Probe) => pr.hasNode('building-breeding'))).toBe(true);
 
@@ -154,7 +154,7 @@ test('island C pauses behind a room (from the menu and from a building); three d
   const rec = recordRequests(page);
   await register(page, 'islandcp');
   await page.setViewportSize({ width: 1280, height: 720 });
-  await openDefault(page, 6); // the starter kit: 6 species
+  await openDefault(page, STARTERS_ON_ISLAND);
 
   await expectPausedBehind(
     page,
@@ -210,7 +210,7 @@ test('classic island (island=classic): no request under /assets/island-c/', asyn
   const rec = recordRequests(page);
   await register(page, 'islandk');
   expect(await ownEverySpecies(page)).toBe(46);
-  await openIsland(page, 46, false, '&island=classic');
+  await openIsland(page, SPECIES_ON_ISLAND, false, '&island=classic');
   expect(await islandProbe(page, (pr: Probe) => pr.hasNode('building-breeding'))).toBe(true);
   expect(await islandProbe(page, (pr: Probe) => pr.hasNode('island-c'))).toBe(false);
   expect(rec.requests.filter((u) => u.includes('/assets/island-c/'))).toEqual([]);
@@ -265,7 +265,7 @@ test('island C: scene re-renders in the middle of a drag leave the camera contro
   page.on('pageerror', (e) => errors.push(e.message));
   await register(page, 'islandrr');
   await page.setViewportSize({ width: 1280, height: 720 });
-  await openDefault(page, 6);
+  await openDefault(page, STARTERS_ON_ISLAND);
 
   // The drag with re-renders: the controls must not lose their pointer listeners.
   const start = await stillCamera(page);
@@ -328,15 +328,14 @@ test('island C: a monster click opens the detail card; closing it leaves the isl
   test.setTimeout(150_000);
   await register(page, 'islandmc');
   await page.setViewportSize({ width: 1280, height: 720 });
-  await openDefault(page, 6);
+  await openDefault(page, STARTERS_ON_ISLAND);
   const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
-  // The gas habitat (Đồi mây) is on the hill at the back, outside the start view: zoom out to it first.
-  await bringIntoView(page, 'island-monster-h2', 0.5 * scale);
-  const pt = await pointAt(page, 'island-monster-h2', 0.5 * scale);
+  await bringIntoView(page, 'island-monster-na', 0.5 * scale);
+  const pt = await pointAt(page, 'island-monster-na', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   const detail = page.locator('[role="dialog"][aria-modal="true"]:has(.cdx-detail)');
   await expect(detail).toBeVisible();
-  await expect(detail.locator('.cdx-detail')).toContainText('H₂ ·');
+  await expect(detail.locator('.cdx-detail')).toContainText('Na ·');
   await detail.getByRole('button', { name: 'Đóng' }).click();
   await expect(detail).toHaveCount(0);
   await expectDragMoves(page, -140, 40, 'drag after the detail card closed');
@@ -349,7 +348,7 @@ test('island C: harvesting a ready session from the island row opens the result;
   brd.sessions = sessionsMix;
   await register(page, 'islandhv');
   await page.setViewportSize({ width: 1280, height: 720 });
-  await openDefault(page, 6);
+  await openDefault(page, STARTERS_ON_ISLAND);
   const rows = page.getByRole('region', { name: 'Máy đang chạy' }).getByTestId('session');
   await expect(rows).toHaveCount(2);
   const harvest = page.waitForResponse('**/api/breeding/*/collect');

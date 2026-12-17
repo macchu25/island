@@ -4,7 +4,7 @@ import {
   motionSettled, newPlayer, openRoom, reopenRoom, roomDialog, shoot, shotTimeouts, type CodexMock, type Size,
 } from './helpers/rooms';
 import { menuButton } from './helpers/game';
-import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
+import { bringIntoView, islandProbe, openIsland, STARTERS_ON_ISLAND, type Probe } from './probe';
 
 /**
  * The archive: Codex and Bảng tuần hoàn as rooms, and the monster detail as a modal card over them or over the island.
@@ -205,15 +205,14 @@ async function expectCanvasDraws(page: Page, detail: Locator, label: string) {
 test('the detail over the island from a monster click, and over the Codex: its own canvas draws in both; the island draws behind it only when no room is open', async ({ page }) => {
   test.setTimeout(120_000);
   await newPlayer(page, DESKTOP, 'cdxi');
-  await openIsland(page, 6);
+  await openIsland(page, STARTERS_ON_ISLAND);
   const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
-  // The gas habitat (Đồi mây) is on the hill at the back, outside the start view: zoom out to it first.
-  await bringIntoView(page, 'island-monster-h2', 0.5 * scale);
-  const pt = await pointAt(page, 'island-monster-h2', 0.5 * scale);
+  await bringIntoView(page, 'island-monster-na', 0.5 * scale);
+  const pt = await pointAt(page, 'island-monster-na', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   const detail = detailOf(page);
   await expect(detail).toBeVisible();
-  await expect(detail.locator('.cdx-detail')).toContainText('H₂ ·');
+  await expect(detail.locator('.cdx-detail')).toContainText('Na ·');
   await expect(detail).toHaveAttribute('aria-modal', 'true');
   expect(await page.getByTestId('island').evaluate((d) => d.closest('[inert]') !== null), 'the island is inert behind the card').toBe(true);
   // No room: the island keeps drawing behind the card, and the card's own canvas draws.
@@ -281,11 +280,10 @@ test('archive at 1280x720: Codex fresh, mixed and compounds, the table, the deta
   await newPlayer(page, DESKTOP, 'cdxss');
   await shootArchive(page, cdx, DESKTOP);
   await page.keyboard.press('Escape');
-  await openIsland(page, 6);
+  await openIsland(page, STARTERS_ON_ISLAND);
   const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
-  // The gas habitat (Đồi mây) is on the hill at the back, outside the start view: zoom out to it first.
-  await bringIntoView(page, 'island-monster-o2', 0.5 * scale);
-  const pt = await pointAt(page, 'island-monster-o2', 0.5 * scale);
+  await bringIntoView(page, 'island-monster-na', 0.5 * scale);
+  const pt = await pointAt(page, 'island-monster-na', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   await shootDetail(page, 'codex-1280x720-island-detail');
 });
@@ -307,11 +305,10 @@ test('archive at 390x844: also the detail over the island', SHOTS, async ({ page
   await newPlayer(page, PHONE, 'cdxss');
   await shootArchive(page, cdx, PHONE);
   await page.keyboard.press('Escape');
-  await openIsland(page, 6);
+  await openIsland(page, STARTERS_ON_ISLAND);
   const scale = await islandProbe(page, (pr: Probe) => pr.limits.monsterScale);
-  // The gas habitat (Đồi mây) is on the hill at the back, outside the start view: zoom out to it first.
-  await bringIntoView(page, 'island-monster-o2', 0.5 * scale);
-  const pt = await pointAt(page, 'island-monster-o2', 0.5 * scale);
+  await bringIntoView(page, 'island-monster-na', 0.5 * scale);
+  const pt = await pointAt(page, 'island-monster-na', 0.5 * scale);
   await page.mouse.click(pt.x, pt.y);
   await shootDetail(page, 'codex-390x844-island-detail');
   // Motion on (as most players see it): the room slides in. The slide is a transform on the room frame, which holds

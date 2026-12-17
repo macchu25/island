@@ -357,7 +357,8 @@ describe('island C scene', () => {
     const order = [...new Set(gltfUrls.map((u) => u.split('/').pop()))];
     expect(order[0]).toBe('terrain.glb');
     expect(order[order.length - 1]).toBe('scatter.glb');
-    expect(order.slice(1, -1).sort()).toEqual(['breeding.glb', 'metal.glb']);
+    // The floating islands of Cloud Hill come with the places, outside the queue.
+    expect(order.slice(1, -1).sort()).toEqual(['breeding.glb', 'islets.glb', 'metal.glb']);
     expect(textureUrls.length).toBeGreaterThan(0);
   });
 
@@ -374,7 +375,7 @@ describe('island C scene', () => {
     expect(tuft().count).toBe(200);
     // Geometry is not reloaded by a tier change.
     expect(gltfUrls.filter((u) => u.endsWith('scatter.glb')).length).toBeGreaterThan(0);
-    expect(scenes.size).toBe(4);
+    expect(scenes.size).toBe(5);
   });
 
   it('scatter is thinned as on the mining island: a kind of two or more copies keeps two at level 0', async () => {
@@ -447,7 +448,7 @@ describe('island C scene', () => {
     expect(sun().shadow.mapSize.x).toBe(2048);
     expect(pools().visible).toBe(true);
     expect(tuft().count).toBe(300);
-    expect(scenes.size, 'no reload').toBe(4);
+    expect(scenes.size, 'no reload').toBe(5);
   });
 
   it('glow uses two instanced batches', async () => {

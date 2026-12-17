@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { bringIntoView, islandProbe, openIsland } from './probe';
+import { bringIntoView, islandProbe, openIsland, STARTERS_ON_ISLAND } from './probe';
 
 async function clickAt(page: Page, name: string) {
   const pos = await islandProbe(page, (p, id: string) => p.screenOf(id), name);
@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
 
 test('the home gate leads through the cloud cover, all three vanes and the journal persist on a round trip', async ({ page }) => {
   test.setTimeout(120000);
-  await openIsland(page, 6);
+  await openIsland(page, STARTERS_ON_ISLAND);
   // The gate is on the island's highest land, outside the start view.
   await bringIntoView(page, 'hover-gas');
   await page.screenshot({ path: 'test-results/gate.png' });
@@ -47,7 +47,7 @@ test('the home gate leads through the cloud cover, all three vanes and the journ
   await expect(page.getByTestId('cloud-hud')).toHaveCount(0);
   await expect(page.getByTestId('cloud-flight')).toHaveCount(0, { timeout: 15000 });
   expect((await islandProbe(page, p => p.camera())).distance).toBeCloseTo(home.distance, 2);
-  await openIsland(page, 6, true);
+  await openIsland(page, STARTERS_ON_ISLAND, true);
   await page.getByRole('button', { name: 'Mở menu' }).click();
   await page.getByRole('button', { name: 'Đồi Mây' }).click();
   await landed(page);
@@ -57,7 +57,7 @@ test('the home gate leads through the cloud cover, all three vanes and the journ
 test('reduced motion allows a keyboard trip and Escape returns to the home island', async ({ page }) => {
   test.setTimeout(70000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openIsland(page, 6);
+  await openIsland(page, STARTERS_ON_ISLAND);
   await page.getByRole('button', { name: 'Mở menu' }).click();
   await page.getByRole('button', { name: 'Đồi Mây' }).press('Enter');
   await landed(page);
@@ -69,11 +69,14 @@ test('reduced motion allows a keyboard trip and Escape returns to the home islan
 
 test('the pilot cat flies over the islands: a click opens its card, Escape closes the card and stays in the clouds', async ({ page }) => {
   test.setTimeout(120000);
-  await openIsland(page, 6);
+  await openIsland(page, STARTERS_ON_ISLAND);
   await page.getByRole('button', { name: 'Mở menu' }).click();
   await page.getByRole('button', { name: 'Đồi Mây' }).click();
   await landed(page);
   await expect.poll(() => islandProbe(page, (p) => p.hasNode('cloud-cat-pilot')), { timeout: 20000 }).toBe(true);
+  // The owner wants no monsters here: none in the sky, none on the layers' buttons.
+  for (const id of ['H2', 'O2', 'N2']) expect(await islandProbe(page, (p, n) => p.hasNode(n), 'sky-' + id)).toBe(false);
+  await expect(page.locator('.cloud-ui img')).toHaveCount(0);
   const where = () => islandProbe(page, (p) => p.worldOf('cloud-cat-pilot')!);
   const from = await where();
   await expect.poll(async () => { const to = await where(); return Math.hypot(to.x - from.x, to.z - from.z); }, { timeout: 20000 }).toBeGreaterThan(0.5);

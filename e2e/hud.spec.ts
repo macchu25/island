@@ -4,7 +4,7 @@ import {
   keyboardFocus, mockBreeding, newPlayer, sessionsMix, shotTimeouts, type Size,
 } from './helpers/rooms';
 import { gameUrl, menuButton, openFromMenu } from './helpers/game';
-import { islandProbe, openIsland, type Probe } from './probe';
+import { islandProbe, openIsland, STARTERS_ON_ISLAND, type Probe } from './probe';
 
 /**
  * The island HUD in style 4: the player plate (initials, name, Xu), the command button and its fan of 9 buttons, the
@@ -328,7 +328,7 @@ for (const size of [DESKTOP, WIDE]) {
     } finally {
       releaseQuests();
     }
-    await openIsland(page, 6, true);
+    await openIsland(page, STARTERS_ON_ISLAND, true);
     await expect(slot).not.toHaveAttribute('data-pending');
     // The panel's first state: open.
     await expect(questsOf(page).getByRole('button', { name: /Nhiệm vụ/ })).toHaveAttribute('aria-expanded', 'true');
@@ -402,7 +402,7 @@ async function shootHud(page: Page, size: Size) {
   const trips = await mockTrips(page);
   const wait = await mockWait(page);
   await newPlayer(page, size, 'hudss');
-  await openIsland(page, 6);
+  await openIsland(page, STARTERS_ON_ISLAND);
   await shot(page, `hud-${size.name}-rest`);
   const toggle = questsOf(page).getByRole('button', { name: /Nhiệm vụ/ });
   // The other state of the quest panel: closed.
@@ -414,7 +414,7 @@ async function shootHud(page: Page, size: Size) {
   brd.sessions = sessionsMix;
   ws.on = true;
   trips.on = true;
-  await openIsland(page, 6, true);
+  await openIsland(page, STARTERS_ON_ISLAND, true);
   const runs = page.locator('.hud-slot-runs');
   await expect(runs.getByTestId('session')).toHaveCount(2);
   await expect(runs.getByTestId('job')).toHaveCount(2);
@@ -433,7 +433,7 @@ async function shootHud(page: Page, size: Size) {
   ws.on = false;
   trips.on = false;
   wait.on = true;
-  await openIsland(page, 6, true);
+  await openIsland(page, STARTERS_ON_ISLAND, true);
   await expect(extractorOf(page).getByRole('button', { name: /Chờ \d+s/ })).toBeDisabled();
   await shot(page, `hud-${size.name}-extractor-wait`, page.locator('.hud-slot-ext'));
   wait.on = false;
@@ -441,7 +441,7 @@ async function shootHud(page: Page, size: Size) {
   // The fan: closed with the ready total, open, an item hovered (pips on Lai tạo and Xưởng), then the settings panel.
   brd.sessions = sessionsMix;
   ws.on = true;
-  await openIsland(page, 6, true);
+  await openIsland(page, STARTERS_ON_ISLAND, true);
   await expect(menuButton(page)).toHaveAccessibleDescription('2');
   await shot(page, `hud-${size.name}-fan-closed`);
   await menuButton(page).click();
@@ -464,7 +464,7 @@ test('HUD at 1280x720: also the trip rows inside the old Bến khai thác dialog
   await shootHud(page, DESKTOP);
   const trips = await mockTrips(page);
   trips.on = true;
-  await openIsland(page, 6, true);
+  await openIsland(page, STARTERS_ON_ISLAND, true);
   await openFromMenu(page, 'Khai thác');
   const dock = page.getByRole('dialog', { name: 'Bến khai thác' });
   await expect(dock.getByTestId('trip')).toHaveCount(2);
