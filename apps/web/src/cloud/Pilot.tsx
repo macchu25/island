@@ -7,10 +7,13 @@ import { CLICK_SLOP_PX, useHoverCursor } from '../island/Buildings';
 import { pinnedClock } from '../mining/MiningCats';
 import { ModelBoundary } from '../monsters/ModelBoundary';
 import { useUi } from '../state/ui';
-import { applyFlight, flightAt, PARKED, PILOT_SCALE, PILOT_URL, readPilot, turnAt, WIND, type Air, type PilotRig } from './pilot';
+import { HILL_ROUND } from './hill';
+import { applyFlight, GUST, PILOT_URL, readPilot, SKY_ROUND, WIND, type Air, type PilotRig, type Round } from './pilot';
 
 /** The picture holds its own daylight and no lamp reaches it: each layer's light is laid over it as a tint. */
 const TINT = ['#ffffff', '#dccbe4', '#8ea4d6'];
+/** The home island's late sun. */
+const HILL_TINT = '#ffeedd';
 
 /** A copy of the file this caller owns: its bones and its material (the geometry and the picture stay the cached file's). */
 function usePilotRig(tint = '#ffffff'): PilotRig | null {
@@ -40,24 +43,36 @@ function usePilotRig(tint = '#ffffff'): PilotRig | null {
 const HIT_GEO = new SphereGeometry(0.46, 12, 8);
 const HIT_MAT = new MeshBasicMaterial({ visible: false });
 
-function Flying({ level, still }: { level: number; still: boolean }) {
-  const rig = usePilotRig(TINT[level]);
+interface FlyingProps {
+  /** Its node's name; the click volume's is `hit-` and the same. */
+  name: string;
+  round: Round;
+  tint?: string;
+  /** The air's lift and roll on the glider, and how hard it blows on the cat: 1 in a calm sky. */
+  gust?: number;
+  wind?: number;
+  /** Less motion: it hangs where the round parks it. */
+  still: boolean;
+}
+
+function Flying({ name, round, tint, gust = 1, wind = 1, still }: FlyingProps) {
+  const rig = usePilotRig(tint);
   const root = useRef<Group>(null);
   const openCat = useUi((s) => s.openCat);
   const busy = useUi((s) => !!s.flight);
   const hover = useHoverCursor();
   const pinned = useMemo(() => pinnedClock(), []);
   // It starts where it comes toward the player. The clock runs only while frames are drawn.
-  const clock = useRef(PARKED - 6);
+  const clock = useRef(round.parked - 6);
   useFrame((_, delta) => {
     const g = root.current;
     if (!g || !rig) return;
     if (!still) clock.current += Math.min(delta, 0.25);
-    const seconds = still ? PARKED : pinned?.() ?? clock.current;
-    const f = flightAt(seconds, level);
+    const seconds = still ? round.parked : pinned?.() ?? clock.current;
+    const f = round.flightAt(seconds, gust);
     g.position.set(f.x, f.y, f.z);
     g.rotation.set(f.pitch, f.yaw, f.bank, 'YXZ');
-    applyFlight(rig, seconds, { wind: WIND[level] ?? 1, alive: still ? 0 : 1, turnAt });
+    applyFlight(rig, seconds, { wind, alive: still ? 0 : 1, turnAt: round.turnAt });
   });
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -65,23 +80,31 @@ function Flying({ level, still }: { level: number; still: boolean }) {
   };
   if (!rig) return null;
   return (
-    <group ref={root} name="cloud-cat-pilot" scale={PILOT_SCALE}>
+    <group ref={root} name={name} scale={round.scale}>
       <primitive object={rig.scene} />
-      <mesh name="hit-cat-pilot" geometry={HIT_GEO} material={HIT_MAT} onClick={onClick} {...hover} />
+      <mesh name={`hit-${name}`} geometry={HIT_GEO} material={HIT_MAT} onClick={onClick} {...hover} />
     </group>
   );
 }
 
-/** The pilot cat over Đồi Mây, on its round of the islands. A file that fails or is late draws no cat and leaves the sky alone. */
-export function PilotCat(props: { level: number; still: boolean }) {
-  return (
-    <ModelBoundary fallback={null}>
-      <Suspense fallback={null}>
-        <Flying {...props} />
-      </Suspense>
-    </ModelBoundary>
-  );
-}
+/** A file that fails or is late draws no cat and leaves the sky alone. */
+const InTheAir = (props: FlyingProps) => (
+  <ModelBoundary fallback={null}>
+    <Suspense fallback={null}>
+      <Flying {...props} />
+    </Suspense>
+  </ModelBoundary>
+);
+
+/** The pilot cat over Đồi Mây, on its round of the islands. */
+export const PilotCat = ({ level, still }: { level: number; still: boolean }) => (
+  <InTheAir name="cloud-cat-pilot" round={SKY_ROUND} tint={TINT[level]} gust={GUST[level]} wind={WIND[level]} still={still} />
+);
+
+/** The same cat on the home island, round the hill's floating islands, as big as the doors there are made for. */
+export const HillCat = ({ still }: { still: boolean }) => (
+  <InTheAir name="hill-cat-pilot" round={HILL_ROUND} tint={HILL_TINT} still={still} />
+);
 
 const CARD_AIR: Air = { wind: 1, alive: 1, turnAt: () => 0 };
 

@@ -8,6 +8,7 @@ import { prefersReducedMotion } from '../mining/motion';
 import { useRoomOpen } from '../ui/roomPresence';
 import { HillClouds } from './HillClouds';
 import { RIDES, rideHeight, SAILS_RIDE, SAILS_SPEED } from './hill';
+import { HillCat } from './Pilot';
 
 /** The floating islands (art/blender/home/islets.py), in island space, one node per moving part. */
 export const ISLETS_FILE = 'islets.glb';
@@ -17,7 +18,7 @@ function IsletFile() {
   const gl = useThree((s) => s.gl);
   const gltf = useGLTF(`${ISLAND_C_DIR}/${ISLETS_FILE}`, false, true);
   const parts = useMemo(() => {
-    const root = prepare(gltf.scene.clone(true), library, looks, false);
+    const root = prepare(gltf.scene.clone(true), library, looks, true);
     root.name = 'hill-islets';
     const rides: { node: Object3D; y: number; ride: (typeof RIDES)[string] }[] = [];
     for (const [name, ride] of Object.entries(RIDES)) {
@@ -44,14 +45,15 @@ function IsletFile() {
 }
 
 /**
- * What stands over Cloud Hill on the home island: the floating islands, in the island's own grass and stone, and the
- * clouds round them. Like the water wheels they load once the terrain has loaded, outside the load queue; a file that
+ * What stands over Cloud Hill on the home island: the floating islands, in the island's own grass and stone, the
+ * clouds round them and the cat that flies among them. Like the water wheels they load once the terrain has loaded, outside the load queue; a file that
  * fails leaves the hill without it, and without the hill (the fallback island) there is neither.
  */
 export function HillScenery({ level, ground }: { level: number; ground: (x: number, z: number) => number }) {
   const ctx = useLoaderContext();
   const [failed, setFailed] = useState(false);
   const onError = useCallback(() => setFailed(true), []);
+  const [reduced] = useState(prefersReducedMotion);
   if (!ctx.settled('terrain') || ctx.failed('terrain')) return null;
   return (
     <>
@@ -63,6 +65,7 @@ export function HillScenery({ level, ground }: { level: number; ground: (x: numb
         </FileBoundary>
       )}
       <HillClouds level={level} ground={ground} />
+      <HillCat still={reduced} />
     </>
   );
 }

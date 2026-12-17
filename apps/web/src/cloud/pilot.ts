@@ -1,5 +1,5 @@
 /*
- * The pilot cat's round over Đồi Mây, and how the wind moves it. It lies flat under a hang glider, its body level
+ * The pilot cat's rounds, over Đồi Mây and round the hill on the home island (hill.ts), and how the wind moves it. It lies flat under a hang glider, its body level
  * with the ground. The glider and the paws on its bar are one stiff piece; the body hangs from the shoulders, and the
  * head, the ears, the legs, the tail and the scarf have bones of their own. It never walks, so the walking cats' pose
  * (mining/catRig.ts applyPose) is not for it; a bone is turned the same way, in the cat's own axes (x to its left, y
@@ -21,29 +21,15 @@ export const PILOT_SCALE = 2.5;
  * The round, clockwise from above: behind the observatory, out past the right island, in between it and the near
  * balloon (here it comes toward the player), low across the falls, round the mill and back over the far side.
  */
-const ROUTE = new CatmullRomCurve3(
-  ([
-    [0, 5.9, -7.6], [6.5, 6.5, -8.3], [12.6, 6, -7.2], [15, 4.9, -2.6], [12.4, 4.2, 2], [7.2, 3.9, 3.9], [3.2, 3.2, 7.4],
-    [-2.2, 2.7, 9], [-8, 3.1, 6.8], [-11.8, 4, 3.4], [-14.2, 5.1, -1.8], [-12, 6.3, -7], [-6, 6.2, -7.2],
-  ] as const).map(([x, y, z]) => new Vector3(x, y, z)),
-  true,
-  'centripetal',
-);
-ROUTE.arcLengthDivisions = 400;
-const LENGTH = ROUTE.getLength();
-/** Units a second: a glide, a little quicker than the monsters drift. */
-const SPEED = 2.1;
-export const LAP_SECONDS = LENGTH / SPEED;
-/** For a player who asked for less motion it hangs here, coming toward them past the right island. */
-export const PARKED = 0.43 * LAP_SECONDS;
-
-/** Half the stretch of the round over which a turn is measured, as a share of it: long, so the bank comes on slowly. */
-const REACH = 1.6 / LENGTH;
+const SKY_ROUTE: readonly RoundPoint[] = [
+  [0, 5.9, -7.6], [6.5, 6.5, -8.3], [12.6, 6, -7.2], [15, 4.9, -2.6], [12.4, 4.2, 2], [7.2, 3.9, 3.9], [3.2, 3.2, 7.4],
+  [-2.2, 2.7, 9], [-8, 3.1, 6.8], [-11.8, 4, 3.4], [-14.2, 5.1, -1.8], [-12, 6.3, -7], [-6, 6.2, -7.2],
+];
 const LEAN = 1.6;
 /** 16 degrees: the owner wants it flying level with the ground, so a turn only tips the wing. */
 const LEAN_MAX = 0.28;
 /** The air's lift and roll on it, by layer: calm, a storm, a still night. */
-const GUST = [1, 1.9, 0.8];
+export const GUST = [1, 1.9, 0.8];
 
 export interface Flight {
   x: number; y: number; z: number;
@@ -57,39 +43,71 @@ export interface Flight {
   turn: number;
 }
 
+export type RoundPoint = readonly [x: number, y: number, z: number];
+
+/** A closed flight through the air. */
+export interface Round {
+  /** How many times the file's size the cat is on it. */
+  scale: number;
+  /** Seconds once round. */
+  lap: number;
+  /** Where it hangs, in seconds into the round, for a player who asked for less motion: coming toward them. */
+  parked: number;
+  /** Where the cat is `seconds` into its flight; `gust`: the air's lift and roll on it, 1 in a calm sky. */
+  flightAt: (seconds: number, gust?: number) => Flight;
+  /** The flight's turn `seconds` into it (Flight.turn). */
+  turnAt: (seconds: number) => number;
+}
+
 const wrap = (u: number) => u - Math.floor(u);
 const [here, before, after, way] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 
-/** The heading's change over the stretch about a point of the round. Leaves the two directions in `before` and `after`. */
-function bendAt(u: number): number {
-  ROUTE.getTangentAt(wrap(u - REACH), before);
-  ROUTE.getTangentAt(wrap(u + REACH), after);
-  const a = Math.atan2(before.x, before.z), b = Math.atan2(after.x, after.z);
-  return Math.atan2(Math.sin(b - a), Math.cos(b - a)) / (2 * REACH * LENGTH);
-}
-/** The flight's turn `seconds` into it (Flight.turn). */
-export const turnAt = (seconds: number) => bendAt(wrap(seconds / LAP_SECONDS));
-
-/** Where the cat is `seconds` into its flight, at a layer of the sky. */
-export function flightAt(seconds: number, layer: number): Flight {
-  const u = wrap(seconds / LAP_SECONDS);
-  ROUTE.getPointAt(u, here);
-  const turn = bendAt(u);
-  way.addVectors(before, after).normalize();
-  const gust = GUST[layer] ?? 1;
+/** The round through `points`. speed: units a second. parked: a share of the round. */
+export function makeRound(points: readonly RoundPoint[], { speed, scale, parked }: { speed: number; scale: number; parked: number }): Round {
+  const route = new CatmullRomCurve3(points.map(([x, y, z]) => new Vector3(x, y, z)), true, 'centripetal');
+  route.arcLengthDivisions = 400;
+  const length = route.getLength();
+  const lap = length / speed;
+  /** Half the stretch over which a turn is measured, as a share of the round: long, so the bank comes on slowly. */
+  const reach = (0.64 * scale) / length;
+  /** The heading's change over the stretch about a point of the round. Leaves the two directions in `before` and `after`. */
+  const bendAt = (u: number): number => {
+    route.getTangentAt(wrap(u - reach), before);
+    route.getTangentAt(wrap(u + reach), after);
+    const a = Math.atan2(before.x, before.z), b = Math.atan2(after.x, after.z);
+    return Math.atan2(Math.sin(b - a), Math.cos(b - a)) / (2 * reach * length);
+  };
   return {
-    x: here.x,
-    y: here.y + gust * (0.1 * Math.sin(seconds * 0.9) + 0.035 * Math.sin(seconds * 2.3 + 1)),
-    z: here.z,
-    yaw: Math.atan2(way.x, way.z),
-    pitch: -0.7 * Math.asin(way.y) - gust * 0.05 * Math.cos(seconds * 0.9),
-    bank: -LEAN_MAX * Math.tanh((LEAN * turn) / LEAN_MAX) + sway(seconds, layer),
-    turn,
+    scale,
+    lap,
+    parked: parked * lap,
+    turnAt: (seconds) => bendAt(wrap(seconds / lap)),
+    flightAt: (seconds, gust = 1) => {
+      const u = wrap(seconds / lap);
+      route.getPointAt(u, here);
+      const turn = bendAt(u);
+      way.addVectors(before, after).normalize();
+      return {
+        x: here.x,
+        y: here.y + gust * scale * (0.04 * Math.sin(seconds * 0.9) + 0.014 * Math.sin(seconds * 2.3 + 1)),
+        z: here.z,
+        yaw: Math.atan2(way.x, way.z),
+        pitch: -0.7 * Math.asin(way.y) - gust * 0.05 * Math.cos(seconds * 0.9),
+        // The wing's small roll in the air is never enough to hide a turn's bank.
+        bank: -LEAN_MAX * Math.tanh((LEAN * turn) / LEAN_MAX) + 0.03 * gust * Math.sin(seconds * 1.1 + 0.6),
+        turn,
+      };
+    },
   };
 }
 
-/** The wing's small roll in the air: never enough to hide a turn's bank. */
-const sway = (seconds: number, layer: number) => 0.03 * (GUST[layer] ?? 1) * Math.sin(seconds * 1.1 + 0.6);
+/** Over Đồi Mây: 2.1 units a second, a little quicker than the balloons ride; parked past the right island. */
+export const SKY_ROUND = makeRound(SKY_ROUTE, { speed: 2.1, scale: PILOT_SCALE, parked: 0.43 });
+export const LAP_SECONDS = SKY_ROUND.lap;
+export const PARKED = SKY_ROUND.parked;
+export const turnAt = SKY_ROUND.turnAt;
+/** Where the cat is over Đồi Mây `seconds` into its flight, at a layer of the sky. */
+export const flightAt = (seconds: number, layer: number): Flight => SKY_ROUND.flightAt(seconds, GUST[layer] ?? 1);
 
 export interface PilotRig { scene: Object3D; joint: Record<string, Joint> }
 

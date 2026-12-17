@@ -64,7 +64,8 @@ test('the island shows all 46 owned species as .glb models; clicking one opens i
 
   await openIsland(page, SPECIES_ON_ISLAND);
   const onIsland = await islandProbe(page, (pr: Probe) => pr.monsters());
-  expect(onIsland.sort()).toEqual(catalog.chemicals.map((c) => c.id).sort());
+  // Cloud Hill shows no monsters: its three gases stay in the collection.
+  expect(onIsland.sort()).toEqual(catalog.chemicals.map((c) => c.id).filter((id) => !['h2', 'n2', 'o2'].includes(id)).sort());
   await page.screenshot({ path: `${OUT}island-whole.png` });
 
   // Building click (projected from the live scene) opens the breeding room with a picture of every owned species.

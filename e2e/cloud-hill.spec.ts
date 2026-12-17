@@ -87,7 +87,7 @@ test('the pilot cat flies over the islands: a click opens its card, Escape close
   // Its clock is stood at a time when it is in front of the islands, clear of the HUD, so the click lands.
   await page.evaluate(() => { (window as { __catSeconds?: number }).__catSeconds = 18; });
   await page.waitForTimeout(800);
-  await clickAt(page, 'hit-cat-pilot');
+  await clickAt(page, 'hit-cloud-cat-pilot');
   const card = page.getByRole('dialog', { name: 'Mèo Phi Công' });
   await expect(card).toBeVisible();
   await page.keyboard.press('Escape');

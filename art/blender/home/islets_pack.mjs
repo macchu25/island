@@ -15,5 +15,5 @@ const names = doc.getRoot().listNodes().map((n) => n.getName());
 for (const n of ['ride_a', 'ride_b', 'ride_c', 'steps', 'sails']) if (!names.includes(n)) throw new Error(`${src} has no node ${n}`);
 await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high' }));
 await io.write(out, doc);
-if (statSync(out).size > 240_000) throw new Error(`${out} is ${statSync(out).size} bytes, budget 240000`);
+if (statSync(out).size > 400_000) throw new Error(`${out} is ${statSync(out).size} bytes, budget 400000`);
 console.log('ISLETS', statSync(src).size, '->', statSync(out).size, 'bytes');

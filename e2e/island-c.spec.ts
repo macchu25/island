@@ -306,7 +306,7 @@ test('island C: drags keep working at automatic quality (five drags over the fir
       const p = (window as unknown as { __island?: Probe }).__island;
       return p ? { n: p.monsters().length, drawn: p.frames() > 0 } : null;
     }), { timeout: 90_000, intervals: [250, 500, 1_000] })
-    .toEqual({ n: 6, drawn: true });
+    .toEqual({ n: STARTERS_ON_ISLAND, drawn: true });
 
   const t0 = Date.now();
   const levels: Array<number | null> = [await islandProbe(page, (pr: Probe) => pr.level())];
