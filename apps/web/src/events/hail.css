@@ -5,19 +5,22 @@
 }
 .event-launchers {
   position: absolute; pointer-events: auto; top: 22px; left: 50%; transform: translateX(-50%);
-  display:flex; gap:8px; white-space:nowrap;
+  display:flex; gap:8px; white-space:nowrap; width:calc(100% - 740px); flex-wrap:wrap; justify-content:center;
 }
 .hail-launch:hover { filter: brightness(1.08); }
 @media (max-width: 1930px) {
-  .event-launchers { left: calc(50% - 68px); gap: 5px; }
+  .event-launchers { left: calc(50% - 16px); gap: 5px; }
   .hail-launch { padding-inline: 7px; font-size:14px; }
 }
 @media (max-width: 1550px) {
-  .event-launchers { width:min(582px,calc(100% - 620px)); flex-wrap:wrap; justify-content:center; gap:6px; }
+  .event-launchers { width:min(680px,calc(100% - 740px)); gap:6px; }
   .hail-launch { padding-block:5px; }
 }
-@media (max-width: 1070px) {
-  .event-launchers { width:360px; }
+@media (max-width: 1120px) {
+  .event-launchers { left:16px; transform:none; top:112px; width:min(520px,calc(100% - 410px)); justify-content:start; }
+}
+@media (max-width: 690px) {
+  .event-launchers { top:172px; width:calc(100% - 32px); justify-content:center; }
 }
 .hail {
   position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;

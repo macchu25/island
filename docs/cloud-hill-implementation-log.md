@@ -47,7 +47,7 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 - [x] Dựng 15 cảnh 3D theo danh sách sự kiện. Có thể chọn bản đồ từ cửa sổ Mưa đá trên đảo chính trước khi bắt đầu lượt.
 - [x] Đặt 12 điểm bấm lên các tảng băng theo phép chiếu của camera. Đã xem ảnh 15 cảnh và kiểm tra bằng Chromium qua đợt hai.
-- [ ] Bổ sung cơ chế tương tác riêng cho 8 cảnh còn ở chế độ xem trước.
+- [ ] Bổ sung cơ chế tương tác riêng cho 6 cảnh còn ở chế độ xem trước.
 
 ## Bản luyện tập Siêu Bão Điện
 
@@ -106,7 +106,7 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 ## Bản luyện tập Mùa Tảo Nở Hoa
 
-- [x] Mở từ nút Mùa tảo nở hoa ở đảo chính hoặc chọn trong danh sách 15 bản đồ. Hiện có 7 bản luyện tập và 8 bản đồ xem trước.
+- [x] Mở từ nút Mùa tảo nở hoa ở đảo chính hoặc chọn trong danh sách 15 bản đồ. Đây là bản luyện tập thứ bảy.
 - [x] Dựng đầm san hô toàn màn hình với tia nắng dưới nước, vòm đá, san hô nhánh và san hô quạt, bọt biển, rong, sao biển, rùa và hai đàn cá. Chế độ giảm chuyển động giữ cảnh và cụm tảo đứng yên, kim đo vẫn chạy để canh lúc thả.
 - [x] Giữ chuột trên cụm tảo hoặc giữ phím cách để hút mẫu. Thả khi kim đi qua cung xanh. Sau khi bắt đầu hút có thể di chuột ra ngoài cụm tảo. Thả sớm, tràn bình hoặc để tảo trôi qua đều mất chuỗi.
 - [x] Mỗi ván có 8 đợt. Thời gian bắt đầu hút giảm từ 6,62 còn 4,03 giây. Cửa sổ thả đúng lúc thu hẹp từ khoảng 1,10 xuống 0,55 giây. Khi bắt đầu hút, đồng hồ chuyển sang đo thời gian bơm, kể cả nếu người chơi vừa kịp chạm cụm tảo.
@@ -133,3 +133,13 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 - [x] Đồng bộ độ cao, vùng mục tiêu, thời gian và tỉ lệ thu mẫu với chuyến bay. Thanh tiến độ có vạch ở ngưỡng 60%.
 - [x] Xem trực tiếp ở 1280 × 720, 1680 × 800 và khung xem trước hẹp. Lái máy bay bằng chuột, thu HNO₃ với 68% thời gian trong dải, được 10 điểm khi chuyển chặng và thoát bằng Esc.
 - [x] TypeScript và 4 bài kiểm thử Mây Tầng Bình Lưu đạt. Kiểm tra vị trí mẫu, thời điểm vào và ra khỏi dải, ngưỡng 60% và chuyến bay đủ 8 chặng.
+
+## Bản luyện tập Đêm Không Trăng
+
+- [x] Vào từ nút Đêm không trăng trên đảo chính hoặc trong danh sách sự kiện. Hiện có 9 bản luyện tập và 6 bản đồ xem trước.
+- [x] Dựng hồ đêm toàn màn hình với dải Ngân Hà, rừng thông, vòm đá, nhà gác, cầu tàu và thuyền. Đèn hải đăng quét qua ba phao rồi chạm mặt nước. Mặt hồ phản chiếu ánh đèn và bờ đá.
+- [x] Bấm vào phao hoặc dùng phím 1–3 khi vòng chuyển xanh sau khi ánh đèn rời đi. Có 5 lượt quét luân phiên hai chiều. Thời gian thu mỗi mẫu giảm từ 1,54 xuống 0,82 giây. Đồng hồ tạm dừng khi ẩn thẻ trình duyệt.
+- [x] Mỗi lượt có hai mẫu N₂O₅ và một mẫu NO₃•, lần lượt 10 và 100 điểm cơ bản. Mẫu hiếm đổi phao qua mỗi lượt. Hệ số tăng 0,5 sau mỗi hai mẫu liên tiếp, tối đa 2,5. Bấm sớm, bấm lúc đang chiếu hoặc bỏ lỡ sẽ mất chuỗi.
+- [x] Xem cảnh trên desktop và khung hẹp. Đã sửa khe sáng trên dãy núi và dịch thuyền ra khỏi phần cầu tàu che khuất. Đã chơi hết 5 lượt, thu 2 N₂O₅ và 1 NO₃•, kiểm tra kỷ lục 170 điểm sau khi tải lại và chuyển sang Mây Tầng Bình Lưu.
+- [x] TypeScript và 44 bài Vitest trong 9 tệp sự kiện đạt. Bốn bài mới cho hồ đêm kiểm tra hướng quét, thời điểm lấy mẫu, ngăn bấm lặp, xử lý trễ khung hình và tổng kết 15 mẫu.
+- [ ] Lịch thi theo mùa, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.

@@ -103,7 +103,8 @@ Server ghi nhận lượt chơi, điểm, mẫu đã lấy và thời điểm k�
 
 - [x] Đêm Cực Quang Đỏ có bản luyện tập quét tín hiệu ở đài thiên văn.
 - [ ] Đêm Cực Quang Đỏ có lịch theo mùa, lượt thi và thẻ mẫu do máy chủ cấp.
-- [ ] Đêm Không Trăng.
+- [x] Đêm Không Trăng có bản luyện tập thu N₂O₅ và NO₃• tại ba phao sau mỗi lượt quét của hải đăng.
+- [ ] Đêm Không Trăng có lịch thi theo mùa, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
 - [x] Mùa Tảo Nở Hoa có bản luyện tập lấy mẫu từ 8 cụm tảo trôi trong đầm san hô.
 - [ ] Mùa Tảo Nở Hoa có lịch thi theo mùa, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
 - [ ] Vụ Phun Trào Trên Mây.

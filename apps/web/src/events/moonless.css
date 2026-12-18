@@ -1,0 +1,84 @@
+.hail[data-night=true] {
+  background:#07152f; color:#edf9ff; font-family:var(--map-font,'Segoe UI',system-ui,sans-serif);
+}
+.hail[data-night=true] :is(header > *,footer,.hail-score) {
+  color:#fcf3d9; background:linear-gradient(135deg,#152c43f5,#09172ef5);
+  border:1px solid #d2b577; border-radius:15px;
+  box-shadow:0 5px 17px #04091873,inset 0 2px #d9eeff18;
+}
+.hail[data-night=true] header button {
+  color:#ffebbb; background:#19394e; border:1px solid #d7b87f;
+}
+.hail[data-night=true] :is(small,footer p) { color:#bce1ed; letter-spacing:0; }
+.hail[data-night=true] option { background:#142941; }
+.hail[data-night=true] footer { bottom:2.65vh; padding:12px 18px; }
+.hail[data-night=true] footer:not(:has(button)) { text-align:center; }
+.hail[data-night=true] footer button {
+  background:linear-gradient(#ffdfa1,#f5ae54); color:#3e2419; white-space:nowrap;
+  border:1px solid #ffe6b2; border-radius:10px; box-shadow:inset 0 1px #fff4cb,0 3px #975021;
+}
+.hail[data-night=true] footer button:hover { filter:brightness(1.12); }
+.night-field { position:absolute; inset:0; pointer-events:none; user-select:none; }
+.hail-field .night-buoy {
+  --ink:#aed8f4; --size:clamp(72px,min(12.6vh,14vw),142px);
+  pointer-events:auto; touch-action:manipulation; width:var(--size); height:var(--size);
+  outline-offset:4px; color:var(--ink); text-shadow:none; font-size:clamp(13px,1.82vh,19px);
+}
+.hail-field .night-buoy:enabled:is(:hover,:focus-visible) {
+  background:radial-gradient(circle,transparent 35%,#c4faff1c 57%,transparent 72%);
+  outline:1px solid currentColor;
+}
+.night-buoy svg {
+  position:absolute; inset:0; width:100%; height:100%;
+  filter:drop-shadow(0 0 4px #0f1e35);
+}
+.night-ring { display:none; }
+.night-name,.night-cue,.night-buoy strong {
+  position:absolute; left:50%; transform:translateX(-50%); display:flex; align-items:center;
+  border:1px solid currentColor; border-radius:15px; white-space:nowrap; background:#091b30f2;
+  padding:2px 9px; line-height:1.38; box-shadow:0 2px 7px #03112985;
+}
+.night-name { top:0; transform:translate(-50%,-61%); color:#effbff; }
+.night-buoy[data-rare-night=true] .night-name { color:#ffd991; }
+.night-buoy[data-rare-night=true] .night-name::before { content:'✦'; margin-right:4px; }
+.night-cue { top:84%; padding-left:3px; gap:5px; }
+.night-cue b {
+  display:grid; place-items:center; background:var(--ink); color:#0a1b31;
+  width:1.47em; height:1.47em; border-radius:50%; font-variant-numeric:tabular-nums;
+}
+.night-cue span { display:none; }
+[data-phase=waiting] .night-cue span:nth-of-type(1),
+[data-phase=lit] .night-cue span:nth-of-type(2),
+[data-phase=ready] .night-cue span:nth-of-type(3) { display:inline; }
+.hail-field .night-buoy[data-phase=lit] { --ink:#ffca65; }
+.hail-field .night-buoy[data-phase=ready] { --ink:#79ffd0; }
+[data-phase=ready] .night-ring { display:block; stroke-dasharray:var(--remaining,1) 1; }
+[data-phase=ready] .night-cue { background:var(--ink); color:#062d2a; border-color:#ebfff7; }
+[data-phase=ready] .night-cue b { background:#093836; color:var(--ink); }
+[data-phase=ready] svg { filter:drop-shadow(0 0 6px #09f9b8); }
+.night-buoy strong {
+  bottom:88%; font-size:1.13em; color:#ffc9aa; padding:4px 12px;
+  animation:night-sample .3s ease-out;
+}
+.night-buoy strong[data-hit=true] { color:#82ffe2; box-shadow:0 0 22px #09d3c882; }
+@keyframes night-sample { from { opacity:.3; transform:translate(-50%,18px) scale(.73); } }
+@media (prefers-reduced-motion:reduce) { .night-buoy strong { animation:none; } }
+@media (max-height:760px) {
+  .hail[data-night=true] footer { bottom:1.5vh; padding-block:7px; }
+}
+@media (max-width:960px) {
+  .hail[data-night=true] header { inset:12px 12px auto; }
+  .hail[data-night=true] header > * { padding:7px 10px; }
+  .hail[data-night=true] header button { width:39px; height:39px; }
+  .hail[data-night=true] h2 { font-size:16px; }
+  .hail[data-night=true] select { max-width:31vw; font-size:12px; }
+  .hail[data-night=true] .hail-score { top:82px; padding:5px 12px; gap:9px; font-size:13px; }
+  .hail[data-night=true] footer { white-space:normal; padding:8px 11px; gap:12px; font-size:14px; }
+  .hail[data-night=true] footer p { font-size:12px; }
+  .hail[data-night=true] footer button { padding-inline:10px; }
+}
+@media (max-width:540px) {
+  .hail[data-night=true] footer { flex-direction:column; text-align:center; gap:6px; }
+  .hail[data-night=true] footer button { padding-block:5px; }
+  .night-buoy strong { font-size:12px; padding-inline:5px; }
+}

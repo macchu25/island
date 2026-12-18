@@ -5,6 +5,7 @@ import { observatory } from './observatory';
 import { bayTerrain } from './windBay';
 import { mistCoast } from './mistCoast';
 import { coralReef } from './reef';
+import { nightHarbour } from './nightHarbour';
 import { details } from './details';
 import { Batch, randomSequence, TAU, type Point } from '../cloud/geometry';
 
@@ -17,7 +18,7 @@ export const maps = [
   ['Sương Iodine','Vịnh sương · CH₃I','#65579e','#dbacf1','#f782da'],
   ['Mùa Tảo Nở Hoa','Đầm san hô · CHBr₃, CH₂Br₂','#075f72','#48ba84','#96ff87'],
   ['Mây Tầng Bình Lưu','Đỉnh băng · HNO₃·3H₂O, HNO₃','#819ee2','#fffaff','#76f7ff'],
-  ['Đêm Không Trăng','Hồ trăng khuyết · NO₃•, N₂O₅','#091839','#344373','#90e1ff'],
+  ['Đêm Không Trăng','Hồ hải đăng · NO₃•, N₂O₅','#091839','#344373','#90e1ff'],
   ['Rừng Hô Hấp','Thung lũng thông · Isoprene, α-pinene, methanol','#176d71','#9cc958','#ffdb55'],
   ['Tuần Lễ Khí Hiếm','Đảo quang phổ · Ne, He, Kr, Xe','#123567','#375481','#77fce3'],
   ['Vụ Phun Trào Trên Mây','Vành đai tro · HCl, HF, sulfate','#522940','#423849','#ff692e'],
@@ -32,6 +33,7 @@ export const floes: Point[] = Array.from({ length: 12 }, (_, i) =>
     -2.65 + Math.floor(i / 4) * 3.15 + (i % 2 ? .26 : -.12)]);
 
 export function terrain(index: number, melt = new Batch()) {
+  if(index===8) return nightHarbour().geometry;
   if(index===6) return coralReef();
   if(index===5) return mistCoast().geometry;
   if(index===4) return bayTerrain();
@@ -105,15 +107,6 @@ export function terrain(index: number, melt = new Batch()) {
       isle(9*Math.sin(a),6*Math.cos(a),.75+random()*.7);
       crystal(9*Math.sin(a),6*Math.cos(a),.5+random());
     }
-  } else if(index===8) {
-    for(let i=0;i<23;i++) {
-      const a=i*.205;
-      const x=7*Math.cos(a),z=5*Math.sin(a);
-      isle(x,z,1.55);
-      crystal(x,z,1+random()*2);
-    }
-    isle(0,0,2.7);
-    arch(0,0,2,light);
   } else if(index===12) {
     for(let i=0;i<35;i++) {
       const x=random()*20-10,z=random()*12-6;

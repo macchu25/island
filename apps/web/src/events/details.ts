@@ -100,15 +100,6 @@ export function details(b: Batch, index: number, glow: string) {
       path([x,.56,z+1],[x-s*2,.24,z+5]);
     }
   }
-  if(index===8) {
-    rim(0,.13,0,2.43,brass);
-    for(let i=0;i<16;i++) {
-      const a=i*TAU/16;
-      b.box(polar(0,.17,0,2.22,a),[.32,.07,.12],ivory,[0,-a,0]);
-    }
-    shrine(0,0,.12);
-    path([0,.22,2],[0,.22,6]);
-  }
   if(index===12) {
     for(let i=0;i<90;i++) {
       const x=rand()*23-11.5,z=rand()*15-7.5;
