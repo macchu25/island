@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { bandAt, CLOUD_SAMPLES, coverage, finishLeg, fly, landed, LEGS, newFlight, nextLeg,
-  REQUIRED, startFlight, type CloudRun, type Flight } from './stratosphere';
+import { bandAt, clampHeight, CLOUD_SAMPLES, coverage, ENTRY, EXIT, finishLeg, fly, landed, LEGS, newFlight, nextLeg,
+  REPORT_MS, REQUIRED, startFlight, type CloudRun, type Flight } from './stratosphere';
 import type { StratoScene } from './stratosphereScene';
 import './stratosphere.css';
 
@@ -24,7 +24,7 @@ export function useStratosphere(player:string){
   useEffect(()=>{
     if(!run?.result)return;
     if(!finished){
-      const timer=window.setTimeout(()=>setRun(nextLeg(run)),1350);
+      const timer=window.setTimeout(()=>setRun(nextLeg(run)),REPORT_MS);
       return ()=>clearTimeout(timer);
     }
     if(run.score<=best)return;
@@ -39,6 +39,9 @@ type Event=ReturnType<typeof useStratosphere>;
 export function StratosphereField({run,setRun,flight}:Event){
   const field=useRef<HTMLDivElement>(null);
   const meter=useRef<HTMLDivElement>(null);
+  const altitude=useRef<HTMLElement>(null);
+  const collected=useRef<HTMLElement>(null);
+  const phase=useRef<HTMLSpanElement>(null);
   const leg=run?.legs[run.index];
   useLayoutEffect(()=>{
     if(!run||!leg||run.result)return;
@@ -69,16 +72,28 @@ export function StratosphereField({run,setRun,flight}:Event){
       last=performance.now();
       if(document.hidden){flight.up=false;flight.down=false;}
     }
-    function update(now:number){
+    const update=(now:number)=>{
       const dt=document.hidden?0:Math.min(.1,Math.max(0,(now-last)/1000));
       last=now;
       if(dt>0)fly(flight,leg,dt);
       const amount=coverage(flight,leg);
-      root.style.setProperty('--cloud-coverage',(amount/REQUIRED*100)+'%');
-      root.dataset.inside=String(Math.abs(flight.y-bandAt(leg,flight.seconds/leg.duration))<=leg.radius);
+      const progress=flight.seconds/leg.duration;
+      const target=bandAt(leg,progress);
+      root.style.setProperty('--cloud-coverage',(amount*100)+'%');
+      root.style.setProperty('--time-left',String(1-progress));
+      root.dataset.inside=String(Math.abs(flight.y-target)<=leg.radius);
+      const display=(el:HTMLElement|null,text:string)=>{
+        if(el && el.textContent!==text)el.textContent=text;
+      };
+      display(collected.current,Math.floor(amount*100+1e-6)+'%');
+      display(altitude.current,((1-flight.y)*10+7.5).toFixed(1)+' km');
+      display(phase.current,progress<ENTRY?'Tiếp cận':progress>=EXIT?'Đã qua':amount>=REQUIRED?'Đủ mẫu':'Thu mẫu');
       if(meter.current){
-        const travel=(flight.y-.215)/.552;
-        meter.current.style.setProperty('--pointer-top',(49+travel*Math.max(0,meter.current.clientHeight-98))+'px');
+        const scale=Math.max(0,meter.current.clientHeight-98)/.552;
+        const y=(height:number)=>49+(clampHeight(height)-.215)*scale;
+        meter.current.style.setProperty('--pointer-top',y(flight.y)+'px');
+        meter.current.style.setProperty('--band-top',y(target-leg.radius)+'px');
+        meter.current.style.setProperty('--band-height',(y(target+leg.radius)-y(target-leg.radius))+'px');
       }
       if(flight.seconds>=leg.duration&&!settled){
         settled=true;
@@ -88,7 +103,7 @@ export function StratosphereField({run,setRun,flight}:Event){
         return;
       }
       frame=requestAnimationFrame(update);
-    }
+    };
     window.addEventListener('keydown',keydown);
     window.addEventListener('keyup',keyup);
     window.addEventListener('pointermove',pointer);
@@ -112,29 +127,23 @@ export function StratosphereField({run,setRun,flight}:Event){
   },[run,leg]);
 
   if(!run||!leg)return null;
-  const percent=Math.round(coverage(flight,leg)*100);
   return <div ref={field} className="strato-field" data-inside="false" data-result={run.result||''}>
-    {!run.result&&<div className="strato-clock" style={{animationDuration:leg.duration+'s'}}/>}
+    {!run.result&&<div className="strato-clock"/>}
     {!run.result&&<div className="strato-guideline" aria-hidden="true"/>}
     {!run.result&&<div className="strato-specimen" data-sample={leg.sample}
       style={{left:'var(--specimen-x)',top:'var(--specimen-y)'}}>
-      <svg aria-hidden="true" viewBox="0 0 64 64">
-        <path d="M32 4 54 21 45 52 32 60 18 51 9 22Z"/>
-        <path d="m32 4 2 29-16 18M34 33l20-12m-20 12 11 19M9 22l25 11"/>
-        <circle cx="32" cy="33" r="5"/>
-      </svg>
       <b>{CLOUD_SAMPLES[leg.sample]}</b>
     </div>}
     <div ref={meter} className="strato-meter" aria-hidden="true">
       <i className="strato-meter-pointer"/>
-      <span>ĐỘ CAO</span><b>CAO</b><em>TẦNG MÂY</em><b>THẤP</b>
-      <small>{Math.round((1-flight.y)*10+7.5)} km</small>
+      <span>ĐỘ CAO</span><b>CAO</b><b>THẤP</b>
+      <small ref={altitude}/>
     </div>
     {run.result&&<div className="strato-result" role="status"
       data-result={run.result}>{run.result==='hit'?'+'+run.gain+' · '+CLOUD_SAMPLES[leg.sample]
         :'Lệch khỏi dải mây · mất chuỗi'}</div>}
-    {!run.result&&<div className="strato-coverage" aria-label={'Thời gian trong dải mây '+percent+'%'}>
-      <span>Thu mẫu</span><i><b/></i><strong>{percent}%</strong>
+    {!run.result&&<div className="strato-coverage">
+      <span ref={phase}/><i><b/><em style={{left:REQUIRED*100+'%'}}/></i><strong ref={collected}/>
     </div>}
   </div>;
 }

@@ -57,20 +57,18 @@
   transform-origin: left;
   background: linear-gradient(90deg, #e6fbff, #78e8ff 48%, #fff0bc);
   box-shadow: 0 1px 10px #a5eeff9c;
-  animation: strato-drain linear both;
-  animation-duration: var(--strato-duration, 6.7s);
+  transform: scaleX(var(--time-left, 1));
 }
-@keyframes strato-drain { to { transform: scaleX(0); opacity: .35; } }
 .strato-guideline {
   position: absolute;
   top: var(--band-y, 50%);
   left: clamp(160px, 18vw, 270px);
   right: 7%;
-  height: 1px;
+  height: 2px;
   transform: translateY(-50%);
-  opacity: .46;
+  opacity: .86;
   background: repeating-linear-gradient(90deg, #e7fbff 0 11px, transparent 11px 22px);
-  filter: drop-shadow(0 0 5px #c5f4ff);
+  filter: drop-shadow(0 1px 1px #074079) drop-shadow(0 -1px 2px #17366c);
 }
 .strato-guideline::before, .strato-guideline::after {
   content: '';
@@ -89,7 +87,7 @@
   height: 2px;
   opacity: .93;
   background: linear-gradient(90deg, transparent, #cafff3, #ffffff, #b2ffef, transparent);
-  filter: drop-shadow(0 0 5px #7affd9) drop-shadow(0 0 15px #62eacd);
+  filter: drop-shadow(0 1px 1px #125778) drop-shadow(0 0 5px #27d4b4);
 }
 .strato-specimen {
   position: absolute;
@@ -106,19 +104,6 @@
   transition: color .28s, filter .28s;
   animation: strato-crystal-float 2.8s ease-in-out infinite alternate;
 }
-.strato-specimen svg { width: clamp(48px, 8vh, 79px); overflow: visible; }
-.strato-specimen svg path:first-child {
-  fill: #c5f6ff42;
-  stroke: #efffff;
-  stroke-width: 1.6;
-}
-.strato-specimen svg path:nth-child(2) {
-  fill: none;
-  stroke: #d5fbff;
-  stroke-width: 1.3;
-  stroke-linecap: round;
-}
-.strato-specimen svg circle { fill: #fff; filter: drop-shadow(0 0 5px #fff); }
 .strato-specimen b {
   padding: 3px 11px;
   border: 1px solid #d2f6ffb5;
@@ -131,8 +116,6 @@
   backdrop-filter: blur(6px);
 }
 .strato-field [data-sample="1"] { color: #ffead3; filter: drop-shadow(0 0 11px #ffd38a); }
-.strato-field [data-sample="1"] svg path:first-child { fill: #fff3d65e; stroke: #fff0c6; }
-.strato-field [data-sample="1"] svg path:nth-child(2) { stroke: #fff2d6; }
 .strato-field [data-sample="1"] b { border-color: #ffe3a6; color: #fff0cb; }
 @keyframes strato-crystal-float { to { transform: translate(-50%, calc(-50% - 7px)); } }
 
@@ -167,14 +150,14 @@
   position: absolute;
   left: 24px;
   right: 21px;
-  top: 46%;
-  height: 8%;
+  top: var(--band-top);
+  height: var(--band-height);
   border: 1px solid #e9ffffae;
   border-radius: 6px;
   background: linear-gradient(90deg, #b9fbff27, #b3f8ff68, #f1ffff38);
   box-shadow: 0 0 13px #b1faff77;
 }
-.strato-meter span, .strato-meter em, .strato-meter small {
+.strato-meter span, .strato-meter small {
   position: absolute;
   white-space: nowrap;
 }
@@ -197,15 +180,6 @@
 }
 .strato-meter b:nth-of-type(1) { top: 51px; }
 .strato-meter b:nth-of-type(2) { bottom: 51px; }
-.strato-meter em {
-  top: 49%;
-  left: 43px;
-  color: #bdfbff;
-  font-size: 8px;
-  font-style: normal;
-  font-weight: 850;
-  letter-spacing: .075em;
-}
 .strato-meter small {
   right: 12px;
   bottom: 13px;
@@ -260,7 +234,16 @@
   backdrop-filter: blur(9px);
 }
 .strato-coverage span { color: #e2eef1; font-size: 11px; font-weight: 800; letter-spacing: .075em; }
-.strato-coverage > i { height: 6px; overflow: hidden; border-radius: 9px; background: #dce8ef42; }
+.strato-coverage > i { position: relative; height: 6px; border-radius: 9px; background: #dce8ef42; }
+.strato-coverage > i em {
+  position: absolute;
+  top: -3px;
+  height: 12px;
+  width: 2px;
+  border-radius: 2px;
+  background: #fff4b5;
+  box-shadow: 0 0 3px #593e31;
+}
 .strato-coverage > i b {
   display: block;
   width: var(--cloud-coverage, 0%);
@@ -301,7 +284,7 @@
   .hail[data-strato=true] footer { bottom: 14px; padding: 9px 12px; max-width: calc(100% - 24px); gap: 10px; }
   .hail[data-strato=true] footer p { font-size: 12px; }
   .strato-meter { left: 12px; width: 82px; height: min(31vh, 280px); }
-  .strato-meter b, .strato-meter em { left: 38px; }
+  .strato-meter b { left: 38px; }
   .strato-guideline { left: 112px; }
   .strato-coverage { right: 12px; bottom: 126px; grid-template-columns: auto 90px auto; gap: 6px; min-width: 0; padding: 8px; }
   .strato-coverage span { font-size: 9px; }
@@ -314,7 +297,6 @@
   .hail[data-strato=true] select { max-width: 132px; font-size: 11px; }
   .strato-meter { top: 54%; height: 225px; width: 70px; }
   .strato-meter span { font-size: 8px; }
-  .strato-meter em { max-width: 34px; white-space: normal; line-height: 1.15; }
   .strato-meter small { right: 7px; bottom: 9px; font-size: 10px; }
   .strato-coverage { bottom: 156px; }
   .hail[data-strato=true] .hail-score { bottom: 118px; }
@@ -330,5 +312,5 @@
   .strato-meter { height: min(38vh, 260px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .strato-specimen, .strato-clock, .strato-result { animation: none; }
+  .strato-specimen, .strato-result { animation: none; }
 }

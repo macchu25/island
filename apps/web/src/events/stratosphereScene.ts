@@ -1,156 +1,14 @@
-import { AdditiveBlending, BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute,
-  FogExp2, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, Scene, ShaderMaterial,
-  SphereGeometry, Vector3, type WebGLRenderer } from 'three';
-import { at, Batch, randomSequence } from '../cloud/geometry';
+import { BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, Group, HemisphereLight,
+  Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3, type WebGLRenderer } from 'three';
+import { Batch } from '../cloud/geometry';
+import { dawnClouds } from './stratoClouds';
 import { bandAt, ENTRY, EXIT, PLANE_X, type Flight, type Leg } from './stratosphere';
 
 export type StratoScene={updateLeg:(leg:Leg|null)=>void;dispose:()=>void};
 
-const cloudNoise=`
-  float hash(vec2 p){
-    vec3 q=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));
-    q+=dot(q,q.yzx+33.33);
-    return fract((q.x+q.y)*q.z);
-  }
-  float noiseAt(vec2 p){
-    vec2 i=floor(p),u=fract(p);
-    u=u*u*(3.-2.*u);
-    return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),
-      mix(hash(i+vec2(0.,1.)),hash(i+1.),u.x),u.y);
-  }
-  float cloudFbm(vec2 p){
-    return .55*noiseAt(p)+.29*noiseAt(p*2.13)+.16*noiseAt(p*4.61);
-  }
-`;
-
-function dawnSky(){
-  const material=new ShaderMaterial({
-    depthTest:false,depthWrite:false,uniforms:{aspect:{value:1},seconds:{value:0}},
-    vertexShader:`
-      varying vec2 uvScreen;
-      void main(){uvScreen=vec2(uv.x,1.-uv.y);gl_Position=vec4(position.xy,1.,1.);}
-    `,
-    fragmentShader:`
-      varying vec2 uvScreen;
-      uniform float aspect,seconds;
-      ${cloudNoise}
-      void main(){
-        vec2 p=vec2((uvScreen.x-.72)*aspect,uvScreen.y);
-        float haze=exp(-length(p-vec2(0.,.245))*8.4);
-        vec3 sky=mix(vec3(.036,.096,.216),vec3(.18,.43,.61),smoothstep(.07,.84,uvScreen.y));
-        sky=mix(sky,vec3(.973,.648,.516),.75*smoothstep(.04,.37,uvScreen.y));
-        sky+=vec3(.25,.275,.23)*haze;
-        vec2 c=vec2(uvScreen.x*aspect,uvScreen.y);
-        float n=cloudFbm(c*vec2(5.,13.)+vec2(seconds*.004,0.));
-        sky=mix(sky,vec3(.82,.82,.91),.24*smoothstep(.61,.82,n)*smoothstep(.3,.87,uvScreen.y));
-        sky+=vec3(1.,.79,.48)*exp(-length(p-vec2(0.,.245))*24.)*.15;
-        float sun=length(vec2(p.x,p.y-.246));
-        sky=mix(sky,vec3(1.,.914,.73),1.-smoothstep(.021,.023,sun));
-        sky+=vec3(.36,.22,.18)*exp(-abs(p.y-.247)*42.)*(1.-smoothstep(.15,.77,abs(p.x)));
-        gl_FragColor=vec4(sky,1.);
-      }
-    `,
-  });
-  const mesh=new Mesh(new PlaneGeometry(2,2),material);
-  mesh.frustumCulled=false;mesh.renderOrder=-20;
-  return mesh;
-}
-
-function atmosphericDeck(){
-  const geometry=new PlaneGeometry(270,150,1,1);
-  const material=new ShaderMaterial({
-    transparent:true,depthWrite:false,side:DoubleSide,
-    uniforms:{time:{value:0},colorA:{value:new Color('#fff4e4')},colorB:{value:new Color('#c8e7f5')}},
-    vertexShader:`
-      varying vec3 world;
-      void main(){vec4 v=modelMatrix*vec4(position,1.);world=v.xyz;gl_Position=projectionMatrix*viewMatrix*v;}
-    `,
-    fragmentShader:`
-      varying vec3 world;
-      uniform float time;
-      uniform vec3 colorA,colorB;
-      ${cloudNoise}
-      void main(){
-        vec2 p=world.xz;
-        vec2 warp=vec2(cloudFbm(p*.035+vec2(time*.004,0.)),cloudFbm(p*.03+vec2(0.,time*.003)));
-        float n=.71*cloudFbm(p*.072+warp*2.)+.29*cloudFbm(p*.19-warp);
-        float shore=1.-smoothstep(.008,.18,abs(n-.525+(.5-cloudFbm(p*.021))* .08));
-        float blanket=smoothstep(.424,.55,n);
-        float cloud=max(blanket,shore*.79);
-        vec3 tint=mix(colorB,colorA,clamp(.35+.6*cloudFbm(p*.026),0.,1.));
-        float silver=smoothstep(.5,.76,cloudFbm(p*.15+time*.002));
-        tint=mix(tint,vec3(.95,.83,.81),silver*.48);
-        float alpha=cloud*smoothstep(.03,.22,cloudFbm(p*.11+warp));
-        gl_FragColor=vec4(tint,alpha*.84);
-      }
-    `,
-  });
-  const deck=new Mesh(geometry,material);
-  deck.rotation.x=-Math.PI/2;
-  deck.position.set(0,-4,-54);
-  deck.renderOrder=-4;
-  return deck;
-}
-
-function cloudBanks(){
-  const puffData:[{position:Vector3;scale:Vector3;rotation:number;color:Color}[],
-    {position:Vector3;scale:Vector3;rotation:number;color:Color}[]]=[[],[]];
-  const materials=[
-    new MeshStandardMaterial({side:DoubleSide,roughness:1,transparent:true,opacity:.96}),
-    new MeshStandardMaterial({side:DoubleSide,roughness:1,transparent:true,opacity:.76}),
-  ];
-  const rng=randomSequence(74821);
-  const clusters=[
-    {center:[0,.35,-10] as const,rx:20,rz:17,count:86},
-    {center:[0,1.15,-24] as const,rx:29,rz:23,count:102},
-    {center:[0,2.45,-40] as const,rx:37,rz:28,count:96},
-    {center:[0,4.7,-44] as const,rx:39,rz:30,count:38},
-  ];
-  for(const c of clusters) for(let i=0;i<c.count;i++){
-    const a=rng()*Math.PI*2,u=Math.sqrt(rng());
-    const x=c.center[0]+Math.cos(a)*u*c.rx;
-    const z=c.center[2]+Math.sin(a)*u*c.rz;
-    const y=c.center[1]+(rng()-.5)*(c.center[1]<2?1.1:2.2);
-    const r=.88+rng()*1.42;
-    const colors=c.center[1]<2?['#fcf7ee','#fffdf3','#e0edf5','#f5eee8','#d5e8f3']:
-      ['#f7f0ed','#e4edf5','#d9e6f1','#fff8f0'];
-    const paletteColor=new Color(colors[Math.floor(rng()*colors.length)]!);
-    const layer=puffData[c.center[1]<2?0:1]!;
-    layer.push({position:new Vector3(x,y,z),
-      scale:new Vector3(r*(1.14+rng()*.7),r*(.55+rng()*.3),r*(.88+rng()*.66)),
-      rotation:rng()*Math.PI*2,color:paletteColor});
-  }
-  const puffGeometry=new SphereGeometry(1,12,9);
-  const vertices=puffGeometry.getAttribute('position');
-  for(let i=0;i<vertices.count;i++){
-    const p=new Vector3().fromBufferAttribute(vertices,i);
-    const bump=.032*Math.sin(p.x*8.2+p.z*5.4)*Math.cos(p.y*6.8-p.x*3.2)
-      +.016*Math.sin(p.z*12.+p.y*7.1);
-    vertices.setXYZ(i,p.x*(1+bump),p.y*(1+bump),p.z*(1+bump));
-  }
-  puffGeometry.computeVertexNormals();
-  const dummy=new Object3D();
-  return puffData.map((layer,i)=>{
-    const mesh=new InstancedMesh(puffGeometry,materials[i]!,layer.length);
-    layer.forEach((puff,j)=>{
-      dummy.position.copy(puff.position);
-      dummy.scale.copy(puff.scale);
-      dummy.rotation.set(.03*Math.sin(j*2.1),puff.rotation,.025*Math.cos(j*1.7));
-      dummy.updateMatrix();
-      mesh.setMatrixAt(j,dummy.matrix);
-      mesh.setColorAt(j,puff.color);
-    });
-    mesh.instanceMatrix.needsUpdate=true;
-    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-    mesh.computeBoundingSphere();
-    return mesh;
-  });
-}
-
 function crystal(sample:number){
   const g=new BufferGeometry(),p:number[]=[],color=new Color();
-  const palettes=sample===1?['#eaffff','#b9eeff','#faffff']:['#dffbff','#c1f1f1','#faffff'];
+  const palettes=sample===1?['#fff2bf','#f09039','#ffcf6e']:['#a8ebff','#2698be','#7acff7'];
   // Eight long cut facets around a pale ice core, with sharp glacial tips.
   const sections:[[number,number,number,number],[number,number,number,number],[number,number,number,number],[number,number,number,number]]=
     [[0,-.52,.14,.12],[0,-.21,.29,.23],[.032,.26,.22,.18],[.074,.61,.035,.03]];
@@ -175,54 +33,47 @@ function crystal(sample:number){
   return g;
 }
 
-function ribbonCloud(){
-  const b=new Batch(),rng=randomSequence(2271);
-  for(let i=0;i<23;i++){
-    const x=(i-11)*.43,y=.18*Math.sin(i*.78),z=.41*Math.cos(i*.44);
-    const r=.35+rng()*.28;
-    b.rock([x,y,z],[r*1.52,r*.59,r*.96],
-      i%4===0?'#eaf7ff':i%2?'#f4f7fc':'#fff8ef',rng()*.18,true);
-  }
-  return b.finish();
-}
-
 // A compact, braced two-wing survey biplane with a radial engine and a
 // geared propeller. Each colour family stays in one draw call.
 function airplane(){
   const red=new Batch(),cream=new Batch(),trim=new Batch(),brass=new Batch();
   red.box([-.18,.45,0],[1.64,.105,5.05],'#ce4b38');
   red.box([-.18,-.34,0],[1.54,.092,4.36],'#d95a43');
-  red.box([-.82,.73,0],[.55,.07,1.34],'#bd473b');
-  red.box([-.78,-.56,0],[.53,.06,1.38],'#ce4b38');
-  red.box([-1.02,-.04,0],[.55,.068,2.11],'#cf4e43');
-  red.box([-1.31,-.04,0],[.62,.055,.62],'#ce4b43');
+  // Tailplane, fin and cream rudder stripe.
+  red.box([-1.59,.03,0],[.58,.072,1.84],'#cc382b');
+  red.rock([-1.64,.31,0],[.36,.48,.065],'#cc382b',0,true);
+  cream.box([-1.64,.48,0],[.6,.083,.13],'#ffdfb1');
   // Engine cowling and the long cloth-covered fuselage.
   red.rock([1.03,.01,0],[.47,.43,.43],'#b84331',0,true);
   red.rock([-.1,.015,0],[1.9,.33,.315],'#b84a37',0,true);
   red.rock([-.74,.02,0],[.62,.251,.276],'#923d3b',0,true);
+  trim.rock([-.98,.209,0],[.33,.206,.247],'#3c3540',0,true);
+  brass.rock([-1.04,.34,0],[.156,.15,.15],'#dda65a',0,true);
   // Tapered rounded wing tips and the cockpit combing.
   for(const s of [-1,1]){
     red.box([-.18,.45,s*2.47],[1.45,.09,.13],'#ba4034',[0,0,-s*.035]);
     red.box([-.18,-.34,s*2.12],[1.33,.08,.13],'#c34338');
-    cream.box([-.61,.502,s*1.92],[.18,.018,.86],'#ffdeaa');
-    cream.box([-.61,-.289,s*1.69],[.17,.016,.72],'#ffdfb3');
+    cream.box([-.18,.452,s*2.11],[1.656,.113,.21],'#ffdeaa');
+    cream.box([-.18,.452,s*1.87],[1.656,.113,.07],'#ffdeaa');
+    cream.box([-.18,-.34,s*1.88],[1.552,.1,.205],'#ffdfb3');
+    trim.box([-.78,.508,s*1.61],[.024,.012,1.62],'#913425');
+    brass.box([.614,.508,s*1.32],[.03,.012,2.17],'#ffc078');
     // Interplane struts, paired in swept-forward bays.
-    for(const z of [s*1.18,s*2.22]){
+    for(const z of [s*1.18,s*2.08]){
       trim.beam([-.78,-.31,z],[.05,.42,z],.054,'#433c46');
-      trim.beam([.04,-.31,z],[.78,.42,z],.045,'#56424a');
+      trim.beam([.04,-.31,z],[.58,.42,z],.045,'#56424a');
     }
-    trim.beam([-.95,-.1,s*.28],[-.49,.71,s*.27],.035,'#f6dcae');
-    trim.beam([-.4,-.31,s*.29],[.1,.76,s*.31],.034,'#f6dcae');
-    trim.beam([-1.13,-.11,s*.27],[-.71,.75,s*.28],.031,'#544044');
+    trim.beam([-.95,-.1,s*.28],[-.49,.45,s*.27],.035,'#f6dcae');
+    trim.beam([-.4,-.31,s*.29],[.1,.45,s*.31],.034,'#f6dcae');
+    trim.beam([-.83,-.31,s*1.17],[-.83,.45,s*2.08],.018,'#573d38');
     brass.beam([1.21,.25,s*.07],[1.43,.05,s*.07],.021,'#f7ca82');
+    // Both legs terminate on the same axle, inboard of the wheel.
+    trim.beam([.38,-.32,s*.31],[.08,-.89,s*.595],.069,'#393946');
+    trim.beam([-.61,-.32,s*.31],[.08,-.89,s*.595],.057,'#393946');
+    trim.column([.08,-.89,s*.69],.169,.169,.119,'#262636',12,[Math.PI/2,0,0]);
+    brass.column([.08,-.89,s*.69],.083,.083,.128,'#d59647',12,[Math.PI/2,0,0]);
   }
-  // Landing gear, axles, and two small fabric-covered tail surfaces.
-  trim.beam([.25,-.21,-.43],[.15,-.88,-.53],.052,'#393946');
-  trim.beam([.25,-.21,.43],[.15,-.88,.53],.052,'#393946');
-  trim.beam([-.45,-.89,-.67],[-.45,-.89,.67],.055,'#383743');
-  trim.rock([-.45,-.9,-.69],[.16,.13,.1],'#292c39',0,true);
-  trim.rock([-.45,-.9,.69],[.16,.13,.1],'#292c39',0,true);
-  red.box([-1.13,.1,0],[.39,.085,.96],'#d65145');
+  trim.beam([.08,-.89,-.67],[.08,-.89,.67],.065,'#383743');
   cream.box([-.16,.26,0],[.32,.13,.205],'#f7e9cc');
   trim.box([-.33,.25,0],[.065,.43,.058],'#242d41');
   brass.column([1.34,.01,0],.14,.14,.09,'#a94334',12,[0,0,Math.PI/2]);
@@ -257,70 +108,33 @@ export function samplePosition(leg:Leg,seconds:number){
   return new Vector3(10.8-24.7*travel,11.25-13.5*bandAt(leg,progress),-1.35);
 }
 
-function starfield(){
-  const count=690,rng=randomSequence(3045),positions:number[]=[],colors:number[]=[];
-  const color=new Color();
-  for(let i=0;i<count;i++){
-    const x=(rng()-.5)*135,y=4+rng()*47,z=-62-rng()*92;
-    positions.push(x,y,z);
-    const c=color.set(i%11===0?'#fff1d1':i%4?'#cad8fa':'#ffddc4');
-    colors.push(c.r,c.g,c.b);
-  }
-  const g=new BufferGeometry();
-  g.setAttribute('position',new Float32BufferAttribute(positions,3));
-  g.setAttribute('color',new Float32BufferAttribute(colors,3));
-  const points=new Points(g,new PointsMaterial({size:.095,sizeAttenuation:true,transparent:true,vertexColors:true,opacity:.69}));
-  points.frustumCulled=false;
-  return points;
-}
-
-function wisps(){
-  const rng=randomSequence(8134),b=new Batch();
-  for(let i=0;i<44;i++){
-    const x=(rng()-.5)*96,z=-8-rng()*62,y=2.8+rng()*6.3;
-    const s=.29+rng()*1.14;
-    b.rock([x,y,z],[s*2.6,s*.34,s*.8],i%3?'#d9e8f5':'#f3e8e2',rng()*6.2,true);
-  }
-  return b.finish();
-}
-
 export function mountStratosphere(gl:WebGLRenderer,flight:Flight){
   const scene=new Scene(),camera=stratoCamera(1);
   scene.fog=new FogExp2('#bfd5e5',.011);
-  const sky=dawnSky(),deck=atmosphericDeck(),banks=cloudBanks(),stars=starfield();
-  const highVeil=new Mesh(wisps(),new MeshStandardMaterial({vertexColors:true,side:DoubleSide,
-    roughness:1,transparent:true,opacity:.53,flatShading:true}));
-  banks.forEach(mesh=>{scene.add(mesh);mesh.receiveShadow=true;});
-  const bandGeometry=ribbonCloud();
-  const bandMat=new MeshStandardMaterial({vertexColors:true,roughness:1,transparent:true,opacity:.92,
-    flatShading:true,side:DoubleSide});
-  const band=new Group(),bandPuff=new Mesh(bandGeometry,bandMat);
+  const clouds=dawnClouds(gl,camera);
+  const band=new Group();
   const iceMats=[
     new MeshStandardMaterial({vertexColors:true,roughness:.19,metalness:.02,emissive:'#a9e4fa',emissiveIntensity:.23}),
-    new MeshStandardMaterial({vertexColors:true,roughness:.13,metalness:.06,emissive:'#d6fbff',emissiveIntensity:.42}),
+    new MeshStandardMaterial({vertexColors:true,roughness:.13,metalness:.06,emissive:'#ffb647',emissiveIntensity:.31}),
   ];
   const crystals=[new Mesh(crystal(0),iceMats[0]!),new Mesh(crystal(1),iceMats[1]!)];
-  crystals[0]!.position.set(.6,.22,.1);
-  crystals[0]!.scale.setScalar(.73);
-  crystals[1]!.position.set(.6,.22,.1);
+  for (const crystal of crystals) crystal.position.set(0,.2,.13);
+  crystals[1]!.scale.setScalar(1.28);
   crystals[1]!.visible=false;
-  const haloGeometry=new IcosahedronGeometry(.71,2);
-  const halo=new Mesh(haloGeometry,new MeshBasicMaterial({color:'#d8ffff',transparent:true,opacity:.32,
-    wireframe:true,blending:AdditiveBlending,depthWrite:false}));
-  halo.position.set(.6,.22,.1);
-  band.add(bandPuff,halo,...crystals);
+  band.add(clouds.ribbon,...crystals);
+  band.visible=false;
   scene.add(band);
 
   const aircraft=airplane(),planeLight=new HemisphereLight('#fff6e9','#859bb4',1.25);
-  const sun=new DirectionalLight('#fff3d5',2.7);
-  sun.position.set(-6,12,8);
-  const rim=new DirectionalLight('#c6e9ff',1.48);
-  rim.position.set(6,5,-12);
+  const sun=new DirectionalLight('#ffe3bd',3.4);
+  sun.position.set(6,6,-12);
+  const rim=new DirectionalLight('#d8ecff',1.61);
+  rim.position.set(-7,9,6);
   const fill=new DirectionalLight('#ffd5bf',.8);
   fill.position.set(-10,4,-4);
   aircraft.body.position.set(PLANE_X,0,.35);
-  aircraft.body.scale.setScalar(1.22);
-  scene.add(sky,deck,highVeil,stars,aircraft.body,planeLight,sun,rim,fill);
+  aircraft.body.scale.setScalar(1.30);
+  scene.add(clouds.sky,aircraft.body,planeLight,sun,rim,fill);
   const samplePts=new Vector3(),surface=gl.domElement,overlay=surface.parentElement!;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   let frame=0,last=0,currentLeg:Leg|null=null;
@@ -329,12 +143,12 @@ export function mountStratosphere(gl:WebGLRenderer,flight:Flight){
     const seconds=motion.matches?0:now/1000;
     if(flight.active){
       aircraft.body.position.y=11.25-13.5*flight.y+.055*Math.sin(seconds*2.25);
-    aircraft.body.rotation.set(.045*Math.sin(seconds*1.6),Math.PI/2+.055*Math.sin(seconds*.48),
+      aircraft.body.rotation.set(.045*Math.sin(seconds*1.6),Math.PI/2-.18+.07*Math.sin(seconds*.48),
         Math.max(-.16,Math.min(.16,-flight.velocity*.31)),'YXZ');
       aircraft.propeller.rotation.x=seconds*52;
     }else{
       aircraft.body.position.y=11.25-13.5*flight.y;
-      aircraft.body.rotation.set(.018*Math.sin(seconds),Math.PI/2,.014*Math.sin(seconds*.77),'YXZ');
+      aircraft.body.rotation.set(.065*Math.sin(seconds*.78),Math.PI/2-(currentLeg ? .18 : .45),.014*Math.sin(seconds*.77),'YXZ');
       aircraft.propeller.rotation.x=seconds*12;
     }
     if(currentLeg){
@@ -342,42 +156,40 @@ export function mountStratosphere(gl:WebGLRenderer,flight:Flight){
       band.position.copy(target);
       band.rotation.z=.036*Math.sin(seconds*1.15);
       band.rotation.y=.045*Math.sin(seconds*.83);
-      halo.rotation.set(seconds*.42,seconds*.61,seconds*.28);
-      samplePts.set(target.x,target.y+.78,-1.2).project(camera);
+      crystals[currentLeg.sample]!.rotation.y=seconds*.83;
+      samplePts.set(target.x,target.y+1.42,-1.2).project(camera);
       const rect=surface.getBoundingClientRect();
       const left=(samplePts.x+1)*rect.width*.5,top=(1-samplePts.y)*rect.height*.5;
       overlay.style.setProperty('--specimen-x',left+'px');
       overlay.style.setProperty('--specimen-y',top+'px');
-      overlay.style.setProperty('--approach',String(Math.max(0,Math.min(1,
-        (flight.seconds/currentLeg.duration-ENTRY)/(EXIT-ENTRY)))));
       overlay.style.setProperty('--specimen-alpha',String(Math.min(1,Math.max(0,
-        (flight.seconds/currentLeg.duration-ENTRY)/.12))));
+        (EXIT-flight.seconds/currentLeg.duration)/.07))));
+      samplePts.set(PLANE_X,target.y,aircraft.body.position.z).project(camera);
       overlay.style.setProperty('--band-y',((1-samplePts.y)*50)+'%');
     }else{
       overlay.style.removeProperty('--specimen-x');
       overlay.style.removeProperty('--specimen-y');
-      overlay.style.removeProperty('--approach');
       overlay.style.removeProperty('--specimen-alpha');
       overlay.style.removeProperty('--band-y');
     }
-    deck.material.uniforms.time!.value=seconds;
-    if(!motion.matches){
-      const drift=.07*Math.sin(seconds*.074);
-      banks[0]!.position.x=drift;
-      banks[1]!.position.x=-drift*.57;
-      highVeil.position.x=.11*Math.sin(seconds*.04);
-    }
+    clouds.seconds.value=seconds;
     gl.render(scene,camera);
     last=now;
   }
-  function updateLeg(leg:Leg|null){currentLeg=leg;render(performance.now());}
+  function updateLeg(leg:Leg|null){
+    currentLeg=leg;
+    band.visible=!!leg;
+    clouds.ribbon.material.uniforms.rare!.value=leg?.sample??0;
+    crystals.forEach((m,i)=>{m.visible=i===leg?.sample;});
+    render(performance.now());
+  }
   function resize(){
     const {clientWidth:w,clientHeight:h}=surface;
     if(!w||!h)return;
     camera.copy(stratoCamera(w/h));
     gl.setPixelRatio(Math.min(window.devicePixelRatio,Math.sqrt(2550000/(w*h))));
     gl.setSize(w,h,false);
-    sky.material.uniforms.aspect!.value=w/h;
+    clouds.aspect.value=w/h;
     render(performance.now());
   }
   function animate(now:number){
@@ -393,14 +205,12 @@ export function mountStratosphere(gl:WebGLRenderer,flight:Flight){
     updateLeg,
     dispose:()=>{
       cancelAnimationFrame(frame);observer.disconnect();motion.removeEventListener('change',resize);
-      for(const prop of ['--specimen-x','--specimen-y','--approach','--band-y'])
+      for(const prop of ['--specimen-x','--specimen-y','--specimen-alpha','--band-y'])
         overlay.style.removeProperty(prop);
-      const geometries=[sky.geometry,deck.geometry,banks[0]!.geometry,banks[1]!.geometry,
-        highVeil.geometry,stars.geometry,bandGeometry,haloGeometry,
-        ...crystals.map(m=>m.geometry),...aircraft.body.children.map(m=>(m as Mesh).geometry)];
+      clouds.dispose();
+      const geometries=[...crystals.map(m=>m.geometry),...aircraft.body.children.map(m=>(m as Mesh).geometry)];
       geometries.forEach(g=>g.dispose());
-      const materials=[sky.material,deck.material,banks[0]!.material,banks[1]!.material,
-        highVeil.material,stars.material,bandMat,...iceMats,halo.material,
+      const materials=[...iceMats,
         ...aircraft.body.children.map(m=>(m as Mesh).material)];
       materials.flatMap(m=>Array.isArray(m)?m:[m]).filter((m,i,a)=>a.indexOf(m)===i)
         .forEach(m=>m.dispose());

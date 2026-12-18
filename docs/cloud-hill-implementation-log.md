@@ -117,11 +117,19 @@ Các phần thanh toán thật được để sau vì repo hiện chưa có nhà
 
 ## Bản luyện tập Mây Tầng Bình Lưu
 
-- [x] Mở từ nút Mây Tầng Bình Lưu trên đảo chính, toàn màn hình. Tám map luyện tập hiện đã có cảnh riêng; các map chưa làm vẫn là màn xem trước.
+- [x] Mở toàn màn hình từ nút Mây Tầng Bình Lưu trên đảo chính. Đây là bản luyện tập thứ tám.
 - [x] Dựng tầng mây 3D nhiều lớp giữa bình minh lạnh, dải mây xa, biển mây và tinh thể mục tiêu trôi ngang. Máy bay khảo sát hai tầng cánh có cánh chống, càng đáp, buồng lái, động cơ xuyên tâm và cánh quạt quay.
 - [x] Rê chuột lên hoặc xuống để chỉnh cao độ; phím ↑ / ↓ hoặc W / S cũng điều khiển được. Đồng hồ cao độ và dải mây sáng cho biết vị trí máy bay so với vùng lấy mẫu.
 - [x] Mỗi chuyến có 8 chặng, 5 mẫu HNO₃ và 3 mẫu HNO₃·3H₂O. Cần ở trong dải mây ít nhất 60% thời gian lấy mẫu. Mỗi chặng ngắn dần; hụt mẫu làm đứt chuỗi.
 - [x] HNO₃ được 10 điểm và HNO₃·3H₂O được 100 điểm trong bản luyện tập. Cứ hai mẫu liên tiếp được cộng 0,5 hệ số, tối đa 2,5. Kỷ lục lưu riêng trên trình duyệt theo người chơi.
 - [x] Đã mở trực tiếp trên preview, xem cảnh chờ và HUD khi bay, chỉnh cao độ bằng chuột và xem các chặng tự chuyển. Làm mềm hình khối mây, xoay máy bay để thấy rõ sải cánh và giữ HUD không che đường bay.
 - [ ] Lịch thi tháng, lượt thi, xếp hạng và thẻ mẫu do máy chủ cấp.
-- Chưa chạy kiểm tra tự động trong lượt triển khai này.
+- Lần dựng đầu chưa chạy kiểm tra tự động.
+
+### Chỉnh cảnh bay và đồng hồ ngày 18/12/2026
+
+- [x] Thay các khối cầu bằng hai tầng mây. Khi mở cảnh, game tính độ che sáng của mây theo hướng mặt trời rồi lưu màu và độ trong của từng lớp. Khi bay, mây gần trôi nhanh hơn mây xa. Khung hẹp cắt bớt hai bên để giữ dáng mây.
+- [x] Tạo dải lấy mẫu có rìa trong mờ, đặt nhãn phía trên tinh thể, nối càng đáp với trục bánh và thêm vây đuôi máy bay.
+- [x] Đồng bộ độ cao, vùng mục tiêu, thời gian và tỉ lệ thu mẫu với chuyến bay. Thanh tiến độ có vạch ở ngưỡng 60%.
+- [x] Xem trực tiếp ở 1280 × 720, 1680 × 800 và khung xem trước hẹp. Lái máy bay bằng chuột, thu HNO₃ với 68% thời gian trong dải, được 10 điểm khi chuyển chặng và thoát bằng Esc.
+- [x] TypeScript và 4 bài kiểm thử Mây Tầng Bình Lưu đạt. Kiểm tra vị trí mẫu, thời điểm vào và ra khỏi dải, ngưỡng 60% và chuyến bay đủ 8 chặng.
