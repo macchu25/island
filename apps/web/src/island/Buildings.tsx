@@ -1,6 +1,6 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CylinderGeometry, MeshBasicMaterial, type Mesh } from 'three';
+import { BoxGeometry, CylinderGeometry, MeshBasicMaterial, type Mesh } from 'three';
 import { useExpeditions } from '../api/queries';
 import { dockLabel, readyCount } from '../mining/state';
 import { miningEnabled } from '../mining/variant';
@@ -15,6 +15,7 @@ export const CLICK_SLOP_PX = 6;
 
 // Shared invisible hit volume: raycasts hit one cylinder instead of every triangle of the model.
 const HIT_GEO = new CylinderGeometry(1, 1, 1, 12);
+const HIT_BOX = new BoxGeometry(1, 1, 1);
 const HIT_MAT = new MeshBasicMaterial({ visible: false });
 
 export const setCursor = (c: 'pointer' | 'auto') => {
@@ -172,6 +173,7 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
   const sail = useUi((s) => s.sail);
   const [top, setTop] = useState(FALLBACK_TOP[id]);
   const onTop = useCallback((t: number) => setTop(t), []);
+  const hitTop = id === 'dock' ? Math.min(top, LAYOUT.harbour.plotTop) : top;
   useShadowRefresh(id);
   const hover = useHoverCursor();
   const enterPlace = useUi((s) => s.enterPlace);
@@ -186,6 +188,24 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
     else if (id === 'dock') (miningEnabled(window.location.search) ? sail('mining') : open('expedition'));
     else if (id === 'workshop') open('workshop');
     else pulseHud('extractor');
+  };
+  // The dock has several click volumes on one ray. The place and the cursor follow a count of the volumes under the
+  // pointer, so leaving one volume while another is still under it changes nothing.
+  const under = useRef(0);
+  const hit = {
+    onClick,
+    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+      under.current += 1;
+      if (under.current > 1) return;
+      hover.onPointerOver(e);
+      enterPlace(id);
+    },
+    onPointerOut: () => {
+      under.current = Math.max(0, under.current - 1);
+      if (under.current > 0) return;
+      hover.onPointerOut();
+      leavePlace(id);
+    },
   };
   const fallback =
     id === 'breeding' ? (
@@ -205,18 +225,14 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
         name={`hit-${id}`}
         geometry={HIT_GEO}
         material={HIT_MAT}
-        position={[0, top / 2, 0]}
-        scale={[plot.r * 0.85, top, plot.r * 0.85]}
-        onClick={onClick}
-        onPointerOver={(e) => {
-          hover.onPointerOver(e);
-          enterPlace(id);
-        }}
-        onPointerOut={() => {
-          hover.onPointerOut();
-          leavePlace(id);
-        }}
+        position={[0, hitTop / 2, 0]}
+        scale={[plot.r * 0.85, hitTop, plot.r * 0.85]}
+        {...hit}
       />
+      {/* The modelled dock reaches past its plot: its house, its pier and the ship at the pier's end take the click too. */}
+      {id === 'dock' && model && LAYOUT.harbour.hits.map((h) => (
+        <mesh key={h.id} name={`hit-dock-${h.id}`} geometry={HIT_BOX} material={HIT_MAT} position={[h.x, h.y, h.z]} scale={[h.w, h.h, h.d]} {...hit} />
+      ))}
     </group>
   );
 }

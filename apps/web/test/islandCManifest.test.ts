@@ -51,11 +51,11 @@ function glbJson(file: string): GltfJson {
 
 // Reads the SHIPPED manifest and files: version 2 (the terrain recipe, art/blender/home) replaces the corner base.glb.
 describe('island C module manifest (shipped, version 2)', () => {
-  it('has version 2, the 10 slots in order, the two place files, the terrain and the scatter; the game parses it', () => {
+  it('has version 2, the 10 slots in order, the three place files, the terrain and the scatter; the game parses it', () => {
     const m = manifest();
     expect(m.version).toBe(2);
     expect(m.slots).toEqual(SLOTS);
-    expect(Object.keys(m.files).sort()).toEqual(['breeding', 'metal']);
+    expect(Object.keys(m.files).sort()).toEqual(['breeding', 'dock', 'metal']);
     expect(m.terrain.file).toBe('terrain.glb');
     expect(m.scatter.file).toBe('scatter.glb');
     expect(existsSync(join(DIR, 'base.glb')), 'the corner base.glb is gone').toBe(false);
