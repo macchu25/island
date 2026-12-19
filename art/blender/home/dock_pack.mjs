@@ -9,7 +9,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 const [dir, assets] = process.argv.slice(2);
 if (!dir || !assets) throw new Error('usage: node dock_pack.mjs DIR ASSETS');
-const MAX = { tris: 20_000, drawCalls: 6, bytes: 260_000 };
+const MAX = { tris: 20_000, drawCalls: 6, bytes: 400_000 };
 await MeshoptDecoder.ready;
 await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });

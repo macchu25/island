@@ -40,11 +40,19 @@ export interface IslandLayout {
    * floating islands over it (art/blender/home/islets.py builds them, apps/web/src/cloud draws and moves them).
    * An islet's y is its lawn at the rim, `depth` how far its rock reaches down. `steps`: floating stones, [x, y, z, r].
    */
-  /** The mining dock (art/blender/home/dock.py), plot space: where its house, crane and ship stand, and the click volumes over them. */
+  /** The mining dock (art/blender/home/dock.py), plot space: where its parts stand on land and in the sea, and the click volumes over them. */
   harbour: {
     house: { x: number; z: number; w: number; d: number };
     crane: { x: number; z: number; tipX: number; tipZ: number };
-    ship: { x: number; z: number; length: number; beam: number; yaw: number };
+    /** The stone wharf in the sea beyond the pier: its rectangle and top, the lower landing where the pier comes in, its bollards (x). */
+    wharf: { x0: number; x1: number; z0: number; z1: number; top: number; landing: { x0: number; x1: number; z1: number }; bollards: number[] };
+    hall: { x0: number; x1: number; z0: number; z1: number };
+    tower: { x: number; z: number; w: number };
+    wharfCrane: { x: number; z: number; tipX: number; tipZ: number };
+    /** length and beam before `scale`; x is the hull's middle before it, the stern stays where it is. */
+    ship: { x: number; z: number; length: number; beam: number; yaw: number; scale: number };
+    /** The plot's own click cylinder stops here: the file's top is the flag of the tower out on the wharf. */
+    plotTop: number;
     hits: { id: string; x: number; y: number; z: number; w: number; h: number; d: number }[];
   };
   cloudHill: {

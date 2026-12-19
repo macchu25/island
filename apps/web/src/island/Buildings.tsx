@@ -173,6 +173,7 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
   const sail = useUi((s) => s.sail);
   const [top, setTop] = useState(FALLBACK_TOP[id]);
   const onTop = useCallback((t: number) => setTop(t), []);
+  const hitTop = id === 'dock' ? Math.min(top, LAYOUT.harbour.plotTop) : top;
   useShadowRefresh(id);
   const hover = useHoverCursor();
   const enterPlace = useUi((s) => s.enterPlace);
@@ -217,8 +218,8 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
         name={`hit-${id}`}
         geometry={HIT_GEO}
         material={HIT_MAT}
-        position={[0, top / 2, 0]}
-        scale={[plot.r * 0.85, top, plot.r * 0.85]}
+        position={[0, hitTop / 2, 0]}
+        scale={[plot.r * 0.85, hitTop, plot.r * 0.85]}
         {...hit}
       />
       {/* The modelled dock reaches past its plot: its house, its pier and the ship at the pier's end take the click too. */}
