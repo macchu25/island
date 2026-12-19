@@ -189,13 +189,20 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
     else if (id === 'workshop') open('workshop');
     else pulseHud('extractor');
   };
+  // The dock has several click volumes on one ray. The place and the cursor follow a count of the volumes under the
+  // pointer, so leaving one volume while another is still under it changes nothing.
+  const under = useRef(0);
   const hit = {
     onClick,
     onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+      under.current += 1;
+      if (under.current > 1) return;
       hover.onPointerOver(e);
       enterPlace(id);
     },
     onPointerOut: () => {
+      under.current = Math.max(0, under.current - 1);
+      if (under.current > 0) return;
       hover.onPointerOut();
       leavePlace(id);
     },

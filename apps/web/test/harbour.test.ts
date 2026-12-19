@@ -62,7 +62,7 @@ describe('the mining dock on the home island', () => {
   });
 
   it('has click volumes over the house, the pier, the hull, the sails and the buildings on the wharf', () => {
-    expect(H.hits.map((h) => h.id)).toEqual(['house', 'pier', 'ship', 'sails', 'hall']);
+    expect(H.hits.map((h) => h.id)).toEqual(['house', 'pier', 'ship', 'sails', 'hall', 'wharf']);
     const inside = (id: string, x: number, z: number) => {
       const h = H.hits.find((q) => q.id === id)!;
       return Math.abs(x - h.x) <= h.w / 2 && Math.abs(z - h.z) <= h.d / 2;
@@ -75,6 +75,7 @@ describe('the mining dock on the home island', () => {
     expect(inside('sails', (stern + bowTip) / 2, H.ship.z)).toBe(true);
     expect(inside('hall', (H.hall.x0 + H.hall.x1) / 2, (H.hall.z0 + H.hall.z1) / 2)).toBe(true);
     expect(inside('hall', H.tower.x, H.tower.z)).toBe(true);
+    for (const [x, z] of [[W.x0, W.z0], [W.x1, W.z1], [H.wharfCrane.x, H.wharfCrane.z]] as const) expect(inside('wharf', x, z)).toBe(true);
     expect(H.plotTop).toBeLessThanOrEqual(H.hits[0]!.h);
   });
 });
