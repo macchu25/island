@@ -40,6 +40,13 @@ export interface IslandLayout {
    * floating islands over it (art/blender/home/islets.py builds them, apps/web/src/cloud draws and moves them).
    * An islet's y is its lawn at the rim, `depth` how far its rock reaches down. `steps`: floating stones, [x, y, z, r].
    */
+  /** The mining dock (art/blender/home/dock.py), plot space: where its house, crane and ship stand, and the click volumes over them. */
+  harbour: {
+    house: { x: number; z: number; w: number; d: number };
+    crane: { x: number; z: number; tipX: number; tipZ: number };
+    ship: { x: number; z: number; length: number; beam: number; yaw: number };
+    hits: { id: string; x: number; y: number; z: number; w: number; h: number; d: number }[];
+  };
   cloudHill: {
     hill: { x: number; z: number; rx: number; rz: number; h: number };
     islets: { id: string; x: number; y: number; z: number; r: number; depth: number }[];

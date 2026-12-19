@@ -1,6 +1,6 @@
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CylinderGeometry, MeshBasicMaterial, type Mesh } from 'three';
+import { BoxGeometry, CylinderGeometry, MeshBasicMaterial, type Mesh } from 'three';
 import { useExpeditions } from '../api/queries';
 import { dockLabel, readyCount } from '../mining/state';
 import { miningEnabled } from '../mining/variant';
@@ -15,6 +15,7 @@ export const CLICK_SLOP_PX = 6;
 
 // Shared invisible hit volume: raycasts hit one cylinder instead of every triangle of the model.
 const HIT_GEO = new CylinderGeometry(1, 1, 1, 12);
+const HIT_BOX = new BoxGeometry(1, 1, 1);
 const HIT_MAT = new MeshBasicMaterial({ visible: false });
 
 export const setCursor = (c: 'pointer' | 'auto') => {
@@ -187,6 +188,17 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
     else if (id === 'workshop') open('workshop');
     else pulseHud('extractor');
   };
+  const hit = {
+    onClick,
+    onPointerOver: (e: ThreeEvent<PointerEvent>) => {
+      hover.onPointerOver(e);
+      enterPlace(id);
+    },
+    onPointerOut: () => {
+      hover.onPointerOut();
+      leavePlace(id);
+    },
+  };
   const fallback =
     id === 'breeding' ? (
       <group scale={1.5}><BreedingMachine running={running} /></group>
@@ -207,16 +219,12 @@ function Building({ id, running, model }: { id: BuildingId; running: boolean; mo
         material={HIT_MAT}
         position={[0, top / 2, 0]}
         scale={[plot.r * 0.85, top, plot.r * 0.85]}
-        onClick={onClick}
-        onPointerOver={(e) => {
-          hover.onPointerOver(e);
-          enterPlace(id);
-        }}
-        onPointerOut={() => {
-          hover.onPointerOut();
-          leavePlace(id);
-        }}
+        {...hit}
       />
+      {/* The modelled dock reaches past its plot: its house, its pier and the ship at the pier's end take the click too. */}
+      {id === 'dock' && model && LAYOUT.harbour.hits.map((h) => (
+        <mesh key={h.id} name={`hit-dock-${h.id}`} geometry={HIT_BOX} material={HIT_MAT} position={[h.x, h.y, h.z]} scale={[h.w, h.h, h.d]} {...hit} />
+      ))}
     </group>
   );
 }
