@@ -42,31 +42,34 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('IslandMonsters', () => {
   it('renders EVERY owned species: 25 starter stacks never hide newly bred compounds (old shelf bug)', async () => {
-    const inventory = [...STARTERS.map((id) => ({ chemicalId: id, count: id === 'h2' ? 0 : 4 })), { chemicalId: 'h2o', count: 2 }, { chemicalId: 'nacl', count: 1 }];
+    const inventory = [...STARTERS.map((id) => ({ chemicalId: id, count: id === 'na' ? 0 : 4 })), { chemicalId: 'h2o', count: 2 }, { chemicalId: 'nacl', count: 1 }];
     const wrap = client(inventory);
     await ReactThreeTestRenderer.create(wrap(<IslandMonsters />));
-    const expected = inventory.filter((s) => s.count > 0).map((s) => s.chemicalId);
+    const gases = ['h2', 'n2', 'o2']; // Cloud Hill shows none
+    const expected = inventory.filter((s) => s.count > 0 && !gases.includes(s.chemicalId)).map((s) => s.chemicalId);
     expect([...rendered.keys()].sort()).toEqual(expected.sort());
     expect(rendered.get('h2o')).toMatchObject({ label: 'H₂O', badge: '×2' });
     expect(rendered.get('fe')).toMatchObject({ label: 'Fe', badge: '×4' });
-    expect(rendered.has('h2')).toBe(false);
+    expect(rendered.has('na')).toBe(false);
   });
 
-  it('all 46 species owned: each stands inside its own habitat plot', async () => {
+  it('all 46 species owned: each stands inside its own habitat plot, the three gases nowhere', async () => {
     const wrap = client(catalog.chemicals.map((c) => ({ chemicalId: c.id, count: 1 })));
     const r = await ReactThreeTestRenderer.create(wrap(<IslandMonsters />));
-    expect(rendered.size).toBe(46);
+    expect(rendered.size).toBe(43);
     for (const c of catalog.chemicals) {
+      if (habitatFor(c) === 'gas') {
+        expect(byName(r.scene, `island-monster-${c.id}`), c.id).toHaveLength(0);
+        continue;
+      }
       const g = byName(r.scene, `island-monster-${c.id}`)[0]!.instance;
       const hab = LAYOUT.habitats[habitatFor(c)];
       expect(Math.hypot(g.position.x - hab.x, g.position.z - hab.z), c.id).toBeLessThan(hab.r);
-      // On the plot's floor: its ground height plus FLOOR_Y (the gas plateau, the highest habitat).
+      // On the plot's floor: its ground height plus FLOOR_Y.
       expect(g.position.y).toBe(hab.y + FLOOR_Y);
       expect(g.scale.x).toBe(MONSTER_ISLAND_SCALE);
     }
-    expect(new Set([...rendered.values()].map((v) => v.phase)).size).toBe(46);
-    const gas = catalog.chemicals.find((c) => habitatFor(c) === 'gas')!;
-    expect(byName(r.scene, `island-monster-${gas.id}`)[0]!.instance.position.y).toBeCloseTo(LAYOUT.habitats.gas.y + FLOOR_Y, 10);
+    expect(new Set([...rendered.values()].map((v) => v.phase)).size).toBe(43);
   });
 
   it('clicking a monster opens its detail panel; a drag that ends on it does not', async () => {

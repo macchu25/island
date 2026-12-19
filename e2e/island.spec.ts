@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { ownEverySpecies } from './ownAll';
-import { bringIntoView, islandProbe, openIsland, type Probe } from './probe';
+import { bringIntoView, islandProbe, openIsland, SPECIES_ON_ISLAND, STARTERS_ON_ISLAND, type Probe } from './probe';
 
 // Visual and behaviour checks of the island scene. Registers only (no breeding): loop.spec.ts needs the First
 // Discovery of H2O. Pages open with `?e2e`, which exposes a read-only scene probe (apps/web/src/island/E2EProbe.tsx).
@@ -62,9 +62,10 @@ test('the island shows all 46 owned species as .glb models; clicking one opens i
   };
   expect(await ownEverySpecies(page)).toBe(46);
 
-  await openIsland(page, 46);
+  await openIsland(page, SPECIES_ON_ISLAND);
   const onIsland = await islandProbe(page, (pr: Probe) => pr.monsters());
-  expect(onIsland.sort()).toEqual(catalog.chemicals.map((c) => c.id).sort());
+  // Cloud Hill shows no monsters: its three gases stay in the collection.
+  expect(onIsland.sort()).toEqual(catalog.chemicals.map((c) => c.id).filter((id) => !['h2', 'n2', 'o2'].includes(id)).sort());
   await page.screenshot({ path: `${OUT}island-whole.png` });
 
   // Building click (projected from the live scene) opens the breeding room with a picture of every owned species.
@@ -93,7 +94,7 @@ test('the island shows all 46 owned species as .glb models; clicking one opens i
   await expect(dockDialog).toBeVisible();
   await dockDialog.getByRole('button', { name: 'Đóng' }).click();
   await expect(dockDialog).toHaveCount(0);
-  await openIsland(page, 46);
+  await openIsland(page, SPECIES_ON_ISLAND);
 
   // Market building opens the market panel.
   const market = await pointAt(page, 'building-market', 1.5);
@@ -122,9 +123,9 @@ test('the island shows all 46 owned species as .glb models; clicking one opens i
   await detail.getByRole('button', { name: 'Đóng' }).click();
   await expect(detail).toHaveCount(0);
 
-  // Close-ups of every alpha-blended or wide model: gas lobes, ar bulb, ko2 helmet in the quarry.
-  for (const [name, node] of [['gas', 'island-monster-n2'], ['noble', 'island-monster-ar'], ['quarry', 'island-monster-ko2']] as const) {
-    await openIsland(page, 46, true);
+  // Close-ups of every alpha-blended or wide model: ar bulb, ko2 helmet in the quarry.
+  for (const [name, node] of [['noble', 'island-monster-ar'], ['quarry', 'island-monster-ko2']] as const) {
+    await openIsland(page, SPECIES_ON_ISLAND, true);
     await zoomTowards(page, node, 26);
     await centreOn(page, node);
     await page.screenshot({ path: `${OUT}island-closeup-${name}.png` });
@@ -142,7 +143,7 @@ test('a running session shows on the breeding building; the camera cannot leave 
   page.on('pageerror', (e) => errors.push(e.message));
   await register(page, 'island2');
   await ownEverySpecies(page, { running: true });
-  await openIsland(page, 46);
+  await openIsland(page, SPECIES_ON_ISLAND);
 
   expect(await islandProbe(page, (pr: Probe) => pr.hasNode('breeding-running'))).toBe(true);
   await zoomTowards(page, 'building-breeding', 12);
@@ -191,7 +192,7 @@ test('the workshop building opens the workshop panel; the island draws no frames
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await register(page, 'island3');
-  await openIsland(page, 6); // the starter kit: 6 species
+  await openIsland(page, STARTERS_ON_ISLAND);
   await centreOn(page, 'building-workshop');
   await page.screenshot({ path: `${OUT}island-workshop.png` });
   expect(await framesOver(page, 10), 'the island draws while no room is open').toBeGreaterThan(0);

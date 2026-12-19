@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { ownEverySpecies } from './ownAll';
-import { openIsland } from './probe';
+import { openIsland, SPECIES_ON_ISLAND } from './probe';
 
 // Spec section 3: the scene holds a mean >= 55 fps on desktop Chromium. The island shows every owned species.
 const TARGET_FPS = 55;
@@ -24,7 +24,7 @@ test('island renders all 46 species at the target frame rate', async ({ page }) 
   expect(await ownEverySpecies(page)).toBe(46);
 
   // Sample only after every model has loaded (probe ready signal), so download hitches stay out of the measurement.
-  await openIsland(page, 46);
+  await openIsland(page, SPECIES_ON_ISLAND);
 
   const gpu = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');

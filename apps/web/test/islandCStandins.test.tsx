@@ -516,8 +516,8 @@ describe('stand-ins and the readout on the page', () => {
     expect(prefixed(r.scene, 'standin-base')).toHaveLength(0);
     expect(prefixed(r.scene, 'standin-scatter')).toHaveLength(0);
     // No second download: one cached scene per file.
-    expect(scenes.size).toBe(4);
-    expect(new Set(gltfUrls).size).toBe(4);
+    expect(scenes.size).toBe(6);
+    expect(new Set(gltfUrls).size).toBe(6);
     const src = (n: string) => named(r.scene, n)[0] as Mesh;
     for (const n of ['breeding', 'metal']) {
       for (const c of named(r.scene, `standin:${n}`) as Mesh[]) {
@@ -544,6 +544,6 @@ describe('stand-ins and the readout on the page', () => {
     await act(async () => { await r.update(wrap(<IslandCWorld manifest={MANIFEST} level={4} standins onReady={onReady} />)); });
     expect((src('tuft-a') as InstancedMesh).count).toBe(500);
     expect(named(r.scene, 'standin:metal')).toHaveLength(5);
-    expect(scenes.size).toBe(4);
+    expect(scenes.size).toBe(6);
   });
 });

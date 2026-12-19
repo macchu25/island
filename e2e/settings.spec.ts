@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { gameUrl, openFromMenu } from './helpers/game';
 import { DESKTOP, newPlayer } from './helpers/rooms';
-import { islandProbe, type Probe } from './probe';
+import { islandProbe, STARTERS_ON_ISLAND, type Probe } from './probe';
 
 /**
  * "Cài đặt", opened from the command button's fan: the volume sliders keep their values across a reload; the graphics
@@ -51,7 +51,7 @@ test('quality (island C, starting from Tự động): a level option moves the l
       const p = (window as unknown as { __island?: Probe }).__island;
       return p ? { n: p.monsters().length, drawn: p.frames() > 0, level: typeof p.level() } : null;
     }), { timeout: 120_000, intervals: [250, 500, 1_000] })
-    .toEqual({ n: 6, drawn: true, level: 'number' });
+    .toEqual({ n: STARTERS_ON_ISLAND, drawn: true, level: 'number' });
 
   await openFromMenu(page, 'Cài đặt');
   const settings = settingsOf(page);

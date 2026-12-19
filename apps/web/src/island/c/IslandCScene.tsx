@@ -13,6 +13,7 @@ import {
   type LightShadow,
   type Vector3,
 } from 'three';
+import { HillScenery } from '../../cloud/HillScenery';
 import { miningShadowMap } from '../../mining/frame';
 import { groundHeight } from '../../mining/manifest';
 import { Buildings } from '../Buildings';
@@ -262,7 +263,7 @@ export function homeFrame(manifest: IslandCManifest): CameraFrame {
 
 /**
  * Everything of island C that depends on the quality level: lights, shadow, files, glow, terrain group and
- * buildings, and the water wheels (Wheels.tsx, after the terrain). `level` comes from the caller so it can be driven directly; it sets the texture set. `sceneLevel`
+ * buildings, the water wheels (Wheels.tsx) and Cloud Hill's floating islands and clouds (cloud/), after the terrain. `level` comes from the caller so it can be driven directly; it sets the texture set. `sceneLevel`
  * (scatter share, glow pools) and `shadowLevel` (shadow map size) default to `level`; IslandCScene feeds them from
  * the stages of a level change (stages.ts). The shadow map is twice the level's size (at most 4096 and what the GPU
  * takes, as on the mining island): the home box (HOME_SHADOW_BOX, fitted to the island) is about 112 x 64, so a 4096
@@ -306,6 +307,7 @@ export function IslandCWorld({
     if (ok) setLoaded((s) => new Set(s).add(key));
   }, []);
   const points = useMemo(() => glowPoints(manifest, loaded), [manifest, loaded]);
+  const ground = useMemo(() => groundHeight(manifest.terrain.heights), [manifest]);
   const model = useCallback((id: BuildingId, onTop: (top: number) => void) => <ModulePlace id={id} onTop={onTop} />, []);
   const gl = useThree((s) => s.gl);
   const mapSize = miningShadowMap(shadowLevel, gl.capabilities?.maxTextureSize ?? 4096);
@@ -327,6 +329,7 @@ export function IslandCWorld({
         <Terrain model={<Modules />} />
         <Buildings running={running} model={model} />
         <Wheels wheels={manifest.terrain.wheels} sceneLevel={sceneLevel} />
+        <HillScenery level={sceneLevel} ground={ground} />
       </ModuleLoader>
       {standins && <StandinCopies manifest={manifest} scenes={scenes} />}
       <Glow points={points} pools={LEVELS[sceneLevel].glowPools} />

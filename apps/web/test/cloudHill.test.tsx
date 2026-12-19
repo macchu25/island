@@ -1,5 +1,5 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { Vector3 } from 'three';
+import { Vector3, type Material, type Mesh } from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CloudEntrance } from '../src/cloud/CloudEntrance';
 import { createWindStore } from '../src/cloud/CloudMap';
@@ -25,17 +25,43 @@ describe('Cloud Hill passage', () => {
     await view.unmount();
   });
 
-  it('stands on the plot\'s own ground, sign, gate and hit disc, and the camera dives to it', async () => {
+  it('its sign and meadow lie on the plot\'s own ground; the hill and every floating island take the click, and none of it is drawn', async () => {
     const plot = LAYOUT.habitats.gas;
-    expect(plot.y).toBeGreaterThan(1);
+    const { islets } = LAYOUT.cloudHill;
     const view = await ReactThreeTestRenderer.create(<CloudEntrance />);
-    const heightOf = (name: string) => view.scene.findAll((n) => n.props.name === name)[0]!.instance.getWorldPosition(new Vector3()).y;
-    for (const name of ['sign-gas', 'cloud-meadow', 'cloud-arch', 'cloud-platform']) {
-      expect(heightOf(name) - plot.y, name).toBeGreaterThanOrEqual(0);
-      expect(heightOf(name) - plot.y, name).toBeLessThan(1.5);
+    const node = (name: string) => view.scene.findAll((n) => n.props.name === name)[0]!;
+    const at = (name: string) => node(name).instance.getWorldPosition(new Vector3());
+    for (const name of ['sign-gas', 'cloud-meadow']) {
+      expect(at(name).y - plot.y, name).toBeGreaterThanOrEqual(0);
+      expect(at(name).y - plot.y, name).toBeLessThan(1.5);
     }
-    expect(FLIGHT_TARGET.y - plot.y).toBeCloseTo(0.85, 5);
+    const volumes = ['cloud-meadow', 'cloud-hill', ...islets.map((i, k) => (k === 0 ? 'hover-gas' : `hover-gas-${i.id}`))];
+    for (const name of volumes) {
+      expect((node(name).instance as unknown as Mesh<never, Material>).material.visible, name).toBe(false);
+      useUi.getState().closeAll();
+      await view.fireEvent(node(name).parent!, 'click', { delta: 0 });
+      expect(useUi.getState().flight, name).toBe('cloud');
+    }
     await view.unmount();
+  });
+
+  it('the floating steps climb from the meadow to the lawn of the mill\'s island, each within a hop of the last', () => {
+    const { steps, islets } = LAYOUT.cloudHill;
+    expect(steps[0]![1] - LAYOUT.habitats.gas.y).toBeLessThan(1.5);
+    steps.slice(1).forEach(([x, y, z], k) => {
+      const [px, py, pz] = steps[k]!;
+      expect(y, `step ${k + 1}`).toBeGreaterThan(py);
+      expect(Math.hypot(x - px, z - pz), `step ${k + 1}`).toBeLessThan(2.3);
+    });
+    const [x, y, z, r] = steps.at(-1)!;
+    const mill = islets[0]!;
+    expect(mill.y - y).toBeLessThan(1);
+    expect(Math.hypot(x - mill.x, z - mill.z)).toBeLessThan(mill.r + r + 0.8);
+  });
+
+  it('the camera dives to the lawn of the largest floating island', () => {
+    const largest = [...LAYOUT.cloudHill.islets].sort((a, b) => b.r - a.r)[0]!;
+    expect(FLIGHT_TARGET.toArray()).toEqual([largest.x, largest.y + 0.85, largest.z]);
   });
 
   it('does not switch before the whiteout, accept a second trip or sail out of the clouds', () => {
