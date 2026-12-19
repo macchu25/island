@@ -28,5 +28,5 @@ for (const k of Object.keys(MAX)) if (entry[k] > MAX[k]) throw new Error(`dock.g
 const manifestPath = join(assets, 'manifest.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 manifest.files = { ...manifest.files, dock: entry };
-writeFileSync(manifestPath, JSON.stringify(manifest));
+writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`); // as pack.mjs writes it: other sessions add entries to this file
 console.log('DOCK', JSON.stringify({ ...entry, glows: entry.glows.length }));
